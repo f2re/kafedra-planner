@@ -17,7 +17,7 @@ UI-90c5f8e79d	public/auth-next.js:165:5	ensurePinDialog	Сохранить PIN-�
 UI-39257bcd8e	public/auth-next.js:199:26	applyProfile	{dynamic}	C01	запланировано
 UI-7138e63553	public/auth-next.js:201:9	applyProfile	{dynamic}	C01	запланировано
 UI-31aef21cee	public/auth-next.js:202:9	applyProfile	Выйти	C01	запланировано
-UI-88ee0a3ad3	public/docomator-fields.js:47:9	ensureUi	Обновить поля	C01	запланировано
+UI-a882d2388d	public/docomator-fields.js:45:9	ensureUi	Обновить поля	C01	запланировано
 UI-cee4db3fdc	public/docomator-integration.js:87:11	ensureDocomatorUi	Подключить	C01	запланировано
 UI-17fe5d6375	public/docomator-integration.js:101:11	ensureDocomatorUi	Импортировать сотрудников	C01	запланировано
 UI-c412d12ff8	public/notification-delivery.js:31:9	ensureDeliveryUi	Закрыть	C01	запланировано

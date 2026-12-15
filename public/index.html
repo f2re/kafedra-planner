@@ -46,7 +46,7 @@
         </div>
 
         <div class="topbar-actions">
-          <button id="open-assistant" class="icon-button" type="button" aria-label="Ассистент кафедры" title="Ассистент кафедры · Alt+A">✨</button>
+          <button id="open-assistant" class="secondary-button" type="button" aria-label="Ассистент кафедры" title="Ассистент кафедры · Alt+A">Ассистент</button>
           <button id="open-search" class="icon-button" type="button" aria-label="Открыть поиск" title="Поиск · Ctrl K">⌕</button>
           <div class="popover-anchor">
             <button id="notification-button" class="icon-button" type="button" aria-label="Уведомления" aria-expanded="false">♢<span id="notification-badge" class="notification-badge hidden">0</span></button>
@@ -103,10 +103,10 @@
 
       <section class="view" data-view-panel="documents">
         <div class="section-heading">
-          <div><h2>Документы</h2><p>Оригинал сохраняется неизменяемо. Обработка продолжается после закрытия страницы.</p></div>
-          <div class="heading-actions" style="display:flex; gap:8px; align-items:center;">
+          <div><h2>Документы</h2><p>Оригинал остаётся без изменений. Обработка продолжится, даже если закрыть страницу.</p></div>
+          <div class="heading-actions">
             <button id="folder-sync-open-btn" class="secondary-button" type="button" title="Отслеживание локальных и сетевых папок">📁 Сетевые папки</button>
-            <label class="primary-button file-button"><input id="file-input" type="file" multiple hidden><span>Добавить документы</span></label>
+            <label class="primary-button file-button"><input id="file-input" type="file" multiple><span>Добавить документы</span></label>
           </div>
         </div>
         <article class="surface-panel"><div id="documents-table" class="table-wrap"></div></article>

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, copyFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, copyFile, rm, readFile, chmod } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -90,4 +91,42 @@ test('generic installer rejects ambiguous compatible archives instead of picking
   const result = select(f);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Найдено несколько совместимых offline bundle/u);
+});
+
+test('published launcher selects only its own verified OS archive without an executable bit or external checksum', async t => {
+  const f = await fixture(t, '', profiles);
+  const targets = ['debian-12-amd64', 'astra-1.7-amd64', 'astra-1.8-amd64'];
+  const matrix = profiles.map(({ name }, i) => [targets[i], 'reference', name].join('\t')).join('\n');
+  const matrixFile = join(f.root, '.release-targets.tsv');
+  await writeFile(matrixFile, matrix);
+  const build = () => spawnSync(process.execPath, ['scripts/offline/release-installer.mjs', f.root], { encoding: 'utf8' });
+  for (const { name } of profiles) {
+    const path = join(f.root, name);
+    const digest = createHash('sha256').update(await readFile(path)).digest('hex');
+    await writeFile(path + '.sha256', digest + '  ' + name + '\n');
+  }
+  const built = build();
+  assert.equal(built.status, 0, built.stderr);
+  await chmod(f.wrapper, 0o644);
+  const source = await readFile(f.wrapper, 'utf8');
+  for (const { name } of profiles) {
+    const path = join(f.root, name);
+    const hash = createHash('sha256').update(await readFile(path)).digest('hex');
+    assert.ok(source.includes(hash + ' ' + name));
+    await rm(path + '.sha256');
+  }
+  // Another release in Downloads must not trigger ambiguity or get installed.
+  await copyFile(join(f.root, profiles[0].name), join(f.root, 'kafedra-planner-old.tar.gz'));
+  for (const { name, profile } of profiles) {
+    await writeFile(f.releaseFile, 'ID=' + profile.id + '\nVERSION_ID="' + profile.version + '"\n');
+    const result = select(f);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), join(f.root, name));
+  }
+  await rm(join(f.root, profiles[2].name));
+  const missing = select(f);
+  assert.notEqual(missing.status, 0);
+  assert.ok(missing.stderr.includes(profiles[2].name));
+  await writeFile(matrixFile, matrix.replace(profiles[0].name, '../bad-name'));
+  assert.notEqual(build().status, 0);
 });

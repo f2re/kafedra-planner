@@ -401,4 +401,7 @@ document.addEventListener('submit', (event) => {
 });
 
 ensureToolUi();
-loadViews().catch(() => {});
+window.kafedraAuthReady?.then(session => {
+  if (!session || (session.authEnabled && !session.authenticated)) return;
+  loadViews().catch(() => {});
+});

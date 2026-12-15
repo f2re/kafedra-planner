@@ -190,6 +190,43 @@ restore_config_snapshot() {
   fi
 }
 
+# backup-restore заменяет каталог данных целиком. До завершения обновления
+# сохраняем в журнале только известные файлы настроек помощника.
+copy_assistant_settings() {
+  local src="$1" dst="$2" file name LC_ALL=C
+  [[ ! -L "$src" && ! -L "$dst" && -d "$dst" ]] || return 1
+  for file in "$src/llm-settings.json" "$src/assistant-prompts.json" "$src"/assistant-plugins-*.json; do
+    name="${file##*/}"
+    [[ "$name" == llm-settings.json || "$name" == assistant-prompts.json || "$name" =~ ^assistant-plugins-[0-9a-f]{64}\.json$ ]] || continue
+    [[ -L "$file" || -e "$file" ]] || continue
+    if [[ -L "$file" || ! -f "$file" || -L "$dst/$name" ]]; then
+      log_event "Небезопасный файл настроек помощника: $name. Обновление остановлено."
+      return 1
+    fi
+    cp -PT --remove-destination -- "$file" "$dst/$name" || return 1
+    [[ ! -L "$dst/$name" ]] || return 1
+    chmod 0600 "$dst/$name" || return 1
+  done
+}
+
+snapshot_assistant_settings() {
+  local staging
+  staging="$(mktemp -d "$TX_DIR/.assistant.XXXXXX")" || return 1
+  copy_assistant_settings "$DATA_DIR" "$staging" || return 1
+  mv -T "$staging" "$TX_DIR/assistant.before"
+}
+
+configured_backup_key_file() (
+  # Читаем исходную конфигурацию как данные, не меняя окружение установщика.
+  unset KAFEDRA_BACKUP_KEY_FILE
+  if [[ -f "$TX_DIR/config.before" ]]; then
+    # shellcheck source=/dev/null
+    source "$APP_SOURCE/scripts/offline/environment-file.sh" || return 1
+    kafedra_read_environment_file "$TX_DIR/config.before" || return 1
+  fi
+  printf '%s' "${KAFEDRA_BACKUP_KEY_FILE:-}"
+)
+
 backup_path_from_log() {
   local path=''
   if [[ -f "$TX_DIR/backup-path" ]]; then
@@ -219,7 +256,7 @@ select_restore_pair() {
 }
 
 restore_backup_if_available() {
-  local archive restore_app node model_stash=''
+  local archive restore_app node model_stash='' key_file
   archive="$(backup_path_from_log)"
   [[ -n "$archive" ]] || return 0
   [[ "$archive" == "$BACKUP_DIR"/* && -f "$archive" ]] || {
@@ -235,8 +272,16 @@ restore_backup_if_available() {
     return 1
   }
 
-  # Конфигурация до обновления нужна в том числе для пути ключа зашифрованного backup.
-  restore_config_snapshot
+  # У старого журнала ещё нет снимка. Сохраняем уцелевшие настройки до restore.
+  [[ ! -L "$TX_DIR/assistant.before" ]] || return 1
+  if [[ ! -e "$TX_DIR/assistant.before" ]]; then snapshot_assistant_settings || return 1; fi
+  [[ -d "$TX_DIR/assistant.before" ]] || return 1
+  key_file="$(configured_backup_key_file)" || return 1
+  if [[ "$archive" == *.kpb && ( ! -f "$key_file" || ! -r "$key_file" ) ]]; then
+    log_event "Ключ зашифрованной резервной копии недоступен. Проверьте KAFEDRA_BACKUP_KEY_FILE."
+    return 1
+  fi
+  restore_config_snapshot || return 1
   model_stash="$(read_state model-stash-path)"
   if [[ -n "$model_stash" && ! -d "$model_stash" ]]; then
     model_stash=''
@@ -252,7 +297,7 @@ restore_backup_if_available() {
     fi
   fi
 
-  if ! env KAFEDRA_CONFIG_PATH="$CONFIG_FILE" KAFEDRA_APPLICATION_DIR="$restore_app" \
+  if ! KAFEDRA_BACKUP_KEY_FILE="$key_file" KAFEDRA_CONFIG_PATH="$CONFIG_FILE" KAFEDRA_APPLICATION_DIR="$restore_app" \
       "$node" "$restore_app/scripts/backup-restore.mjs" "$archive" \
       --target-data-dir "$DATA_DIR" --target-config "$CONFIG_FILE" --apply --force >> "$GLOBAL_LOG" 2>&1; then
     [[ -z "$model_stash" || ! -d "$model_stash" ]] || { rm -rf "$DATA_DIR/models"; mv "$model_stash" "$DATA_DIR/models"; write_state model-stash-path ''; }
@@ -265,8 +310,9 @@ restore_backup_if_available() {
     mv "$model_stash" "$DATA_DIR/models"
     write_state model-stash-path ''
   fi
+  copy_assistant_settings "$TX_DIR/assistant.before" "$DATA_DIR" || return 1
   if id kafedra-planner >/dev/null 2>&1; then
-    chown -R kafedra-planner:kafedra-planner "$DATA_DIR" 2>/dev/null || true
+    chown -R kafedra-planner:kafedra-planner "$DATA_DIR" || return 1
   fi
   restore_config_snapshot
   log_event "Данные восстановлены из проверенной точки отката: $archive"
@@ -602,6 +648,7 @@ if ! stop_services_verified; then
   exit 10
 fi
 write_state phase services-stopped
+snapshot_assistant_settings
 if ! migrate_legacy_current; then
   recover_transaction "не удалось принять legacy layout" || exit $?
   exit 11

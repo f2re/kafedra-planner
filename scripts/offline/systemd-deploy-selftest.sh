@@ -12,7 +12,7 @@ mapfile -t archives < <(find "$OUT_DIR" -maxdepth 1 -type f -name 'kafedra-plann
 ARCHIVE="${archives[0]}"
 ARCHIVE_NAME="$(basename "$ARCHIVE")"
 CHECKSUM="$ARCHIVE.sha256"
-WRAPPER="$OUT_DIR/install-kafedra-planner.sh"
+WRAPPER="${KAFEDRA_RELEASE_INSTALLER:-$OUT_DIR/install-kafedra-planner.sh}"
 README="$OUT_DIR/README-INSTALL.txt"
 [[ -f "$CHECKSUM" && -x "$WRAPPER" && -f "$README" ]] || { echo "Release-комплект неполон: нужны archive, .sha256, executable wrapper и README-INSTALL.txt" >&2; exit 3; }
 (cd "$OUT_DIR" && sha256sum -c --strict "$(basename "$CHECKSUM")" >/dev/null)
@@ -60,14 +60,13 @@ done
 
 docker exec "$CONTAINER" mkdir -p /installer
 docker cp "$ARCHIVE" "$CONTAINER:/installer/$ARCHIVE_NAME"
-docker cp "$CHECKSUM" "$CONTAINER:/installer/$ARCHIVE_NAME.sha256"
+if [[ -z "${KAFEDRA_RELEASE_INSTALLER:-}" ]]; then docker cp "$CHECKSUM" "$CONTAINER:/installer/$ARCHIVE_NAME.sha256"; fi
 docker cp "$WRAPPER" "$CONTAINER:/installer/install-kafedra-planner.sh"
 docker cp "$README" "$CONTAINER:/installer/README-INSTALL.txt"
-docker exec "$CONTAINER" chmod 0755 /installer/install-kafedra-planner.sh
+docker exec "$CONTAINER" chmod 0644 /installer/install-kafedra-planner.sh
 
 run_installer() {
-  docker exec -e KAFEDRA_APT_MODE=bundle "$CONTAINER" \
-    bash -lc 'cd /installer && ./install-kafedra-planner.sh'
+  docker exec "$CONTAINER" bash -lc 'cd /installer && bash ./install-kafedra-planner.sh'
 }
 assert_deployed() {
   docker exec "$CONTAINER" systemctl is-enabled --quiet kafedra-planner-api.service
@@ -114,6 +113,10 @@ run_installer
 assert_deployed
 assert_llm_deployed
 
+docker exec -w /opt/kafedra-planner/current "$CONTAINER" /opt/kafedra-planner/current/runtime/node/bin/node --input-type=module -e '
+  import { runPlugin } from "./packages/ai/src/assistant-plugins.mjs";
+  if (await runPlugin({code:"return text.length;",text:"abc"}, {config:{llmEnabled:false}}) !== "3") process.exit(1);
+'
 docker exec "$CONTAINER" test ! -e /root/kafedra-planner-first-login.txt
 FIRST_RELEASE="$(docker exec "$CONTAINER" readlink -f /opt/kafedra-planner/current)"
 [[ -n "$FIRST_RELEASE" ]] || { echo "current release не определён" >&2; exit 5; }
@@ -262,8 +265,9 @@ if [[ -n "${KAFEDRA_PREVIOUS_RELEASE_DIR:-}" ]]; then
   docker cp "$PREVIOUS_ARCHIVE" "$CONTAINER:/installer/$PREVIOUS_NAME"
   docker cp "$PREVIOUS_ARCHIVE.sha256" "$CONTAINER:/installer/$PREVIOUS_NAME.sha256"
   docker cp "$PREVIOUS_DIR/install-kafedra-planner.sh" "$CONTAINER:/installer/install-kafedra-planner.sh"
-  docker exec "$CONTAINER" chmod 0755 /installer/install-kafedra-planner.sh
-  run_installer
+  docker exec "$CONTAINER" chmod 0644 /installer/install-kafedra-planner.sh
+  # Older launchers predate the offline default.
+  docker exec -e KAFEDRA_APT_MODE=bundle "$CONTAINER" bash /installer/install-kafedra-planner.sh
   assert_deployed
   PREVIOUS_RELEASE="$(docker exec "$CONTAINER" readlink -f /opt/kafedra-planner/current)"
   [[ "$PREVIOUS_RELEASE" =~ ^/opt/kafedra-planner/releases/[A-Za-z0-9._-]+$ && "$PREVIOUS_RELEASE" != "$FIRST_RELEASE" ]] || {
@@ -278,18 +282,21 @@ trap 'rm -f /root/kafedra-test-pin' EXIT
 umask 077
 printf '4826\n' > /root/kafedra-test-pin
 KAFEDRA_PIN_FILE=/root/kafedra-test-pin /opt/kafedra-planner/current/runtime/node/bin/node /opt/kafedra-planner/current/scripts/reset-pin.mjs
+printf '%s\n' '{"llmEnabled":false}' > /var/lib/kafedra-planner/llm-settings.json
+chown kafedra-planner:kafedra-planner /var/lib/kafedra-planner/llm-settings.json
 printf 'PUBLISHED UPGRADE SENTINEL\n' > /var/lib/kafedra-planner/blobs/upgrade-sentinel
 SEED
   PREVIOUS_PIN="$(pin_hash)"
   [[ -n "$PREVIOUS_PIN" ]] || exit 9
   PREVIOUS_CONFIG="$(docker exec "$CONTAINER" sha256sum /etc/kafedra-planner/kafedra-planner.env)"
+  PREVIOUS_SETTINGS="$(docker exec "$CONTAINER" sha256sum /var/lib/kafedra-planner/llm-settings.json)"
   PREVIOUS_BLOB="$(docker exec "$CONTAINER" sha256sum /var/lib/kafedra-planner/blobs/upgrade-sentinel)"
   docker exec "$CONTAINER" rm -rf /installer
   docker exec "$CONTAINER" mkdir -p /installer
   docker cp "$ARCHIVE" "$CONTAINER:/installer/$ARCHIVE_NAME"
-  docker cp "$CHECKSUM" "$CONTAINER:/installer/$ARCHIVE_NAME.sha256"
+  if [[ -z "${KAFEDRA_RELEASE_INSTALLER:-}" ]]; then docker cp "$CHECKSUM" "$CONTAINER:/installer/$ARCHIVE_NAME.sha256"; fi
   docker cp "$WRAPPER" "$CONTAINER:/installer/install-kafedra-planner.sh"
-  docker exec "$CONTAINER" chmod 0755 /installer/install-kafedra-planner.sh
+  docker exec "$CONTAINER" chmod 0644 /installer/install-kafedra-planner.sh
 
   # Fail only the new worker after current switches. The old worker can restart
   # during rollback; neither the candidate bundle nor application code is edited.
@@ -303,6 +310,7 @@ FAULT
   [[ "$(docker exec "$CONTAINER" readlink -f /opt/kafedra-planner/current)" == "$PREVIOUS_RELEASE" ]] || { echo "Rollback не вернул опубликованный release" >&2; exit 9; }
   [[ "$(pin_hash)" == "$PREVIOUS_PIN" ]] || { echo "Rollback изменил PIN" >&2; exit 9; }
   [[ "$(docker exec "$CONTAINER" sha256sum /etc/kafedra-planner/kafedra-planner.env)" == "$PREVIOUS_CONFIG" ]] || { echo "Rollback изменил config" >&2; exit 9; }
+  [[ "$(docker exec "$CONTAINER" sha256sum /var/lib/kafedra-planner/llm-settings.json)" == "$PREVIOUS_SETTINGS" ]] || { echo "Изменились локальные настройки ассистента" >&2; exit 9; }
   [[ "$(docker exec "$CONTAINER" sha256sum /var/lib/kafedra-planner/blobs/upgrade-sentinel)" == "$PREVIOUS_BLOB" ]] || { echo "Rollback изменил blob" >&2; exit 9; }
   assert_deployed
   docker exec "$CONTAINER" rm /etc/systemd/system/kafedra-planner-worker.service.d/ci-published-upgrade.conf
@@ -311,11 +319,16 @@ FAULT
   assert_deployed
   [[ "$(docker exec "$CONTAINER" readlink -f /opt/kafedra-planner/current)" == "$FIRST_RELEASE" ]] || { echo "Update не активировал проверенный candidate" >&2; exit 9; }
   [[ "$(pin_hash)" == "$PREVIOUS_PIN" ]] || { echo "Update изменил PIN" >&2; exit 9; }
+  [[ "$(docker exec "$CONTAINER" sha256sum /var/lib/kafedra-planner/llm-settings.json)" == "$PREVIOUS_SETTINGS" ]] || { echo "Изменились локальные настройки ассистента" >&2; exit 9; }
   [[ "$(docker exec "$CONTAINER" sha256sum /var/lib/kafedra-planner/blobs/upgrade-sentinel)" == "$PREVIOUS_BLOB" ]] || { echo "Update изменил blob" >&2; exit 9; }
   docker exec "$CONTAINER" /opt/kafedra-planner/current/runtime/node/bin/node -e '
 const {DatabaseSync}=require("node:sqlite");
 const db=new DatabaseSync("/var/lib/kafedra-planner/kafedra-planner.sqlite3", {readOnly:true});
 try {
+  const expected=require("node:fs").readdirSync("/opt/kafedra-planner/current/migrations").filter(n=>/^\d+_.*\.sql$/.test(n)).sort();
+  const applied=db.prepare("SELECT name FROM schema_migrations ORDER BY version").all().map(row=>row.name);
+  require("node:assert/strict").deepEqual(applied, expected);
+  console.log("Installed SQLite migrations:", applied.length);
   const quick=db.prepare("PRAGMA quick_check").all();
   if(quick.length!==1 || quick[0].quick_check!=="ok" || db.prepare("PRAGMA foreign_key_check").all().length) process.exitCode=1;
 } finally { db.close(); }

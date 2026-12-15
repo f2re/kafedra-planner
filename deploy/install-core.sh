@@ -310,7 +310,6 @@ ensure_env_setting KAFEDRA_LLM_CONTEXT_SIZE "$LLM_CONTEXT_SIZE"
 ensure_env_setting KAFEDRA_LLM_THREADS "$LLM_THREADS"
 ensure_env_setting KAFEDRA_LLM_PARALLEL "$LLM_PARALLEL"
 ensure_env_setting KAFEDRA_LLM_START_TIMEOUT_SECONDS 180
-if [[ "$FULL_BUNDLE" == true ]] && grep -q '^KAFEDRA_HOST=127\.0\.0\.1$' "$CONFIG_FILE"; then sed -i 's/^KAFEDRA_HOST=127\.0\.0\.1$/KAFEDRA_HOST=0.0.0.0/' "$CONFIG_FILE"; echo "Full deployment: API переведён с loopback на 0.0.0.0 для доступа из локальной сети."; fi
 ensure_env_setting KAFEDRA_NOTIFICATION_DELIVERY_ENABLED false
 ensure_env_setting KAFEDRA_NOTIFICATION_SWEEP_MS 60000
 ensure_env_setting KAFEDRA_NOTIFICATION_DEFAULT_TIMEZONE Europe/Moscow
@@ -460,5 +459,13 @@ echo "Установлен релиз $RELEASE_ID (версия $VERSION)"
 [[ -n "$BACKUP_ARCHIVE" ]] && echo "Точка отката: $BACKUP_ARCHIVE"
 [[ -z "${FIRST_LOGIN_FILE:-}" ]] || echo "Первый вход: $FIRST_LOGIN_FILE"
 load_environment
-DISPLAY_HOST="<IP-сервера>"; if command -v hostname >/dev/null 2>&1; then CANDIDATE_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"; [[ -z "$CANDIDATE_IP" ]] || DISPLAY_HOST="$CANDIDATE_IP"; fi
+DISPLAY_HOST="${KAFEDRA_HOST:-127.0.0.1}"
+if [[ "$DISPLAY_HOST" == 0.0.0.0 || "$DISPLAY_HOST" == :: ]]; then
+  DISPLAY_HOST="<IP-сервера>"
+  if command -v hostname >/dev/null 2>&1; then
+    CANDIDATE_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+    [[ -z "$CANDIDATE_IP" ]] || DISPLAY_HOST="$CANDIDATE_IP"
+  fi
+fi
+if [[ "$DISPLAY_HOST" == *:* ]]; then DISPLAY_HOST="[$DISPLAY_HOST]"; fi
 echo "Откройте: http://${DISPLAY_HOST}:${KAFEDRA_PORT:-8080}/"

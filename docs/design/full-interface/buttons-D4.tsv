@@ -43,7 +43,7 @@ UI-072d2be922	public/supporting-documents-next.js:117:9	supportingList / callbac
 UI-238725f308	public/supporting-documents-next.js:132:7	showSupportingModal	Закрыть	C01	запланировано
 UI-5acf8b052d	public/supporting-documents-next.js:153:11	showSupportingModal	Закрыть	C01	запланировано
 UI-f78d065be4	public/supporting-documents-next.js:154:11	showSupportingModal	Добавить	C01	запланировано
-UI-a61d2de8a4	public/supporting-documents-next.js:323:11	supportButton	{dynamic}	C01	запланировано
+UI-8f68b3af43	public/supporting-documents-next.js:336:11	supportButton	{dynamic}	C01	запланировано
 UI-912b449f7a	public/template-binding.js:92:5	ensureBindButton	Создать поле из выбранного фрагмента	C01	запланировано
 UI-bd4efeed42	public/work-automation-next.js:36:27	enhancePeriodicForm	Создать периодическую задачу	C01	запланировано
 UI-ff32691a27	public/work-next.js:33:56	ensureWorkUi	→ Поручения	C01	запланировано

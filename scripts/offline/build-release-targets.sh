@@ -85,23 +85,23 @@ done < <(release_targets)
 mapfile -t built_targets < "$MATRIX_FILE"
 ((${#built_targets[@]} == 3)) || { echo "Ожидались три release target, получено ${#built_targets[@]}" >&2; exit 3; }
 
-cp "$ROOT/scripts/offline/install-from-archive.sh" "$OUT_DIR/install-kafedra-planner.sh"
+node "$ROOT/scripts/offline/release-installer.mjs" "$OUT_DIR"
 chmod 0755 "$OUT_DIR/install-kafedra-planner.sh"
 cat > "$OUT_DIR/README-INSTALL.txt" <<'README'
 Kafedra Planner — полная автономная установка
 
-В выпуске есть отдельные full bundle для Debian 12, Astra Linux 1.7 и Astra Linux 1.8.
-Скачайте install-kafedra-planner.sh, архив для своей ОС и его .sha256 в один каталог.
-Если рядом лежат несколько архивов, wrapper сам выбирает единственный совместимый по встроенному source-os.env.
+1. Скачайте из одного выпуска два файла в одну папку.
+   • install-kafedra-planner.sh
+   • один архив .tar.gz для Debian 12, Astra Linux 1.7 или Astra Linux 1.8 (amd64)
+2. Откройте терминал в этой папке и выполните
+   sudo bash ./install-kafedra-planner.sh
+3. Откройте адрес из сообщения установщика. По умолчанию на сервере это
+   http://127.0.0.1:8080. При первом входе задайте PIN.
 
-Установка/обновление:
-  sudo KAFEDRA_APT_MODE=bundle ./install-kafedra-planner.sh
-
-Проверка выбора без изменений системы:
-  ./install-kafedra-planner.sh --print-selection
-
-Установщик сверяет SHA-256 и профиль ОС, ставит только отсутствующие пакеты из matching bundle,
-проверяет Tesseract rus+eng, Poppler и LibreOffice до активации и сохраняет проверенный package cache для автономного repair.
+Распаковывать архив и отдельно скачивать .sha256 не нужно. Установщик сам
+выбирает архив, сверяет встроенную сумму и ставит пакеты без интернета.
+Для обновления используйте ту же команду. Перед изменением базы создаётся
+резервная копия. Миграции применяются автоматически, прежний PIN сохраняется.
 README
 
 printf 'Готовы release targets:\n'

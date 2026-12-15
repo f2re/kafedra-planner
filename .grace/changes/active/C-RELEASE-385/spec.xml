@@ -1,0 +1,16 @@
+<GraceChangeSpec graceVersion="4.0" status="approved">
+  <C-RELEASE-385>
+    <Summary>Release 0.4.13 with a single offline installation command, automatic upgrades, reliable rollback and accessible first use.</Summary>
+    <Problem>The last published package is v0.4.7. Later source tags are not published installers. Users have to choose APT parameters and browser release checks previously exposed cross-layout state.</Problem>
+    <Goals><Goal>Deliver the changes on current main to existing installations and new users without manual SQL, network access, chmod or repetitive checks.</Goal><Goal>Preserve data and local configuration on update and failure, simplify first use and close the mobile integration regression.</Goal></Goals>
+    <Constraints><Constraint>Issue 385. Exact main ab4902c0d75708bf1a49ae39adbcc7c1db8686df. Preserve migrations 001–033 and ACL. No destructive reset, moving tags, new workflows or installation of models.</Constraint><Constraint>Archive C-LOCAL-ASSISTANT-383-V2 by terminal status only. Preserve existing verification on the released artifact.</Constraint></Constraints>
+    <NonGoals><NonGoal>New schema, unrelated pending PRs, physical certification of target Astra workstations.</NonGoal></NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>One shell command selects and verifies the target package and runs clean install or upgrade with integrity checks, automatic schema 33 and rollback. Existing address, model configuration, local plugins and data survive.</Criterion>
+      <Criterion>Assistant availability and keyboard upload are clear on both layouts. Docomator mobile integration starts with correct state and connects successfully or shows a useful error.</Criterion>
+      <Criterion>Version files and notes agree. Universal Release verifies the exact main commit, upgrade from the published archive, recovery and the same per-target packages before publishing. Verify tag and assets.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-API /><M-OFFLINE-BUNDLE /><M-MIGRATION-RUNNER /><M-BACKUP /><M-CI-GATE /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>npm run check</ExpectedCommand><ExpectedCommand>npm test</ExpectedCommand><ExpectedCommand>npm run smoke</ExpectedCommand><ExpectedEvidence>Targeted Playwright, upgrade and restore regression, GRACE final scope and relevant gates, exact-head PR and universal release verification.</ExpectedEvidence></VerificationIntent>
+  </C-RELEASE-385>
+</GraceChangeSpec>

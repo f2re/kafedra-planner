@@ -3,6 +3,10 @@ set -Eeuo pipefail
 umask 077
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
+# Filled at publication from the verified target matrix. Standalone builds
+# leave this empty and keep the external checksum contract.
+RELEASE_BUNDLES=''
+
 absolute_file() {
   local input="$1" directory base
   directory="$(cd "$(dirname "$input")" && pwd -P)"
@@ -118,7 +122,24 @@ for command in tar sha256sum mktemp find sort sed chmod grep cut tail dpkg; do
 done
 
 ARCHIVE="${1:-}"
-if [[ -n "$ARCHIVE" ]]; then
+if [[ -n "$RELEASE_BUNDLES" ]]; then
+  target="$(target_profile)"
+  IFS=$'\t' read -r family id version arch <<<"$target"
+  target_id="$family-$(normalize_os_series "$family" "$version")-$arch"
+  expected=""
+  while read -r profile digest name; do
+    [[ "$profile" == "$target_id" ]] || continue
+    expected="$digest"
+    if [[ -z "$ARCHIVE" ]]; then ARCHIVE="$SCRIPT_DIR/$name"; fi
+    [[ "$(basename "$ARCHIVE")" == "$name" && -f "$ARCHIVE" ]] || {
+      printf 'Для этой системы скачайте %s и положите его рядом с установщиком.\n' "$name" >&2
+      exit 2
+    }
+    ARCHIVE="$(absolute_file "$ARCHIVE")"
+    break
+  done <<<"$RELEASE_BUNDLES"
+  [[ -n "$expected" ]] || { printf 'В выпуске нет архива для %s.\n' "$target_id" >&2; exit 2; }
+elif [[ -n "$ARCHIVE" ]]; then
   ARCHIVE="$(absolute_file "$ARCHIVE")"
 else
   ARCHIVE="$(select_compatible_archive)" || exit $?
@@ -127,20 +148,27 @@ fi
 if [[ "$PRINT_SELECTION" == true ]]; then printf '%s\n' "$ARCHIVE"; exit 0; fi
 
 if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
-  if command -v sudo >/dev/null 2>&1; then exec sudo -- "$0" "$ARCHIVE"; fi
-  printf 'Для установки нужны права root. Запустите: sudo %s %s\n' "$0" "$ARCHIVE" >&2
+  if command -v sudo >/dev/null 2>&1; then exec sudo -- bash "$0" "$ARCHIVE"; fi
+  printf 'Для установки нужны права root. Запустите: sudo bash %s %s\n' "$0" "$ARCHIVE" >&2
   exit 2
 fi
 
-CHECKSUM="$ARCHIVE.sha256"
-[[ -f "$CHECKSUM" ]] || { printf 'Не найден внешний SHA-256: %s\n' "$CHECKSUM" >&2; exit 3; }
-EXPECTED_LINE="$(cat "$CHECKSUM")"
-EXPECTED_NAME="${EXPECTED_LINE##* }"
-[[ "$EXPECTED_NAME" == "$(basename "$ARCHIVE")" && "$EXPECTED_LINE" =~ ^[0-9a-fA-F]{64}[[:space:]] ]] || {
-  echo 'Файл внешнего SHA-256 имеет неожиданный формат или относится к другому архиву.' >&2
+# A downloaded sidecar must never override a digest pinned in the launcher.
+if [[ -z "$RELEASE_BUNDLES" ]]; then
+  CHECKSUM="$ARCHIVE.sha256"
+  [[ -f "$CHECKSUM" ]] || { printf 'Не найден внешний SHA-256: %s\n' "$CHECKSUM" >&2; exit 3; }
+  line="$(cat "$CHECKSUM")"
+  expected="${line:0:64}"
+  [[ "$expected" =~ ^[a-fA-F0-9]{64}$ && "$line" == "$expected  $(basename "$ARCHIVE")" ]] || {
+    echo 'Файл внешнего SHA-256 имеет неожиданный формат или относится к другому архиву.' >&2
+    exit 3
+  }
+fi
+if ! (cd "$(dirname "$ARCHIVE")" && printf '%s  %s\n' "$expected" "$(basename "$ARCHIVE")" | sha256sum -c --strict -); then
+  echo 'Контрольная сумма не совпала. Заново скачайте архив и установщик из одного выпуска.' >&2
   exit 3
-}
-(cd "$(dirname "$ARCHIVE")" && sha256sum -c --strict "$(basename "$CHECKSUM")")
+fi
+export KAFEDRA_APT_MODE="${KAFEDRA_APT_MODE:-bundle}"
 
 WORK="$(mktemp -d /tmp/kafedra-install.XXXXXX)"
 chmod 0700 "$WORK"

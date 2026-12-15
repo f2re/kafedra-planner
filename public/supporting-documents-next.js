@@ -167,13 +167,20 @@ async function loadSupportingItems(target) {
 }
 
 async function openSupportingDocuments(target, options = {}) {
+  if (options.savedForm && supportingState.target !== target) return;
   supportingState.target = target;
+  let items = [];
   try {
-    const items = await loadSupportingItems(target);
-    showSupportingModal(items, options);
+    items = await loadSupportingItems(target);
   } catch (error) {
-    showSupportingModal([], { error: error.message });
+    options = { ...options, error: error.message };
   }
+  if (supportingState.target !== target) return;
+  if (options.savedForm) {
+    if (!options.savedForm.isConnected || options.savedForm.closest('.hidden')) return;
+    options.savedForm.dispatchEvent(new Event('workspace-form-saved', { bubbles: true }));
+  }
+  showSupportingModal(items, options);
 }
 
 function fileKey(target, file) {
@@ -236,8 +243,11 @@ async function saveSupporting(form) {
   const button = $sd('button[type="submit"]', form);
   const uploadState = $sd('[data-supporting-upload-state]', form);
   supportFormError(form, '');
+  if (button?.disabled) return;
   if (button) button.disabled = true;
   const data = new FormData(form);
+  const fields = form.querySelectorAll('input:enabled, select:enabled, textarea:enabled');
+  for (const field of fields) field.disabled = true;
   const file = data.get('file');
   let documentId = form.dataset.uploadedDocumentId || null;
   try {
@@ -266,6 +276,7 @@ async function saveSupporting(form) {
       body: JSON.stringify(body)
     });
     await openSupportingDocuments(target, {
+      savedForm: form,
       message: documentId
         ? 'Реквизиты и файл сохранены. Исходный файл не изменён.'
         : 'Реквизиты сохранены без файла.'
@@ -280,7 +291,7 @@ async function saveSupporting(form) {
     };
     const existing = await alreadyCreated(target, body);
     if (existing) {
-      await openSupportingDocuments(target, { message: 'Документ уже был сохранён; повтор не создал дубль.' });
+      await openSupportingDocuments(target, { savedForm: form, message: 'Документ уже был сохранён. Повтор не создал дубль.' });
       return;
     }
     supportFormError(form, error.message);
@@ -288,6 +299,8 @@ async function saveSupporting(form) {
       uploadState.textContent = 'Файл уже сохранён в документах. Исправьте реквизиты и повторите — файл не загрузится второй раз.';
       uploadState.classList.remove('hidden');
     }
+  } finally {
+    for (const field of fields) field.disabled = false;
     if (button) button.disabled = false;
   }
 }

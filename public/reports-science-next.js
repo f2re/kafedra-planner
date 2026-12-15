@@ -141,5 +141,8 @@ document.addEventListener('input', (event) => {
 });
 
 ensureReportsScienceUi();
-loadReportMatches().catch(() => {});
-setInterval(() => loadReportMatches().catch(() => {}), 30_000);
+window.kafedraAuthReady?.then(session => {
+  if (!session || (session.authEnabled && !session.authenticated)) return;
+  loadReportMatches().catch(() => {});
+  setInterval(() => loadReportMatches().catch(() => {}), 30_000);
+});

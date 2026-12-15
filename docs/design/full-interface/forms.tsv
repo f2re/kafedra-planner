@@ -14,8 +14,8 @@ UI-cb83ff8314	public/directive-archive-next.js:463:5	D4	openAddMaterial	#directi
 UI-54cf8a3cca	public/docomator-integration.js:74:7	D7	ensureDocomatorUi	#docomator-settings-form	Адрес Оформлятора Код доступа Скопируйте адрес из браузера. Ссылку с /api/v1 , /healthz или /readyz можно вставить целик	запланировано
 UI-b012e63ae3	public/event-template-editor.js:88:12	D1	render	[data-template-inspector]	Настройка колонки Подпись Тип значения {dynamic} Относительная ширина В документе Обязательное {dynamic} {dynamic} {dyna	запланировано
 UI-bfd4222eb0	public/folder-sync.js:94:7	D1	renderAddForm	[data-sync-form]	Подключение новой папки Название папки / метка Тип документов Протоколы заседаний Планы работы кафедры Отчёты кафедры Ав	запланировано
-UI-6fcc8208ee	public/index.html:147:11	D1	document	#search-form	⌕ Esc	запланировано
-UI-bd194c74c1	public/index.html:170:5	D1	document	#event-form	Название Тип Событие Задача Дата Категория Организационная Образование Наука Повседневная Важность Обычная Высокая Крити	запланировано
+UI-90bda6025f	public/index.html:147:11	D1	document	#search-form	⌕ Esc	запланировано
+UI-d68d30355e	public/index.html:170:5	D1	document	#event-form	Название Тип Событие Задача Дата Категория Организационная Образование Наука Повседневная Важность Обычная Высокая Крити	запланировано
 UI-32634d6a93	public/lifecycle-next.js:383:5	D2	openDocumentEditor	#lifecycle-document-edit-form	Название в системе Для чего этот документ {dynamic} Исходное имя файла и его содержимое не изменятся. Отмена Сохранить	проверить подключение
 UI-a9a830c7fd	public/lifecycle-next.js:396:5	D2	openPlanEditor	#lifecycle-plan-edit-form	Название Пункты, календарные записи и поручения сохранят свои связи. Отмена Сохранить	проверить подключение
 UI-2a6697b46b	public/lifecycle-next.js:430:5	D2	openArchive	#lifecycle-archive-form	«{dynamic}» исчезнет из рабочего списка, но останется в архиве со всей историей. Останутся связаны с исходным объектом {	проверить подключение

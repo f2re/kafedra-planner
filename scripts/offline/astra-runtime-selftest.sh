@@ -46,6 +46,13 @@ mkdir bundle
 tar -xzf "$1" -C bundle
 ROOT=$(find /installer/bundle -mindepth 1 -maxdepth 1 -type d -print -quit)
 test -n "$ROOT"
+(
+  cd "$ROOT/application"
+  "$ROOT/runtime/node/bin/node" --input-type=module -e '
+    import { runPlugin } from "./packages/ai/src/assistant-plugins.mjs";
+    if (await runPlugin({code:"return text.length;",text:"abc"}, {config:{llmEnabled:false}}) !== "3") process.exit(1);
+  '
+)
 "$ROOT/application/scripts/offline/install-os-packages.sh" "$ROOT/os-packages" --mode bundle --scope all
 "$ROOT/runtime/python/python" "$ROOT/application/scripts/recognition/ocr.py" doctor --languages rus+eng --self-test > /tmp/ocr-doctor.json
 "$ROOT/runtime/python/python" - /tmp/ocr-doctor.json <<'PY'
