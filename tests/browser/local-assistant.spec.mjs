@@ -149,15 +149,17 @@ test('Чат ведёт диалог без поиска, отменяется, 
   await expect(input).toHaveValue('');
 });
 
-test('Плагин можно сгенерировать, проверить, сохранить и доработать после повторного открытия', async ({ page, local }, testInfo) => {
+async function savedPlugins(page) {
+  const response = await page.request.get(new URL('/api/assistant/plugins', page.url()).href);
+  expect(response.ok()).toBe(true);
+  return (await response.json()).plugins;
+}
+
+test('Команду ИИ можно сгенерировать, проверить, сохранить и доработать после повторного открытия', async ({ page, local }, testInfo) => {
   await page.locator('#open-assistant').click();
   await action(page, 'Плагины').click();
   const sheet = page.locator('#assistant-plugins');
-  const library = async () => {
-    const response = await page.request.get(new URL('/api/assistant/plugins', page.url()).href);
-    expect(response.ok()).toBe(true);
-    return (await response.json()).plugins;
-  };
+  await sheet.locator('#plugin-kind').selectOption('prompt');
   const description = sheet.getByLabel('Что должен делать плагин?');
   const title = 'Сводка наблюдений';
   const instruction = 'Перечисли явления погоды в порядке наблюдения.';
@@ -190,7 +192,7 @@ test('Плагин можно сгенерировать, проверить, с
   await text.fill(source);
   await action(page, 'Выполнить').click();
   await expect(sheet).toContainText('Туман, дождь.');
-  expect(await library()).toHaveLength(0);
+  expect(await savedPlugins(page)).toHaveLength(0);
   // A lost response after a committed save must allow a safe retry of the same draft.
   await page.route('**/api/assistant/plugins', async route => {
     const persisted = await route.fetch();
@@ -207,7 +209,7 @@ test('Плагин можно сгенерировать, проверить, с
   await expect(page.locator('#auth-user-control')).toBeVisible();
   await page.locator('#open-assistant').click();
   await action(page, 'Плагины').click();
-  await sheet.getByRole('combobox', { name: 'Плагин' }).selectOption({ label: title });
+  await sheet.getByRole('combobox', { name: 'Плагин', exact: true }).selectOption({ label: title });
   await action(page, 'Доработать').click();
   await sheet.getByLabel('Что изменить?').fill('Указывай время наблюдения');
   await action(page, 'Предложить').click();
@@ -219,9 +221,94 @@ test('Плагин можно сгенерировать, проверить, с
   await action(page, 'Выполнить').click();
   await expect(sheet).toContainText('Утром туман. Днём дождь.');
   expect(JSON.stringify(local.calls[4])).toContain(changed);
-  expect(await library()).toEqual([{ id: expect.any(String), title, instruction: changed, revision: 2 }]);
+  expect(await savedPlugins(page)).toEqual([{ id: expect.any(String), title, instruction: changed, revision: 2 }]);
   expect(await inBounds(sheet)).toBe(true);
   await page.screenshot({ scale: 'css', path: testInfo.outputPath('plugins.png') });
+});
+
+test('Программа на JavaScript исправляется с помощью модели и выполняется без неё', async ({ page, local }, testInfo) => {
+  await page.locator('#open-assistant').click();
+  await action(page, 'Плагины').click();
+  const sheet = page.locator('#assistant-plugins');
+  const editor = sheet.getByLabel('Код программы');
+  const name = sheet.getByLabel('Название', { exact: true });
+  const text = sheet.getByLabel('Текст для обработки');
+  const output = sheet.getByRole('region', { name: 'Результат программы' });
+  const run = action(page, 'Выполнить');
+  const generated = { title: 'Температура воздуха', code: 'return Math.min(...JSON.parse(text));' };
+  const title = 'Суточная температура';
+  const code = 'const t = JSON.parse(text); return Math.min(...t);';
+  const changed = 'const t = JSON.parse(text);\nreturn Math.max(...t) - Math.min(...t);';
+  local.replies.push(JSON.stringify(generated), JSON.stringify({ title, code: changed }));
+  await expect(sheet.getByLabel('Тип плагина')).toHaveValue('javascript');
+  await sheet.getByLabel('Что должен делать плагин?').fill('Найди минимум в массиве температур JSON.');
+  await action(page, 'Предложить').click();
+  await expect(editor).toHaveValue(generated.code);
+  await expect(name).toHaveValue(generated.title);
+  await expect(action(page, 'Сохранить')).toBeInViewport();
+  expect(await inBounds(sheet)).toBe(true);
+  await page.screenshot({ scale: 'css', path: testInfo.outputPath('program-draft.png') });
+
+  await name.fill(title);
+  await editor.fill(code);
+  await expect(editor).toHaveValue(code);
+  const invalid = 'Пропуск наблюдения';
+  await text.fill(invalid);
+  await run.click();
+  await expect(sheet.getByRole('status')).toContainText('Ошибка выполнения');
+  await expect(sheet.getByRole('status')).toBeInViewport();
+  await expect(editor).toHaveValue(code);
+  await expect(text).toHaveValue(invalid);
+  await page.screenshot({ scale: 'css', path: testInfo.outputPath('program-error.png') });
+  const sample = '[8, -12, 11]';
+  await text.fill(sample);
+  await run.click();
+  await expect(output).toHaveText('-12');
+  await expect(output).toBeInViewport();
+  expect(local.calls).toHaveLength(1);
+  expect(await savedPlugins(page)).toHaveLength(0);
+  await action(page, 'Сохранить').click();
+  await expect(sheet.getByRole('status')).toContainText('Плагин сохранён');
+  await expect(sheet.getByRole('status')).toBeInViewport();
+  await page.screenshot({ scale: 'css', path: testInfo.outputPath('program-saved.png') });
+  await action(page, 'Доработать').click();
+
+  const request = 'Вместо минимума рассчитай разницу между максимумом и минимумом.';
+  await sheet.getByLabel('Что изменить?').fill(request);
+  const draft = page.waitForRequest('**/api/assistant/plugins/draft');
+  await action(page, 'Предложить').click();
+  expect((await draft).postDataJSON()).toEqual({ kind: 'javascript', request, base: { title, code } });
+  await expect(editor).toHaveValue(changed);
+  expect(local.calls[1].at(-1).content).toContain(code);
+  expect(JSON.stringify(local.calls[1])).not.toContain(sample);
+  await action(page, 'Сохранить').click();
+  await expect(action(page, 'Доработать')).toBeVisible();
+  expect(await savedPlugins(page)).toEqual([{ id: expect.any(String), title, code: changed, revision: 2 }]);
+
+  // Turn the model off in this test's private data directory before reopening the program.
+  const settings = await page.evaluate(async () => {
+    const response = await fetch('/api/assistant/config', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: false })
+    });
+    return response.json();
+  });
+  expect(settings.saved.enabled).toBe(false);
+  await page.reload();
+  await expect(page.locator('#auth-user-control')).toBeVisible();
+  await page.locator('#open-assistant').click();
+  await action(page, 'Плагины').click();
+  await sheet.getByRole('combobox', { name: 'Плагин', exact: true }).selectOption({ label: title });
+  await expect(text).toHaveValue('');
+  await sheet.locator('#plugin-source summary').click();
+  await expect(sheet.locator('#plugin-source pre')).toHaveText(changed);
+  await sheet.locator('#plugin-source summary').click();
+  await text.fill('[3, 7, -9]');
+  await run.click();
+  await expect(output).toHaveText('16');
+  await expect(output).toBeInViewport();
+  expect(local.calls).toHaveLength(2);
+  expect(await inBounds(sheet)).toBe(true);
+  await page.screenshot({ scale: 'css', path: testInfo.outputPath('program.png') });
 });
 
 test('В карточке обработанного файла появляются только проверенные цитаты без перезагрузки', async ({ page, local }, testInfo) => {

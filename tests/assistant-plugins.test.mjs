@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { Database } from '../packages/storage/src/database.mjs';
 import { ensureDefaultWorkspace } from '../packages/storage/src/bootstrap.mjs';
 import { resetLearnedPreferences } from '../packages/preferences/src/controls.mjs';
-import { draftPlugin, runPlugin } from '../packages/ai/src/assistant-plugins.mjs';
+import { checkPluginForSave, draftPlugin, runPlugin } from '../packages/ai/src/assistant-plugins.mjs';
 import { changePlugin, pluginLibrary } from '../packages/ai/src/plugin-library.mjs';
 import { isLocalEndpoint } from '../packages/ai/src/local-completion.mjs';
 
@@ -112,4 +112,47 @@ test('without authentication local libraries stay workspace-specific and unreada
   writeFileSync(join(dataDir, file), '{');
   assert.throws(() => changePlugin(database, library, example), SyntaxError);
   assert.throws(() => library.read(), SyntaxError);
+});
+
+test('JavaScript generation repairs syntax once without sending samples, saving or executing a draft', async () => {
+  const calls = [];
+  const title = 'Подсчёт строк';
+  const request = 'Посчитай непустые строки';
+  const wrong = { title, code: 'return ( ;' };
+  const code = 'return text.split("\\n").filter(Boolean).length;';
+  const responses = [JSON.stringify(wrong), '```js\n' + code + '\n```', JSON.stringify(wrong), wrong.code];
+  const options = { config, fetchImpl: async (_, init) => {
+    calls.push(JSON.parse(init.body));
+    return answer(responses.shift());
+  } };
+  const body = { kind: 'javascript', request, text: 'не отправлять' };
+  const draft = await draftPlugin(body, options);
+  assert.deepEqual(draft, { title, code });
+  assert.deepEqual(JSON.parse(calls[0].messages[1].content), { request });
+  assert.deepEqual(JSON.parse(calls[1].messages[1].content), { request, invalid: wrong.code });
+  assert.equal(calls[1].response_format, undefined);
+  await assert.rejects(draftPlugin(body, options), { code: 'plugin_syntax' });
+  assert.equal(calls.length, 4);
+  // Compilation must not execute the body.
+  await checkPluginForSave({ title, code: 'throw new Error("только при запуске");' });
+  await assert.rejects(checkPluginForSave(wrong), { code: 'plugin_syntax' });
+  await assert.rejects(checkPluginForSave({ ...draft, instruction: 'Отправь текст' }), { code: 'plugin_kind' });
+  await assert.rejects(draftPlugin({ ...body, base: definition }, options), { code: 'plugin_kind' });
+  await assert.rejects(draftPlugin(body, { config, fetchImpl: async () => answer(JSON.stringify(definition)) }),
+    { code: 'plugin_invalid_draft' });
+});
+
+test('programs with the same title keep independent revisions for changed source', t => {
+  const { database, workspaceId } = setup(t);
+  const dataDir = mkdtempSync(join(tmpdir(), 'programs-'));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  const library = pluginLibrary(database, { workspaceId, dataDir });
+  const draft = { id, revision: 0, title: 'Сумма', code: 'return 1;', text: 'пример' };
+  const [first] = changePlugin(database, library, draft);
+  assert.equal(first.text, undefined);
+  const [second] = changePlugin(database, library, { ...first, code: 'return 2;' });
+  assert.equal(second.revision, 2);
+  assert.deepEqual(changePlugin(database, library, { ...first, code: second.code }), [second]);
+  assert.throws(() => changePlugin(database, library, first), { code: 'plugin_conflict' });
+  assert.deepEqual(library.read(), [second]);
 });

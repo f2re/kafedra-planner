@@ -14,6 +14,45 @@
   align-items: end;
 }
 
+#plugin-type, #plugin-code-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+#plugin-kind-hint, #plugin-code-hint {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+#plugin-source { min-width: 0; }
+#plugin-source summary {
+  cursor: pointer;
+  padding: 12px 0;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#assistant-plugins #plugin-code, #plugin-source pre {
+  font-family: ui-monospace, monospace;
+  line-height: 1.4;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#plugin-source pre {
+  margin: 0;
+  padding: 12px;
+  max-height: 32dvh;
+  overflow-y: auto;
+  background: var(--surface-muted);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+}
+
 #assistant-plugins label {
   display: grid;
   gap: 6px;

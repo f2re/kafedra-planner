@@ -1,5 +1,5 @@
 import { AppError } from '../../../packages/core/src/errors.mjs';
-import { draftPlugin, runPlugin } from '../../../packages/ai/src/assistant-plugins.mjs';
+import { checkPluginForSave, draftPlugin, runPlugin } from '../../../packages/ai/src/assistant-plugins.mjs';
 import { changePlugin, pluginLibrary } from '../../../packages/ai/src/plugin-library.mjs';
 import { readJson, sendJson } from './http-utils.mjs';
 
@@ -16,8 +16,10 @@ export function createAssistantPluginsRouter({ database, config, engine, fetchIm
       const library = pluginLibrary(database, {
         workspaceId: workspaceOf(database, request).id, accountId, dataDir: config.dataDir
       });
+      const body = request.method === 'GET' ? null : await readJson(request, 64 * 1024);
+      if (request.method === 'POST') await checkPluginForSave(body);
       const plugins = request.method === 'GET' ? library.read()
-        : changePlugin(database, library, await readJson(request, 32_768), request.method === 'DELETE');
+        : changePlugin(database, library, body, request.method === 'DELETE');
       sendJson(response, 200, { plugins });
       return true;
     }

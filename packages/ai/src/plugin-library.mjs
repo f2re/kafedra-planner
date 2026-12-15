@@ -59,7 +59,7 @@ export function changePlugin(database, library, body, remove) {
     const existing = plugins.find(plugin => plugin.id === id);
     const rest = plugins.filter(plugin => plugin.id !== id);
     const draft = remove ? null : pluginDefinition(body);
-    if (existing && draft?.title === existing.title && draft.instruction === existing.instruction) return plugins;
+    if (existing && draft?.title === existing.title && draft.instruction === existing.instruction && draft.code === existing.code) return plugins;
     if ((existing?.revision ?? 0) !== revision || (remove && !existing)) {
       throw new AppError('plugin_conflict', 'Плагин уже изменён. Обновите список или сохраните копию.', 409);
     }

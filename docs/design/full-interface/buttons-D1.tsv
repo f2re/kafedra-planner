@@ -21,14 +21,14 @@ UI-b00ec184dd	public/assistant-chat.js:17:9	createAssistantChat	Отправит
 UI-a4f62f1361	public/assistant-plugins.js:9:7	createAssistantPlugins	Новый	C01	запланировано
 UI-3648e19b87	public/assistant-plugins.js:13:7	createAssistantPlugins	Остановить	C01	запланировано
 UI-8efbf5791d	public/assistant-plugins.js:14:7	createAssistantPlugins	Обновить список	C01	запланировано
-UI-390f338bf7	public/assistant-plugins.js:19:9	createAssistantPlugins	Доработать	C01	запланировано
-UI-96ee9aa16a	public/assistant-plugins.js:20:9	createAssistantPlugins	Удалить	C02	запланировано
-UI-b99c4b6270	public/assistant-plugins.js:28:9	createAssistantPlugins	Предложить	C01	запланировано
-UI-e9a4f96d85	public/assistant-plugins.js:29:9	createAssistantPlugins	Заполнить вручную	C01	запланировано
-UI-464986eab2	public/assistant-plugins.js:35:11	createAssistantPlugins	Сохранить	C01	запланировано
-UI-3462f7d843	public/assistant-plugins.js:36:11	createAssistantPlugins	Сохранить копию	C01	запланировано
-UI-2b23eb283c	public/assistant-plugins.js:39:7	createAssistantPlugins	Отменить изменения	C01	запланировано
-UI-097ade4756	public/assistant-plugins.js:44:9	createAssistantPlugins	Выполнить	C01	запланировано
+UI-33d563d29a	public/assistant-plugins.js:23:9	createAssistantPlugins	Доработать	C01	запланировано
+UI-4a58b6179c	public/assistant-plugins.js:24:9	createAssistantPlugins	Удалить	C02	запланировано
+UI-e494917747	public/assistant-plugins.js:41:9	createAssistantPlugins	Предложить	C01	запланировано
+UI-1f23e81ad8	public/assistant-plugins.js:42:9	createAssistantPlugins	Заполнить вручную	C01	запланировано
+UI-d4446307fa	public/assistant-plugins.js:54:11	createAssistantPlugins	Сохранить	C01	запланировано
+UI-364b0b99ea	public/assistant-plugins.js:55:11	createAssistantPlugins	Сохранить копию	C01	запланировано
+UI-14f933adb5	public/assistant-plugins.js:58:7	createAssistantPlugins	Отменить изменения	C01	запланировано
+UI-0c1713a313	public/assistant-plugins.js:63:9	createAssistantPlugins	Выполнить	C01	запланировано
 UI-a7894392bc	public/assistant-sheet.js:197:11	ensureElements	Проверка...	C01	запланировано
 UI-8b858c8631	public/assistant-sheet.js:200:11	ensureElements	Настройки LLM	C01	запланировано
 UI-5061d24e32	public/assistant-sheet.js:201:11	ensureElements	Закрыть	C01	запланировано

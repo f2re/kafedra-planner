@@ -1,6 +1,6 @@
 {
   "schema": "kafedra-ui-source-index-v1",
-  "sourceFingerprint": "634fd0302a136def103b951b7e5b54d86b86a74b1228e44e088c1c56868be910",
+  "sourceFingerprint": "f50d97e2877fa9a5eb0a26190f09ab2238fa3f2b3a1a0ac772393305db1e3fa4",
   "kindCodes": {
     "control": "c",
     "choice": "o",
@@ -24,20 +24,20 @@
     "files": 132,
     "js": 85,
     "css": 45,
-    "controls": 1120,
-    "choices": 361,
+    "controls": 1123,
+    "choices": 363,
     "screens": 18,
     "windows": 32,
     "forms": 71,
     "surfaces": 466,
-    "calls": 2361,
+    "calls": 2367,
     "actions": 15,
     "unreachable": [
       "public/lifecycle-next.js",
       "public/plan-fact-origin.js"
     ],
-    "elements": 2211,
-    "records": 4587
+    "elements": 2217,
+    "records": 4599
   },
   "actions": [
     {

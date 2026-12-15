@@ -1,12 +1,12 @@
 <GraceChangePlan graceVersion="4.0" status="approved">
-  <C-LOCAL-ASSISTANT-383>
-    <IntentSummary>Extend the assistant sheet and authenticated document detail. Separate chat, plugin, queue, content validation and detail owners. No motion. Root integrates contracts, documentation and review.</IntentSummary>
+  <C-LOCAL-ASSISTANT-383-V2>
+    <IntentSummary>This plan replaces C-LOCAL-ASSISTANT-383 before implementing the requested code execution capability. Extend the assistant sheet and authenticated document detail. Separate chat, plugin, queue, content validation and detail owners. No motion. Root integrates contracts, documentation and review.</IntentSummary>
     <BaselineAssertions><MustExist><Value>public/assistant-sheet.js</Value></MustExist><MustExist><Value>apps/worker/src/processor.mjs</Value></MustExist></BaselineAssertions>
     <TargetAssertions><MustExist><Value>packages/ai/src/local-completion.mjs</Value></MustExist><MustExist><Value>public/assistant-plugins.js</Value></MustExist><MustExist><Value>packages/ai/src/document-analysis.mjs</Value></MustExist><MustVerify><Module>M-API</Module></MustVerify><MustVerify><Module>M-WORKER</Module></MustVerify><MustVerify><Module>M-DATABASE</Module></MustVerify></TargetAssertions>
     <DurableScope><GraphAnchors><M-API /><M-WORKER /><M-DATABASE /></GraphAnchors><VerificationAnchors><V-M-API /><V-M-WORKER /><V-M-DATABASE /></VerificationAnchors><ContextArtifacts><ContextArtifact>principles.xml</ContextArtifact><ContextArtifact>technology.xml</ContextArtifact></ContextArtifacts></DurableScope>
     <ObservedWriteScope>
-      <Glob>.grace/changes/active/C-LOCAL-ASSISTANT-383/**</Glob><Glob>.grace/changes/archive/C-EVENT-ACCEPTANCE-377/**</Glob>
-      <Glob>packages/ai/src/**</Glob><File>packages/ai/department-agents.json</File><Glob>apps/worker/src/*.mjs</Glob><File>packages/storage/src/documents.mjs</File><File>packages/storage/src/jobs.mjs</File>
+      <Glob>.grace/changes/active/C-LOCAL-ASSISTANT-383-V2/**</Glob><Glob>.grace/changes/archive/C-EVENT-ACCEPTANCE-377/**</Glob>
+      <Glob>packages/ai/src/**</Glob><Glob>packages/ai/vendor/**</Glob><File>packages/ai/department-agents.json</File><Glob>apps/worker/src/*.mjs</Glob><File>packages/storage/src/documents.mjs</File><File>packages/storage/src/jobs.mjs</File>
       <Glob>apps/api/src/assistant*.mjs</Glob><Glob>apps/api/src/*document*.mjs</Glob><File>apps/api/src/router.mjs</File><File>apps/api/src/app.mjs</File><File>apps/api/src/http-utils.mjs</File>
       <Glob>public/assistant*</Glob><Glob>public/*document*</Glob><File>public/app.js</File><File>public/styles.css</File><File>public/ux-base.js</File><File>public/ux-next.css</File><File>public/workspace-dialogs.js</File><File>public/index.html</File>
       <File>README.md</File><Glob>docs/**</Glob><Glob>tests/**</Glob>
@@ -15,8 +15,8 @@
       <T-001><Title>kafedra-flow-intake and kafedra-design</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Free conversation and plugins share the sheet. Document status and excerpt links stay with the source. No learned free text.</Criterion></AcceptanceCriteria><Verification><Command>Inspect routes, existing worker and both layouts</Command></Verification></T-001>
       <T-002><Title>kafedra-motion: no-motion</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Stable focus and static progress feedback.</Criterion></AcceptanceCriteria><Verification><Command>Inspect focus and cancellation</Command></Verification></T-002>
       <T-003><Title>kafedra-data and kafedra-feature: background processing</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Recoverable idempotent work on current text with verified locations. No loss of existing evidence, working records or access checks.</Criterion></AcceptanceCriteria><Verification><Command>Focused worker regression and database gate</Command></Verification></T-003>
-      <T-004><Title>kafedra-feature: model client, chat, plugin actions and document display</Title><DependsOn><T-001 /><T-002 /></DependsOn><AcceptanceCriteria><Criterion>Constrained local calls, reviewable drafts, session isolation, safe rendering, clear failures and recovery.</Criterion></AcceptanceCriteria><Verification><Command>Targeted API and model tests</Command></Verification></T-004>
+      <T-004><Title>kafedra-feature: model client, chat, plugin actions and document display</Title><DependsOn><T-001 /><T-002 /></DependsOn><AcceptanceCriteria><Criterion>Model-generated JS, isolated execution in an offline Wasm interpreter with licensing and provenance, syntax verification, time, output and memory bounds, offline reuse and recoverable errors. Constrained local calls, reviewable drafts, session isolation, safe rendering, clear failures and recovery.</Criterion></AcceptanceCriteria><Verification><Command>Targeted API, isolated runtime and model tests</Command></Verification></T-004>
       <T-005><Title>kafedra-design-audit and kafedra-tests</Title><DependsOn><T-003 /><T-004 /></DependsOn><AcceptanceCriteria><Criterion>Independent desktop and mobile acceptance, source inventory reviewed, final scope and CI green.</Criterion></AcceptanceCriteria><Verification><Command>Focused Playwright, GRACE final lint and project CI</Command></Verification></T-005>
     </ImplementationPlan>
-  </C-LOCAL-ASSISTANT-383>
+  </C-LOCAL-ASSISTANT-383-V2>
 </GraceChangePlan>

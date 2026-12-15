@@ -266,6 +266,9 @@ window.addEventListener('focusin', event => {
 }, true);
 for (const name of ['input','change']) window.addEventListener(name, event => {
   if (!event.isTrusted) return;
+  // Assistant editors keep their own drafts. During change, focus can be on
+  // body between fields, so a synchronous refresh would steal the next input.
+  if (event.target.closest?.('#assistant-sheet, #assistant-prompt-modal-backdrop')) return;
   refresh();
   if (!topRecord || suspended()) return;
   if (topRecord.definition[3] && topRecord.element.contains(event.target)

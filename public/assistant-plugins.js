@@ -1,4 +1,4 @@
-// Only the title and instruction are saved. Samples and answers stay in this sheet.
+// Source is always text here. Only an explicit run sends the example to the server.
 const freshId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
   byte => byte.toString(16).padStart(2, '0')).join('');
 
@@ -14,13 +14,26 @@ export function createAssistantPlugins(container, fetchAssistant) {
       <button type="button" class="secondary-button" id="plugin-reload">Обновить список</button>
     </div>
     <div id="plugin-summary">
-      <p></p>
+      <p id="plugin-description"></p>
+      <details id="plugin-source">
+        <summary>Код программы</summary>
+        <pre></pre>
+      </details>
       <div class="plugin-actions">
         <button type="button" class="secondary-button" id="plugin-edit">Доработать</button>
         <button type="button" class="quiet-button" id="plugin-delete">Удалить</button>
       </div>
     </div>
     <div id="plugin-editor">
+      <div id="plugin-type">
+        <label>Тип плагина
+          <select id="plugin-kind" aria-describedby="plugin-kind-hint">
+            <option value="javascript">Программа</option>
+            <option value="prompt">Команда ИИ</option>
+          </select>
+        </label>
+        <span id="plugin-kind-hint"></span>
+      </div>
       <label><span id="plugin-question"></span>
         <textarea id="plugin-request" maxlength="1500" rows="3"></textarea>
       </label>
@@ -30,7 +43,13 @@ export function createAssistantPlugins(container, fetchAssistant) {
       </div>
       <div id="plugin-fields">
         <label>Название<input id="plugin-title" maxlength="80" autocomplete="off"></label>
-        <label>Инструкция<textarea id="plugin-instruction" maxlength="2000" rows="4"></textarea></label>
+        <div id="plugin-code-field">
+          <label>Код программы<textarea id="plugin-code" rows="4" maxlength="8000"
+            spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="plugin-code-hint"
+            placeholder="return text.trim().length;"></textarea></label>
+          <span id="plugin-code-hint">Тело функции run(text) на JavaScript. Верните результат через return.</span>
+        </div>
+        <label id="plugin-instruction-field">Инструкция<textarea id="plugin-instruction" maxlength="2000" rows="4"></textarea></label>
         <div class="plugin-actions">
           <button type="button" class="secondary-button" id="plugin-save">Сохранить</button>
           <button type="button" class="quiet-button" id="plugin-copy">Сохранить копию</button>
@@ -39,10 +58,10 @@ export function createAssistantPlugins(container, fetchAssistant) {
       <button type="button" class="quiet-button" id="plugin-discard">Отменить изменения</button>
     </div>
     <div id="plugin-test">
-      <label>Текст для обработки<textarea id="plugin-text" maxlength="12000" rows="4"></textarea></label>
+      <label>Текст для обработки<textarea id="plugin-text" maxlength="12000" rows="4" aria-describedby="plugin-run-hint"></textarea></label>
       <div class="plugin-actions">
         <button type="button" class="primary-button" id="plugin-run">Выполнить</button>
-        <span>В библиотеку попадут только название и инструкция.</span>
+        <span id="plugin-run-hint"></span>
       </div>
       <div id="plugin-output" role="region" tabindex="-1" aria-label="Ответ модели"></div>
     </div>`;
@@ -50,9 +69,14 @@ export function createAssistantPlugins(container, fetchAssistant) {
   const get = name => container.querySelector('#plugin-' + name);
   const show = (name, visible) => get(name).hidden = !visible;
   const list = get('list'), request = get('request'), title = get('title');
+  const kind = get('kind'), code = get('code');
   const instruction = get('instruction'), text = get('text'), output = get('output');
   const status = get('status');
   let plugins = [], active, editing, pending, loaded = false, copyId;
+
+  const isProgram = () => kind.value === 'javascript';
+  const source = () => isProgram() ? code : instruction;
+  const definition = () => isProgram() ? { code: code.value } : { instruction: instruction.value };
 
   function controls() {
     for (const control of container.querySelectorAll('button,textarea,input,select')) {
@@ -61,19 +85,33 @@ export function createAssistantPlugins(container, fetchAssistant) {
     list.disabled ||= editing || !plugins.length;
     get('new').disabled ||= editing;
     get('suggest').disabled ||= !request.value.trim();
-    get('save').disabled ||= !title.value.trim() || !instruction.value.trim();
+    get('save').disabled ||= !title.value.trim() || !source().value.trim();
     get('copy').disabled ||= get('save').disabled;
-    get('run').disabled ||= !instruction.value.trim() || !text.value.trim();
-    show('cancel', pending?.inference);
+    get('run').disabled ||= !source().value.trim() || (!isProgram() && !text.value.trim());
+    show('cancel', pending?.cancellable);
     show('feedback', Boolean(status.textContent));
   }
 
   function editor(enabled, fields) {
     editing = enabled;
+    const program = isProgram();
     show('picker', !enabled);
     show('summary', !enabled);
+    show('source', program);
+    show('type', !fields);
+    show('code-field', program);
+    show('instruction-field', !program);
+    get('kind-hint').textContent = program
+      ? 'ИИ напишет код. Программа работает без модели, доступа к файлам и сети.'
+      : 'Локальная модель будет обрабатывать текст по инструкции при каждом запуске.';
+    get('run-hint').textContent = program
+      ? 'Текст необязателен. Программа получает только его и работает без ИИ.'
+      : 'Текст получит локальная модель. Пример и ответ в библиотеку не попадут.';
+    output.setAttribute('aria-label', program ? 'Результат программы' : 'Ответ модели');
     request.rows = fields ? 2 : 3;
-    request.placeholder = fields ? 'Например, добавь даты из исходного текста' : 'Например, выдели из письма сроки и ответственных с точными цитатами';
+    request.placeholder = program
+      ? (fields ? 'Например, добавь подсчёт слов' : 'Например, найди повторяющиеся строки и посчитай, сколько раз они встречаются')
+      : (fields ? 'Например, добавь даты из исходного текста' : 'Например, выдели из письма сроки и ответственных с точными цитатами');
     show('editor', enabled);
     show('fields', fields);
     show('manual', !fields);
@@ -87,13 +125,17 @@ export function createAssistantPlugins(container, fetchAssistant) {
 
   function select(plugin, edit = false) {
     copyId = freshId();
-    active = plugin || { id: freshId(), revision: 0, title: '', instruction: '' };
+    active = plugin || { id: freshId(), revision: 0, title: '', code: '' };
     list.replaceChildren(...plugins.map(item => new Option(item.title, item.id)));
     if (!plugin) list.prepend(new Option('Новый плагин', active.id));
     list.value = active.id;
+    kind.value = typeof active.code === 'string' ? 'javascript' : 'prompt';
     title.value = active.title;
-    instruction.value = active.instruction;
-    get('summary').querySelector('p').textContent = active.instruction;
+    instruction.value = active.instruction || '';
+    code.value = active.code || '';
+    get('description').textContent = isProgram() ? 'Программа на JavaScript без доступа к файлам и сети.' : instruction.value;
+    get('source').open = false;
+    get('source').querySelector('pre').textContent = code.value;
     request.value = '';
     status.textContent = '';
     output.textContent = '';
@@ -104,8 +146,8 @@ export function createAssistantPlugins(container, fetchAssistant) {
   function cancel() {
     if (!pending) return;
     pending.controller.abort();
-    if (!pending.inference) loaded = false;
-    status.textContent = pending.inference ? 'Запрос остановлен.' : 'Обновите список, чтобы проверить изменения.';
+    if (!pending.cancellable) loaded = false;
+    status.textContent = pending.cancellable ? 'Запрос остановлен.' : 'Обновите список, чтобы проверить изменения.';
     pending = null;
     show('reload', !loaded);
     controls();
@@ -114,7 +156,7 @@ export function createAssistantPlugins(container, fetchAssistant) {
   async function perform(action, method, body, progress, accept) {
     if (pending) return;
     const controller = new AbortController();
-    pending = { controller, inference: Boolean(action) };
+    pending = { controller, cancellable: Boolean(action) };
     status.textContent = progress;
     controls();
     get('feedback').scrollIntoView({ block: 'nearest' });
@@ -129,6 +171,9 @@ export function createAssistantPlugins(container, fetchAssistant) {
       if (response.status === 401 || result.error?.code === 'assistant_account_changed') return reset();
       if (!response.ok) {
         status.textContent = result.error?.message || 'Не удалось выполнить запрос.';
+        if (action === '/run' && isProgram()) {
+          status.textContent += editing ? ' Исправьте код или опишите, что изменить.' : ' Исправить код можно через «Доработать».';
+        }
         show('reload', response.status === 409 && !action);
         return;
       }
@@ -162,7 +207,7 @@ export function createAssistantPlugins(container, fetchAssistant) {
 
   function save(copy) {
     const { id, revision } = copy ? { id: copyId, revision: 0 } : active;
-    perform('', 'POST', { id, revision, title: title.value, instruction: instruction.value },
+    perform('', 'POST', { id, revision, title: title.value, ...definition() },
       'Сохраняем…', () => {
         select(plugins.find(item => item.id === id));
         status.textContent = 'Плагин сохранён.';
@@ -179,8 +224,12 @@ export function createAssistantPlugins(container, fetchAssistant) {
   }
 
   list.addEventListener('change', () => select(plugins.find(item => item.id === list.value)));
+  kind.addEventListener('change', () => {
+    status.textContent = '';
+    editor(true, false);
+  });
   container.addEventListener('input', event => {
-    if ([instruction, text].includes(event.target)) output.textContent = '';
+    if ([instruction, code, text].includes(event.target)) output.textContent = '';
     controls();
   });
   get('new').onclick = () => { select(null); request.focus(); };
@@ -190,11 +239,14 @@ export function createAssistantPlugins(container, fetchAssistant) {
   get('cancel').onclick = () => { cancel(); (editing ? request : text).focus(); };
   get('reload').onclick = reload;
   get('suggest').onclick = () => {
-    const base = instruction.value.trim() ? { title: title.value.trim() || 'Новый плагин', instruction: instruction.value } : undefined;
-    perform('/draft', 'POST', { request: request.value, base }, 'Готовим черновик…', ({ draft }) => {
-      if (!draft?.title || !draft?.instruction) throw new Error();
+    const base = source().value.trim() ? { title: title.value.trim() || 'Новый плагин', ...definition() } : undefined;
+    const body = { request: request.value, base };
+    if (isProgram()) body.kind = 'javascript';
+    perform('/draft', 'POST', body, 'Готовим черновик…', ({ draft }) => {
+      const content = isProgram() ? draft?.code : draft?.instruction;
+      if (!draft?.title || typeof content !== 'string' || !content.trim()) throw new Error();
       title.value = draft.title;
-      instruction.value = draft.instruction;
+      source().value = content;
       request.value = '';
       output.textContent = '';
       editor(true, true);
@@ -214,9 +266,10 @@ export function createAssistantPlugins(container, fetchAssistant) {
   };
   get('run').onclick = () => {
     output.textContent = '';
-    perform('/run', 'POST', { instruction: instruction.value, text: text.value }, 'Обрабатываем текст…', ({ reply }) => {
-      if (typeof reply !== 'string' || !reply.trim()) throw new Error();
-      output.textContent = reply;
+    const progress = isProgram() ? 'Выполняем программу…' : 'Обрабатываем текст…';
+    perform('/run', 'POST', { ...definition(), text: text.value }, progress, ({ reply }) => {
+      if (typeof reply !== 'string') throw new Error();
+      output.textContent = reply.trim() ? reply : 'Пустой результат.';
       output.focus();
     });
   };
