@@ -68,7 +68,8 @@ const test = base.extend({
       const beforePin = [];
       const trackStartup = request => {
         const path = new URL(request.url()).pathname;
-        if (['/api/calendar', '/api/notifications', '/api/review'].includes(path)) beforePin.push(path);
+        if (['/api/calendar', '/api/notifications', '/api/review', '/api/people',
+          '/api/plan-fact/views', '/api/report-matches'].includes(path)) beforePin.push(path);
       };
       if (firstRun) page.on('request', trackStartup);
       await page.goto(origin);

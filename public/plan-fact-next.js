@@ -226,7 +226,8 @@ async function refreshPeople() {
 }
 
 async function initializePlanFact() {
-  if (window.kafedraAuthReady) await window.kafedraAuthReady;
+  const session = await window.kafedraAuthReady;
+  if (!session || (session.authEnabled && !session.authenticated)) return;
   ensurePlanFactUi();
   await refreshPeople();
   await refreshPersonalNotifications().catch(() => {});

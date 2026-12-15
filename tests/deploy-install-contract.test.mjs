@@ -43,7 +43,7 @@ test('transactional entrypoint converts a legacy current directory only after ve
 
 test('archive launcher keeps the source folder user-owned and extracts into private root staging', () => {
   assert.match(archiveLauncher, /absolute_file/u);
-  assert.match(archiveLauncher, /exec sudo -- "\$0" "\$ARCHIVE"/u);
+  assert.match(archiveLauncher, /exec sudo -- bash "\$0" "\$ARCHIVE"/u);
   assert.match(archiveLauncher, /mktemp -d \/tmp\/kafedra-install\.XXXXXX/u);
   assert.match(archiveLauncher, /chmod 0700 "\$WORK"/u);
   assert.match(archiveLauncher, /tar --no-same-owner --no-same-permissions -xzf/u);

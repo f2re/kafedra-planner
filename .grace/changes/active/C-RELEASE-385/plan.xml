@@ -9,7 +9,7 @@
       <File>VERSION</File><File>package.json</File><File>package-lock.json</File><File>README.md</File><File>README.en.md</File><Glob>docs/**</Glob><Glob>tests/**</Glob>
       <Glob>deploy/install*.sh</Glob><Glob>scripts/offline/**</Glob><File>scripts/migrate.mjs</File><Glob>packages/backup/src/**</Glob><File>packages/storage/src/database.mjs</File>
       <File>.github/workflows/release.yml</File><Glob>scripts/release/**</Glob><File>playwright.config.mjs</File>
-      <File>public/index.html</File><File>public/app.js</File><Glob>public/assistant*</Glob><Glob>public/*docomator*</Glob><Glob>public/*.css</Glob><File>public/ux-base.js</File><File>public/workspace-dialogs.js</File><Glob>apps/api/src/*docomator*</Glob>
+      <File>public/index.html</File><File>public/app.js</File><File>public/plan-fact-next.js</File><File>public/plan-fact-tools.js</File><File>public/reports-science-next.js</File><Glob>public/assistant*</Glob><Glob>public/*docomator*</Glob><Glob>public/*.css</Glob><File>public/ux-base.js</File><File>public/workspace-dialogs.js</File><File>public/supporting-documents-next.js</File><Glob>apps/api/src/*docomator*</Glob>
     </ObservedWriteScope>
     <ImplementationPlan>
       <T-001><Title>kafedra-flow-intake and kafedra-release</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Confirm previous release and source diff, one-command workflow and failure risks.</Criterion></AcceptanceCriteria><Verification><Command>Read release API, deployment sources and failed run logs</Command></Verification></T-001>

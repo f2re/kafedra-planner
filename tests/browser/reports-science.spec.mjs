@@ -91,6 +91,13 @@ test('отчёт прилагается без смены статуса, зад
   await expect(supportForm.locator('[name="documentNumber"]')).toHaveValue('PUB-2026-71');
   await expect(supportForm.locator('[data-supporting-upload-state]')).toContainText('Файл уже сохранён');
 
+  const closeEditor = page.locator('#manual-plan-modal > header [data-manual-close]');
+  await closeEditor.click();
+  const warning = page.locator('.workspace-discard-dialog');
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button', { name: 'Продолжить редактирование' }).click();
+  await expect(supportForm.locator('[name="documentNumber"]')).toHaveValue('PUB-2026-71');
+
   const afterFailedLink = await (await page.request.get('/api/documents?limit=500')).json();
   expect((afterFailedLink.items || []).filter((item) => item.original_name === evidenceName)).toHaveLength(1);
 
@@ -111,7 +118,9 @@ test('отчёт прилагается без смены статуса, зад
   expect(publication?.document_id).toBeTruthy();
   expect(publication?.links?.some((link) => link.relation_kind === 'publication')).toBeTruthy();
 
-  await page.locator('#manual-plan-modal > header [data-manual-close]').click();
+  await closeEditor.click();
+  await expect(page.locator('#manual-plan-modal')).toBeHidden();
+  await expect(warning).toBeHidden();
   const sourceDocument = page.locator('#ux-inspector [data-inspector-document]');
   await expect(sourceDocument).toBeVisible();
   await sourceDocument.click();

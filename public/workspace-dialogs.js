@@ -264,6 +264,13 @@ window.addEventListener('focusin', event => {
   if (topRecord && !suspended() && topRecord.element.contains(event.target)) topRecord.lastFocus = event.target;
   if (topRecord && !suspended() && !topRecord.element.contains(event.target)) initialFocus(topRecord);
 }, true);
+// Only the owning editor can confirm a save. Failed submissions and
+// unrelated renders must keep the unsaved-changes prompt.
+window.addEventListener('workspace-form-saved', event => {
+  for (const record of active.values()) {
+    if (record.form === event.target && record.element.contains(event.target)) record.dirty = false;
+  }
+});
 for (const name of ['input','change']) window.addEventListener(name, event => {
   if (!event.isTrusted) return;
   // Assistant editors keep their own drafts.
