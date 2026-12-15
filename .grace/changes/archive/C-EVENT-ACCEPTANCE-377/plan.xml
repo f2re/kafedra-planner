@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-EVENT-ACCEPTANCE-377>
     <IntentSummary>Use Designer and independent kafedra-design-audit for targeted acceptance, no-motion. Separate UI implementation, LLM catalogue and catalogue archive owners. Root owns documentation, risk routing, integration and merge.</IntentSummary>
     <BaselineAssertions><MustExist><Value>public/event-template-editor.js</Value></MustExist><MustExist><Value>migrations/033_event_templates.sql</Value></MustExist></BaselineAssertions>

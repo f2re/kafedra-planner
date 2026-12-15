@@ -1,5 +1,6 @@
 import { setWizardStep, clearTemplateFields } from './app.js';
 import { rememberPanel, releasePanel } from './workspace-dialogs.js';
+import { watchDocumentAnalysis } from './document-analysis.js';
 const nativeFetch = window.fetch.bind(window);
 
 const uxState = {
@@ -7,6 +8,8 @@ const uxState = {
   draggingId: null,
   draggedItem: null,
   inspected: null,
+  documentRequest: 0,
+  stopAnalysis: null,
   draft: {
     documentVersionId: null,
     documentId: null,
@@ -110,6 +113,8 @@ function statusLabel(value) {
     confirmed: 'Подтверждено',
     proposed: 'Предложено',
     cancelled: 'Отменено',
+    queued: 'Принят',
+    extracting: 'Обрабатывается',
     processed: 'Готово',
     needs_review: 'Нужна проверка',
     failed: 'Ошибка'
@@ -215,7 +220,14 @@ function updateCategoryFilter(category) {
   refreshCalendar();
 }
 
+function stopDocumentUpdates() {
+  uxState.documentRequest++;
+  uxState.stopAnalysis?.();
+  uxState.stopAnalysis = null;
+}
+
 function openInspector(title, eyebrow, body, actions = '') {
+  stopDocumentUpdates();
   rememberPanel($('#ux-inspector'));
   $('#ux-inspector-title').textContent = title;
   $('#ux-inspector-eyebrow').textContent = eyebrow;
@@ -227,11 +239,22 @@ function openInspector(title, eyebrow, body, actions = '') {
 }
 
 function closeInspector() {
+  stopDocumentUpdates();
   $('#ux-inspector').classList.add('hidden');
   document.body.classList.remove('inspector-open');
   uxState.inspected = null;
   releasePanel($('#ux-inspector'));
 }
+
+function clearDocumentInspector() {
+  if (!$('#document-analysis')) return stopDocumentUpdates();
+  closeInspector();
+  $('#ux-inspector-body').replaceChildren();
+  $('#ux-inspector-actions').replaceChildren();
+  $('#ux-inspector-title').textContent = '';
+}
+
+window.addEventListener('kafedra-auth-changed', clearDocumentInspector);
 
 function evidenceRows(extraction) {
   const fieldMap = new Map((extraction.fields || []).map((field) => [field.key, field.label]));
@@ -311,7 +334,9 @@ function formatBytes(value) {
 }
 
 async function openDocumentInspector(documentId) {
+  const request = ++uxState.documentRequest;
   const document = await api(`/api/documents/${encodeURIComponent(documentId)}`);
+  if (request !== uxState.documentRequest) return;
   uxState.inspected = { kind: 'document', document };
   const extractions = (document.templateExtractions || []).map((extraction) => `
     <section class="inspector-section extraction-card">
@@ -335,17 +360,30 @@ async function openDocumentInspector(documentId) {
       <small>${escapeHtml(document.detected_format)} · ${escapeHtml(formatBytes(document.size_bytes))}</small>
     </div>
     <dl class="inspector-facts">
-      <div><dt>Тип</dt><dd>${escapeHtml(document.document_type)}</dd></div>
+      <div><dt>Тип</dt><dd>${document.document_type === 'unknown' ? 'Вид не определён' : escapeHtml(document.document_type)}</dd></div>
       <div><dt>SHA-256</dt><dd class="mono">${escapeHtml(String(document.sha256).slice(0, 16))}…</dd></div>
       <div><dt>Загружен</dt><dd>${escapeHtml(dateLabel(document.uploaded_at || document.created_at))}</dd></div>
       <div><dt>Вопросы</dt><dd>${openReviews.length}</dd></div>
     </dl>
+    <section class="inspector-section" id="document-analysis" hidden></section>
     ${extractions || '<section class="inspector-section"><h3>Извлечённые поля</h3><p class="muted">Сохранённый шаблон ещё не применялся.</p></section>'}
     ${meetings}
     ${openReviews.length ? `<section class="inspector-section"><h3>Требует внимания</h3>${openReviews.map((item) => `<p>${escapeHtml(item.title)}: ${escapeHtml(item.proposed_action)}</p>`).join('')}</section>` : ''}
   `, `
     ${['processed', 'needs_review'].includes(document.processing_status) ? `<button type="button" class="primary-button" data-inspector-template="${escapeHtml(document.id)}">Создать шаблон</button>` : ''}
   `);
+  uxState.stopAnalysis = watchDocumentAnalysis($('#document-analysis'), document, {
+    onProcessing(status) {
+      const badge = $('.document-inspector-summary .status');
+      if (!badge || badge.classList.contains(status)) return;
+      badge.className = `status ${status}`;
+      badge.textContent = statusLabel(status);
+    },
+    onAccessLost() {
+      clearDocumentInspector();
+      showUndo('Нет доступа к документу.', null);
+    }
+  });
 }
 
 function annotateCalendarItems() {

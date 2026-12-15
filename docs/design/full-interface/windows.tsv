@@ -3,8 +3,8 @@ UI-b4096a5393	public/academic-performance-state.js:117:5	D6	screenMarkup	[data-a
 UI-7085e3ccfd	public/academic-performance-state.js:118:5	D6	screenMarkup	[data-academic-details]		запланировано
 UI-f8215a8013	public/action-center.js:93:5	D1	ensureUi	#action-center	Добавить Что нужно сделать? × ⌕ Esc Рекомендуется Контекст важнее частоты ⇧ Перетащите любой документ PDF, Word, Excel, 	запланировано
 UI-3b278fbac8	public/admin-next.js:29:7	D7	ensureAdminUi	#admin-access-panel	Эксплуатация Доступ и готовность Закрыть Готовность Создать аккаунт Сотрудник Логин Роль Сотрудник Руководитель Админист	запланировано
-UI-944f773f1d	public/assistant-sheet.js:181:15	D1	ensureElements	#assistant-sheet	Ассистент кафедры	запланировано
-UI-24e70be9e4	public/assistant-sheet.js:1514:7	D1	openPromptEditorModal		{dynamic} Название шаблона * Категория / Раздел Режим ассистента Заседания и повестки Анализ шаблонов (переменные) Нормо	запланировано
+UI-ab251893db	public/assistant-sheet.js:186:15	D1	ensureElements	#assistant-sheet	Ассистент кафедры	запланировано
+UI-9d209ef863	public/assistant-sheet.js:1562:7	D1	openPromptEditorModal		{dynamic} Название шаблона * Категория / Раздел Режим ассистента Заседания и повестки Анализ шаблонов (переменные) Нормо	запланировано
 UI-5ab14b927c	public/auth-next.js:153:12	D7	ensurePinDialog	#auth-pin-dialog		запланировано
 UI-40eb2c19ee	public/calendar-start-settings.js:57:11	D1	ensureDialog	#calendar-start-settings-sheet		запланировано
 UI-060777690a	public/directive-archive-next.js:161:7	D4	ensureDirectiveArchiveUi	#directive-modal		запланировано
@@ -30,4 +30,4 @@ UI-3b27cb878c	public/science-import-next.js:37:7	D5	ensureImportUi	#science-impo
 UI-21f8391cec	public/science-lifecycle-next.js:38:5	D5	ensureScienceLifecycleModal	#science-lifecycle-modal		запланировано
 UI-40c43b6aa7	public/science-reports-next.js:38:7	D5	ensureReportUi	#science-report-modal		запланировано
 UI-285abbba93	public/supporting-documents-next.js:44:52	D4	ensureSupportingModal	#manual-plan-modal		запланировано
-UI-075f8ac797	public/workspace-dialogs.js:178:19	D1	requestDismiss			запланировано
+UI-34f5c682a6	public/workspace-dialogs.js:180:19	D1	requestDismiss			запланировано

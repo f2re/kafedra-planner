@@ -1,3 +1,5 @@
+@import url('./assistant-plugins.css');
+
 /* Assistant Sheet Styles · Kafedra Planner */
 
 .assistant-backdrop {
@@ -5,7 +7,6 @@
   inset: 0;
   z-index: 85;
   background: rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(2px);
   opacity: 1;
   transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -36,6 +37,87 @@
 .assistant-sheet.hidden {
   display: none;
   transform: translateX(100%);
+}
+
+body #assistant-sheet {
+  height: 100dvh;
+  max-height: 100dvh;
+}
+
+.assistant-sections.segmented {
+  flex: none;
+  margin: 12px 14px 0;
+  width: auto;
+  grid-auto-columns: auto;
+}
+
+.assistant-sections .segment {
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 6px;
+}
+
+#assistant-chat {
+  gap: 10px;
+  padding-bottom: calc(14px + env(safe-area-inset-bottom));
+}
+
+.assistant-chat-heading, .assistant-chat-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.assistant-chat-heading p { margin: 0; line-height: 1.4; }
+#assistant-chat button { flex: none; min-height: 44px; font-size: 14px; }
+
+#assistant-chat-log {
+  flex: 1;
+  min-height: 88px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.assistant-chat-message {
+  margin-block: 4px 12px;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-chat-message strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+
+.assistant-chat-message[data-role="user"] {
+  background: var(--accent-soft);
+  width: fit-content;
+  max-width: 90%;
+  margin-inline-start: auto;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+}
+
+#assistant-chat-status { min-height: 1.4em; font-size: 14px; overflow-wrap: anywhere; }
+.assistant-chat-form { display: grid; gap: 8px; }
+.assistant-chat-form label { font-size: 14px; font-weight: 600; }
+#assistant-chat-input {
+  width: 100%;
+  min-height: 60px;
+  max-height: 30dvh;
+  padding: 10px 12px;
+  resize: vertical;
+  font-size: 16px;
+  color: inherit;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -118,6 +200,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-height: 48dvh;
+  overflow-y: auto;
 }
 
 .assistant-settings-panel.hidden {
@@ -168,6 +252,7 @@
 
 .assistant-settings-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 4px;
 }
@@ -201,6 +286,8 @@
   flex-direction: column;
   gap: 14px;
 }
+
+#assistant-tools > * { flex-shrink: 0; }
 
 .assistant-modes {
   display: flex;

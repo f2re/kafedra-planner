@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-EVENT-ACCEPTANCE-377>
     <Summary>Independent UI acceptance and portable, source-derived LLM task catalogue delivery for event templates.</Summary>
     <Problem>The suggestion screen exposes competing selections; focus is lost after rendering. Runtime plan prompts are missing from exported catalogues, the auxiliary LLM archive relies on personal paths, and operational schema/release documentation is stale.</Problem>

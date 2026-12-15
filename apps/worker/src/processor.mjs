@@ -9,14 +9,23 @@ import { newId } from '../../../packages/core/src/ids.mjs';
 import { addSearchFragment } from '../../../packages/storage/src/search.mjs';
 import { replaceDocumentBlocks } from '../../../packages/storage/src/document-structure.mjs';
 import { looksLikeDirective, extractDirective } from '../../../packages/work-management/src/extractor.mjs';
-import { persistDirective, recordLlmRun } from '../../../packages/work-management/src/service.mjs';
-import { proposeDirectiveWithLlama, proposeProtocolWithLlama } from '../../../packages/ai/src/llama-client.mjs';
+import { persistDirective } from '../../../packages/work-management/src/service.mjs';
+import { queueDocumentAnalysis } from '../../../packages/ai/src/document-analysis.mjs';
+import { processDocumentAnalysisJob } from './document-llm-job.mjs';
 import { generateReportMatchCandidates } from '../../../packages/reports/src/service.mjs';
 import { looksLikeScientificMaterial, extractScientificMaterial } from '../../../packages/science/src/extractor.mjs';
 import { persistScientificItem } from '../../../packages/science/src/service.mjs';
 import { extractPlan, looksLikePlan } from '../../../packages/plans/src/extractor.mjs';
 import { persistPlan } from '../../../packages/plans/src/service.mjs';
 import { enqueuePlanLlmJobs, processPlanLlmJob } from './plan-llm-job.mjs';
+
+function queueOptionalAnalysis(database, version, payload, logger, config) {
+  try {
+    queueDocumentAnalysis(database, version.workspace_id, version.id, config, Boolean(payload.reprocess));
+  } catch {
+    logger.warn?.('optional document analysis was not scheduled', { versionId: version.id });
+  }
+}
 
 function queueOptionalPlanParsing(database, plan, payload, logger, config) {
   if (!plan?.id) return;
@@ -129,6 +138,7 @@ export async function processDocumentJob(database, payload, logger, config) {
     });
     const plan = database.get('SELECT * FROM plans WHERE workspace_id = ? AND source_document_version_id = ?',
       version.workspace_id, version.id);
+    queueOptionalAnalysis(database, version, payload, logger, config);
     queueOptionalPlanParsing(database, plan, payload, logger, config);
     return;
   }
@@ -225,77 +235,10 @@ export async function processDocumentJob(database, payload, logger, config) {
     const requestedProtocol = payload.requestedType === 'protocol';
     const isProtocol = !requestedPlanTemplate && (requestedProtocol || (Boolean(text) && looksLikeDepartmentProtocol(text)));
     const protocolResult = isProtocol ? extractDepartmentProtocol(text || '') : null;
-    const llmProtocolResult = isProtocol && config?.llmEnabled && config?.llmEndpoint
-      ? await proposeProtocolWithLlama({ config, text, deterministic: protocolResult })
-      : null;
-    if (protocolResult && llmProtocolResult?.status === 'completed' && llmProtocolResult.output) {
-      const out = llmProtocolResult.output;
-      if (!protocolResult.protocolNumber && out.protocolNumber) {
-        protocolResult.protocolNumber = out.protocolNumber;
-      }
-      if (!protocolResult.meetingDate && out.meetingDate) {
-        protocolResult.meetingDate = out.meetingDate;
-      }
-      if (!protocolResult.chairperson && (out.chairperson || out.chairman)) {
-        protocolResult.chairperson = out.chairperson || out.chairman;
-      }
-      if (!protocolResult.secretary && out.secretary) {
-        protocolResult.secretary = out.secretary;
-      }
-      if (out.quorum) {
-        protocolResult.quorum = out.quorum;
-        if (typeof out.quorum === 'object' && out.quorum.required) {
-          protocolResult.quorumRequired = out.quorum.required;
-        }
-      }
-      if (!protocolResult.attendees && out.attendees && Array.isArray(out.attendees) && out.attendees.length > 0) {
-        protocolResult.attendees = out.attendees.join(', ');
-      }
-      const rawLlmItems = Array.isArray(out.agendaItems) ? out.agendaItems : (Array.isArray(out.agenda) ? out.agenda : []);
-      if (rawLlmItems.length > 0) {
-        if (!protocolResult.agendaItems || protocolResult.agendaItems.length === 0) {
-          protocolResult.agendaItems = rawLlmItems.map((item, idx) => ({
-            itemNo: Number(item.itemNo || item.itemNumber || idx + 1),
-            title: String(item.title || item.topic || `Вопрос ${idx + 1}`).trim(),
-            heardText: String(item.heard || item.heardText || '').trim() || null,
-            discussedText: String(item.discussed || item.discussedText || '').trim() || null,
-            decisionText: String(item.decision || item.decisionText || '').trim() || null,
-            responsibleRaw: String(item.responsibleRaw || item.assignee || '').trim() || null,
-            dueDate: item.dueDate || item.deadline || null,
-            evidence: { startBoundary: item.startBoundary, endBoundary: item.endBoundary, sourceQuote: item.sourceQuote }
-          }));
-        } else {
-          for (const llmItem of rawLlmItems) {
-            const no = Number(llmItem.itemNo || llmItem.itemNumber);
-            const existing = protocolResult.agendaItems.find((it) => Number(it.itemNo) === no);
-            if (existing) {
-              if (!existing.heardText && (llmItem.heard || llmItem.heardText)) {
-                existing.heardText = String(llmItem.heard || llmItem.heardText).trim();
-              }
-              if (!existing.discussedText && (llmItem.discussed || llmItem.discussedText)) {
-                existing.discussedText = String(llmItem.discussed || llmItem.discussedText).trim();
-              }
-              if (!existing.decisionText && (llmItem.decision || llmItem.decisionText)) {
-                existing.decisionText = String(llmItem.decision || llmItem.decisionText).trim();
-              }
-              if (!existing.responsibleRaw && (llmItem.responsibleRaw || llmItem.assignee)) {
-                existing.responsibleRaw = String(llmItem.responsibleRaw || llmItem.assignee).trim();
-              }
-              if (!existing.dueDate && (llmItem.dueDate || llmItem.deadline)) {
-                existing.dueDate = llmItem.dueDate || llmItem.deadline;
-              }
-            }
-          }
-        }
-      }
-    }
     const requestedDirective = ['directive', 'order', 'decree'].includes(payload.requestedType);
     const isDirective = !requestedPlanTemplate && Boolean(text) && !isProtocol && (requestedDirective || looksLikeDirective(text));
     const directiveResult = isDirective
       ? extractDirective(text, { requestedType: requestedDirective ? payload.requestedType : null })
-      : null;
-    const llmResult = isDirective
-      ? await proposeDirectiveWithLlama({ config, text, deterministic: directiveResult })
       : null;
     const requestedPlan = [
       'plan', 'department_plan', 'faculty_plan', 'personal_plan', 'unit_plan', 'organization_plan'
@@ -366,13 +309,6 @@ export async function processDocumentJob(database, payload, logger, config) {
             'Проверьте дату в исходнике и исправьте её в карточке заседания либо загрузите файл в нужный год.',
             { meetingId: persistedProtocolId, importYear, meetingDate: protocolResult.meetingDate });
         }
-        if (llmProtocolResult?.status === 'completed') {
-          insertReview(database, version.workspace_id, version.id, 'llm_protocol_proposal',
-            'Локальная модель уточнила разбор протокола',
-            'Детерминированные реквизиты и повестка обогащены извлечёнными моделью данными.',
-            'Сверьте кворум, повестку и решения с исходным документом.',
-            { meetingId: persistedProtocolId, proposal: llmProtocolResult.output });
-        }
         protocolResult.reviewCount = openReviewCount(database, version.workspace_id, version.id);
         finalStatus = protocolResult.reviewCount > 0 ? 'needs_review' : 'processed';
       } else if (isDirective) {
@@ -382,16 +318,6 @@ export async function processDocumentJob(database, payload, logger, config) {
           documentTitle: version.title,
           result: directiveResult
         });
-        if (llmResult) {
-          recordLlmRun(database, version.workspace_id, version.id, llmResult, completedAt);
-          if (llmResult.status === 'completed') {
-            insertReview(database, version.workspace_id, version.id, 'llm_directive_proposal',
-              'Локальная модель предложила уточнения',
-              'Детерминированный результат уже сохранён. Предложение LLM доступно только для проверки и не меняет подтверждённые сведения.',
-              'Сравните предложение модели с исходным документом и примите только подтверждённые поля.',
-              { directiveId: persistedDirective?.id, proposal: llmResult.output });
-          }
-        }
       } else if (isPlan) {
         persistedPlan = persistPlan(database, {
           workspaceId: version.workspace_id,
@@ -475,12 +401,6 @@ export async function processDocumentJob(database, payload, logger, config) {
           itemCount: planResult.items.length,
           warnings: planResult.warnings
         } : null,
-        llm: llmResult ? {
-          status: llmResult.status,
-          model: llmResult.model || null,
-          promptVersion: llmResult.promptVersion || null,
-          error: llmResult.error || null
-        } : null,
         science: scienceResult ? {
           id: persistedScience?.id || null,
           kind: scienceResult.kind,
@@ -495,6 +415,9 @@ export async function processDocumentJob(database, payload, logger, config) {
         }))
       }),
       completedAt, extractionRunId);
+      // Queue the exact extraction before commit. Scheduling runs in its own
+      // savepoint so optional work cannot undo a successful intake.
+      queueOptionalAnalysis(database, version, payload, logger, config);
     });
     queueOptionalPlanParsing(database, persistedPlan, payload, logger, config);
     const reportMatches = text && !requestedPlanTemplate && !isProtocol && !isDirective && !isPlan
@@ -536,6 +459,8 @@ export async function dispatchJob(database, job, logger, config) {
   switch (job.kind) {
     case 'process_document':
       return processDocumentJob(database, payload, logger, config);
+    case 'enrich_document':
+      return processDocumentAnalysisJob(database, job, logger, config);
     case 'enrich_plan':
       return processPlanLlmJob(database, job, logger, config);
     default:

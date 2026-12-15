@@ -1,5 +1,7 @@
 // Shared presentation behavior. Domain modules retain ownership of open/save/close.
 const definitions = [
+  ['#assistant-sheet', '#assistant-close-btn', '#assistant-backdrop', false],
+  ['#assistant-prompt-modal-backdrop .assistant-modal-dialog', '#ast-modal-cancel', '#assistant-prompt-modal-backdrop', false],
   ['#event-sheet', '[data-close-sheet]', '#sheet-backdrop', true],
   ['#template-sheet', '[data-close-sheet]', '#sheet-backdrop', false],
   ['#calendar-start-settings-sheet', '[data-close-sheet]', '#sheet-backdrop', false],
@@ -264,6 +266,9 @@ window.addEventListener('focusin', event => {
 }, true);
 for (const name of ['input','change']) window.addEventListener(name, event => {
   if (!event.isTrusted) return;
+  // Assistant editors keep their own drafts. During change, focus can be on
+  // body between fields, so a synchronous refresh would steal the next input.
+  if (event.target.closest?.('#assistant-sheet, #assistant-prompt-modal-backdrop')) return;
   refresh();
   if (!topRecord || suspended()) return;
   if (topRecord.definition[3] && topRecord.element.contains(event.target)

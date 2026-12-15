@@ -1,4 +1,6 @@
 // Assistant Sheet UI Controller · Kafedra Planner
+import { createAssistantChat } from './assistant-chat.js';
+import { createAssistantPlugins } from './assistant-plugins.js';
 
 const DRAFT_KEY = 'kafedra.assistant.draft';
 const HISTORY_KEY = 'kafedra.assistant.history';
@@ -162,6 +164,9 @@ export function createAssistantSheet() {
   let currentMode = 'table-extract';
   let timerInterval = null;
   let activeHistoryFilter = 'all';
+  let section = 'chat';
+  let chat;
+  let plugins;
 
   function ensureElements() {
     if (sheetEl) return;
@@ -235,7 +240,14 @@ export function createAssistantSheet() {
         <div id="assistant-settings-feedback" class="assistant-settings-feedback hidden"></div>
       </div>
 
-      <div class="assistant-body">
+      <nav class="assistant-sections segmented" aria-label="Разделы ассистента">
+        <button type="button" class="segment" data-mode="chat" aria-controls="assistant-chat">Чат</button>
+        <button type="button" class="segment" data-mode="plugins" aria-controls="assistant-plugins">Плагины</button>
+        <button type="button" class="segment" data-mode="tools" aria-controls="assistant-tools">Инструменты</button>
+      </nav>
+      <section id="assistant-chat" class="assistant-body hidden" aria-label="Чат"></section>
+      <section id="assistant-plugins" class="assistant-body hidden" aria-label="Плагины"></section>
+      <div id="assistant-tools" class="assistant-body hidden">
         <div id="assistant-context-banner" class="assistant-context-banner hidden"></div>
 
         <nav class="assistant-modes" role="tablist" aria-label="Режимы ассистента">
@@ -301,6 +313,15 @@ export function createAssistantSheet() {
     clearBtn = sheetEl.querySelector('#assistant-clear-btn');
     resultsContainerEl = sheetEl.querySelector('#assistant-results');
     contextBannerEl = sheetEl.querySelector('#assistant-context-banner');
+    updatePlaceholder();
+    renderPresets();
+    chat = createAssistantChat(sheetEl.querySelector('#assistant-chat'), fetchAssistant);
+    plugins = createAssistantPlugins(sheetEl.querySelector('#assistant-plugins'), fetchAssistant);
+    for (const button of sheetEl.querySelectorAll('.assistant-sections button')) {
+      button.addEventListener('click', () => {
+        if (section !== button.dataset.mode) showSection(button.dataset.mode);
+      });
+    }
 
     backdropEl.addEventListener('click', close);
     sheetEl.querySelector('#assistant-close-btn').addEventListener('click', close);
@@ -377,16 +398,42 @@ export function createAssistantSheet() {
     cancelBtn.addEventListener('click', handleCancel);
     processBtn.addEventListener('click', handleProcess);
 
-    window.addEventListener('keydown', (e) => {
-      if (e.altKey && (e.code === 'KeyA' || e.key === 'a' || e.key === 'ф' || e.key === 'Ф')) {
-        e.preventDefault();
-        toggle();
-      }
-      if (e.key === 'Escape' && isOpen()) {
-        e.preventDefault();
-        close();
-      }
-    });
+    window.addEventListener('kafedra-auth-changed', resetSession);
+    window.addEventListener('pagehide', resetSession);
+  }
+
+  function resetSession() {
+    close();
+    chat.reset();
+    plugins.reset();
+    section = 'chat';
+  }
+
+  async function fetchAssistant(path, options) {
+    await window.kafedraAuthReady;
+    const headers = new Headers(options.headers);
+    const account = window.kafedraAuthContext?.user?.id;
+    if (account) headers.set('x-assistant-account', account);
+    const response = await fetch(path, { ...options, headers });
+    if (!options.signal.aborted && [401, 403].includes(response.status)) resetSession();
+    return response;
+  }
+
+  function showSection(next) {
+    if (section === 'chat' && next !== section) chat.close();
+    if (section === 'plugins' && next !== section) plugins.close();
+    section = next;
+    for (const button of sheetEl.querySelectorAll('.assistant-sections button')) {
+      const active = button.dataset.mode === section;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+      sheetEl.querySelector('#' + button.getAttribute('aria-controls')).classList.toggle('hidden', !active);
+    }
+    if (section === 'chat') chat.open();
+    if (section === 'plugins') plugins.open();
+    if (section === 'tools' && !sheetEl.contains(document.activeElement)) {
+      sheetEl.querySelector('.assistant-mode-tab.active')?.focus();
+    }
   }
 
   function toggleSettings() {
@@ -643,6 +690,7 @@ export function createAssistantSheet() {
       const resp = await fetch('/api/assistant/status');
       if (resp.ok) {
         const data = await resp.json();
+        chat.updateStatus(data);
         if (data.enabled && (data.status === 'ready' || data.status === 'model_not_in_list')) {
           const lat = data.latencyMs ? ` (${data.latencyMs} мс)` : '';
           statusBadgeEl.textContent = `● В сети${lat}`;
@@ -3420,12 +3468,18 @@ export function createAssistantSheet() {
 
     if (options.contextTitle) {
       contextBannerEl.classList.remove('hidden');
-      contextBannerEl.innerHTML = `<strong>Контекст:</strong> ${options.contextTitle}`;
+      contextBannerEl.textContent = `Контекст: ${options.contextTitle}`;
     } else {
       contextBannerEl.classList.add('hidden');
       contextBannerEl.innerHTML = '';
     }
 
+    if (['chat', 'plugins', 'tools'].includes(options.mode)) {
+      showSection(options.mode);
+      return;
+    }
+    const hasContext = options.mode || options.contextTitle || typeof options.text === 'string';
+    showSection(hasContext ? 'tools' : section);
     if (options.mode) {
       setMode(options.mode);
     }
@@ -3434,11 +3488,14 @@ export function createAssistantSheet() {
       updateCharCount();
       saveDraft();
     }
-    textareaEl.focus();
   }
 
   function close() {
     if (!sheetEl) return;
+    if (section === 'chat') chat.close();
+    if (section === 'plugins') plugins.close();
+    document.getElementById('assistant-prompt-modal-backdrop')?.remove();
+    settingsPanelEl.classList.add('hidden');
     backdropEl.classList.add('hidden');
     sheetEl.classList.add('hidden');
     handleCancel();
@@ -3452,6 +3509,13 @@ export function createAssistantSheet() {
   function isOpen() {
     return Boolean(sheetEl && !sheetEl.classList.contains('hidden'));
   }
+
+  window.addEventListener('keydown', event => {
+    if (!event.altKey || event.code !== 'KeyA' || event.repeat || event.isComposing ||
+        window.kafedraAuth?.showingLogin || document.querySelector('dialog[open],#assistant-prompt-modal-backdrop')) return;
+    event.preventDefault();
+    toggle();
+  });
 
   return {
     open,

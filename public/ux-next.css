@@ -134,6 +134,18 @@
 }
 .document-inspector-summary .status { justify-self: start; }
 .document-inspector-summary small { color: var(--muted, #687287); }
+#document-analysis { overflow-wrap: anywhere; }
+#document-analysis figure { margin: 12px 0; }
+#document-analysis figcaption { font-size: 13px; font-weight: 650; }
+#document-analysis blockquote { margin: 4px 0; line-height: 1.45; white-space: pre-wrap; }
+#document-analysis summary { padding-block: 12px; cursor: pointer; }
+#document-analysis button { min-height: 44px; margin-top: 8px; }
+.ux-inspector:has(#document-analysis) .ux-inspector-actions { flex-wrap: wrap; }
+@media (min-width: 1401px) {
+  .inspector-open:has(#document-analysis) .topbar { display: flex; flex-wrap: wrap; gap: 12px; }
+  .inspector-open:has(#document-analysis) .topbar-leading { flex: 1 1 260px; }
+  .inspector-open:has(#document-analysis) .topbar-actions { flex-wrap: wrap; }
+}
 .source-note, .missing-note {
   margin-top: 16px;
   padding: 11px 12px;
