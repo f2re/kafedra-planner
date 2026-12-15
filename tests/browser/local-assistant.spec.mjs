@@ -20,7 +20,8 @@ async function listen(server) {
 // Isolate model settings, user commands and the worker queue from other browser tests.
 // Only the llama.cpp HTTP server is replaced. Browser requests use the application API.
 const test = base.extend({
-  local: async ({ page }, use, testInfo) => {
+  firstRun: false,
+  local: async ({ page, firstRun }, use, testInfo) => {
     const calls = [];
     const replies = [];
     const errors = [];
@@ -38,7 +39,7 @@ const test = base.extend({
     });
     const env = {
       KAFEDRA_DATA_DIR: testInfo.outputPath('data'),
-      KAFEDRA_LLM_ENABLED: 'true', KAFEDRA_LLM_MODEL: 'test', KAFEDRA_LLM_ENDPOINT: await listen(model),
+      KAFEDRA_LLM_ENABLED: String(!firstRun), KAFEDRA_LLM_MODEL: 'test', KAFEDRA_LLM_ENDPOINT: await listen(model),
       KAFEDRA_WORKER_POLL_MS: '250', KAFEDRA_OCR_ENABLED: 'false', KAFEDRA_LOG_LEVEL: 'error'
     };
     const config = loadConfig(env);
@@ -60,9 +61,28 @@ const test = base.extend({
     };
     try {
       if (testInfo.project.name === 'mobile') await page.emulateMedia({ reducedMotion: 'reduce' });
-      const login = await page.request.post(origin + '/api/auth/setup-pin', { data: { pin: '8675' } });
-      expect(login.ok()).toBe(true);
+      if (!firstRun) {
+        const login = await page.request.post(origin + '/api/auth/setup-pin', { data: { pin: '8675' } });
+        expect(login.ok()).toBe(true);
+      }
+      const beforePin = [];
+      const trackStartup = request => {
+        const path = new URL(request.url()).pathname;
+        if (['/api/calendar', '/api/notifications', '/api/review'].includes(path)) beforePin.push(path);
+      };
+      if (firstRun) page.on('request', trackStartup);
       await page.goto(origin);
+      if (firstRun) {
+        const pin = page.locator('#auth-pin-setup-form input[name="pin"]');
+        await expect(pin).toBeVisible();
+        await expect(page.locator('#auth-login-error')).toBeEmpty();
+        await pin.fill('8675');
+        await expect(page.locator('#auth-pin-setup-form')).toHaveAttribute('data-pin-stage', 'confirm');
+        page.off('request', trackStartup);
+        expect(beforePin).toEqual([]);
+        await expect(page.locator('#toast')).toBeEmpty();
+        await pin.fill('8675');
+      }
       await expect(page.locator('#auth-user-control')).toBeVisible();
       await page.waitForFunction(() => Boolean(window.kafedraAssistant));
       await use({ calls, replies, startWorker });
@@ -154,6 +174,51 @@ async function savedPlugins(page) {
   expect(response.ok()).toBe(true);
   return (await response.json()).plugins;
 }
+
+test.describe('Первый запуск без ИИ', () => {
+  test.use({ firstRun: true });
+
+  test('Ассистент объясняет, как создать программу вручную', async ({ page, local }, testInfo) => {
+    // The preferences control joins the toolbar after the initial page load.
+    await expect(page.locator('#preference-controls-button')).toBeVisible();
+    await expect(page.locator('#month-view [data-calendar-date]').first()).toBeVisible();
+    const opener = page.getByRole('button', { name: 'Ассистент кафедры', exact: true });
+    await expect(opener).toContainText('Ассистент');
+    await expect(opener).toBeInViewport();
+    expect(await inBounds(opener)).toBe(true);
+    expect(await inBounds(page.locator('.topbar-actions'))).toBe(true);
+    await page.screenshot({ scale: 'css', path: testInfo.outputPath('first-use.png') });
+    await opener.press('Enter');
+    await expect(page.locator('#assistant-status-badge')).toContainText('ИИ выключен');
+    await action(page, 'Плагины').press('Enter');
+    const sheet = page.locator('#assistant-plugins');
+    const kind = sheet.getByLabel('Тип плагина');
+    await expect(kind).toHaveAccessibleDescription(/вручную.*без ИИ/iu);
+    await kind.selectOption('prompt');
+    await expect(kind).toHaveAccessibleDescription(/подключите локальную модель/iu);
+    await kind.selectOption('javascript');
+    await expect(kind).toHaveAccessibleDescription(/вручную.*без ИИ/iu);
+    const manual = action(page, 'Заполнить вручную');
+    await expect(manual).toBeInViewport();
+    await page.screenshot({ scale: 'css', path: testInfo.outputPath('manual.png') });
+    await sheet.getByLabel('Что должен делать плагин?').fill('Подсчитай число символов.');
+    await expect(action(page, 'Предложить')).toBeDisabled();
+    await page.keyboard.press('Tab');
+    await expect(manual).toBeFocused();
+    await page.keyboard.press('Enter');
+    const title = sheet.getByLabel('Название', { exact: true });
+    await expect(title).toBeFocused();
+    await title.fill('Длина строки');
+    await page.keyboard.press('Tab');
+    const editor = sheet.getByLabel('Код программы');
+    await expect(editor).toBeFocused();
+    await editor.fill('return text.length;');
+    await action(page, 'Сохранить').press('Enter');
+    await expect(sheet.getByRole('status')).toContainText('Плагин сохранён');
+    expect(await savedPlugins(page)).toMatchObject([{ title: 'Длина строки', code: 'return text.length;' }]);
+    expect(local.calls).toHaveLength(0);
+  });
+});
 
 test('Команду ИИ можно сгенерировать, проверить, сохранить и доработать после повторного открытия', async ({ page, local }, testInfo) => {
   await page.locator('#open-assistant').click();
@@ -319,8 +384,21 @@ test('В карточке обработанного файла появляют
   const body = `Записка о наблюдениях\n${quote}`;
   const selector = testInfo.project.name === 'mobile' ? '.mobile-tab' : '.nav-item';
   await page.locator(`${selector}[data-view="documents"]`).click();
+  await expect(page.locator('#documents-table .empty-state')).toContainText(/автоматическ/iu);
+  await page.locator('#folder-sync-open-btn').focus();
+  await page.keyboard.press('Tab');
+  const file = page.locator('#file-input');
+  await expect(file).toBeFocused();
+  await expect(file).toHaveAccessibleName('Добавить документы');
+  const upload = page.locator('label.file-button:focus-within');
+  await expect(upload).toBeInViewport();
+  await expect(upload).not.toHaveCSS('outline-style', 'none');
+  expect(await inBounds(upload)).toBe(true);
+  await page.screenshot({ scale: 'css', path: testInfo.outputPath('upload-focus.png') });
+  const chooser = page.waitForEvent('filechooser');
+  await page.keyboard.press('Enter');
   const uploaded = page.waitForResponse(response => response.url().endsWith('/api/documents') && response.request().method() === 'POST');
-  await page.locator('#file-input').setInputFiles({ name: 'Журнал погоды.txt', mimeType: 'text/plain', buffer: Buffer.from(body) });
+  await (await chooser).setFiles({ name: 'Журнал погоды.txt', mimeType: 'text/plain', buffer: Buffer.from(body) });
   const { documentId } = await (await uploaded).json();
   await expect.poll(() => local.calls.length).toBe(1);
   await page.locator(`[data-document-id="${documentId}"] .document-open`).click();

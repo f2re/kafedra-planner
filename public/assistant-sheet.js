@@ -193,7 +193,7 @@ export function createAssistantSheet() {
     sheetEl.innerHTML = `
       <header class="assistant-header">
         <div class="assistant-title-group">
-          <h2 class="assistant-title">✨ Ассистент кафедры</h2>
+          <h2 class="assistant-title">Ассистент кафедры</h2>
           <button id="assistant-status-badge" class="assistant-status-badge" type="button" title="Проверить статус / Настройки LLM">Проверка...</button>
         </div>
         <div class="assistant-header-actions">
@@ -691,27 +691,30 @@ export function createAssistantSheet() {
       if (resp.ok) {
         const data = await resp.json();
         chat.updateStatus(data);
+        plugins.updateStatus(data);
         if (data.enabled && (data.status === 'ready' || data.status === 'model_not_in_list')) {
           const lat = data.latencyMs ? ` (${data.latencyMs} мс)` : '';
           statusBadgeEl.textContent = `● В сети${lat}`;
           statusBadgeEl.className = 'assistant-status-badge ready';
           statusBadgeEl.title = `Сервер: ${data.endpoint || 'локальный'}\nМодель: ${data.model}${data.suggestedModel && data.suggestedModel !== data.model ? `\nДоступна: ${data.suggestedModel}` : ''}`;
         } else if (data.enabled && data.status === 'unavailable') {
-          statusBadgeEl.textContent = '● Недоступен';
+          statusBadgeEl.textContent = '● ИИ недоступен';
           statusBadgeEl.className = 'assistant-status-badge unavailable';
           statusBadgeEl.title = 'Сервер модели не отвечает. Нажмите для настройки адреса.';
         } else if (data.enabled && data.status === 'timeout') {
-          statusBadgeEl.textContent = '● Таймаут';
+          statusBadgeEl.textContent = '● ИИ не отвечает';
           statusBadgeEl.className = 'assistant-status-badge timeout';
+          statusBadgeEl.title = 'Сервер модели не ответил вовремя. Нажмите для настройки.';
         } else {
-          statusBadgeEl.textContent = '○ Выключен';
+          statusBadgeEl.textContent = '○ ИИ выключен';
           statusBadgeEl.className = 'assistant-status-badge offline';
-          statusBadgeEl.title = 'ИИ-ассистент отключен. Нажмите для настройки.';
+          statusBadgeEl.title = 'Открыть настройки модели';
         }
       }
     } catch {
       statusBadgeEl.textContent = '○ Офлайн';
       statusBadgeEl.className = 'assistant-status-badge offline';
+      statusBadgeEl.title = 'Не удалось проверить подключение. Нажмите для настройки.';
     }
   }
 

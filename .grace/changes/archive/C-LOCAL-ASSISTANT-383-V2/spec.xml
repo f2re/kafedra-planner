@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-LOCAL-ASSISTANT-383-V2>
     <Summary>Supersedes C-LOCAL-ASSISTANT-383 at 9ffb01ad752fe6dd5b944681be039fda64248a5c following clarification of issue383. Free local conversation, executable assistant plugins and automatic, source-grounded document analysis.</Summary>
     <Problem>Existing tools expect structured tasks. Protocol and directive intake waits for inference. Other documents and the existing collection have no automatic general analysis.</Problem>

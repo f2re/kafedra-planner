@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-LOCAL-ASSISTANT-383-V2>
     <IntentSummary>This plan replaces C-LOCAL-ASSISTANT-383 before implementing the requested code execution capability. Extend the assistant sheet and authenticated document detail. Separate chat, plugin, queue, content validation and detail owners. No motion. Root integrates contracts, documentation and review.</IntentSummary>
     <BaselineAssertions><MustExist><Value>public/assistant-sheet.js</Value></MustExist><MustExist><Value>apps/worker/src/processor.mjs</Value></MustExist></BaselineAssertions>

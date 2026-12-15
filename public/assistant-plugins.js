@@ -73,6 +73,7 @@ export function createAssistantPlugins(container, fetchAssistant) {
   const instruction = get('instruction'), text = get('text'), output = get('output');
   const status = get('status');
   let plugins = [], active, editing, pending, loaded = false, copyId;
+  let aiBlocked = false, aiUnavailable = false;
 
   const isProgram = () => kind.value === 'javascript';
   const source = () => isProgram() ? code : instruction;
@@ -84,12 +85,35 @@ export function createAssistantPlugins(container, fetchAssistant) {
     }
     list.disabled ||= editing || !plugins.length;
     get('new').disabled ||= editing;
-    get('suggest').disabled ||= !request.value.trim();
+    get('suggest').disabled ||= aiBlocked || !request.value.trim();
     get('save').disabled ||= !title.value.trim() || !source().value.trim();
     get('copy').disabled ||= get('save').disabled;
-    get('run').disabled ||= !source().value.trim() || (!isProgram() && !text.value.trim());
+    get('run').disabled ||= !source().value.trim() || (!isProgram() && (aiBlocked || !text.value.trim()));
     show('cancel', pending?.cancellable);
     show('feedback', Boolean(status.textContent));
+  }
+
+  function updateSuggestions() {
+    const program = isProgram();
+    const fields = !get('fields').hidden;
+    get('kind-hint').textContent = program
+      ? (aiUnavailable
+        ? 'Введите код вручную и запустите без ИИ. У программы нет доступа к файлам и сети.'
+        : 'ИИ напишет код. Программа работает без модели, доступа к файлам и сети.')
+      : (aiUnavailable
+        ? 'Для запуска команды подключите локальную модель в настройках ассистента.'
+        : 'Локальная модель будет обрабатывать текст по инструкции при каждом запуске.');
+    get('run-hint').textContent = program
+      ? 'Текст необязателен. Программа получает только его и работает без ИИ.'
+      : (aiBlocked ? get('kind-hint').textContent : 'Текст получит локальная модель. Пример и ответ в библиотеку не попадут.');
+    get('manual').className = aiUnavailable ? 'primary-button' : 'quiet-button';
+    get('suggest').className = fields || aiUnavailable ? 'secondary-button' : 'primary-button';
+    request.placeholder = aiBlocked
+      ? 'Для подсказок включите локальную модель в настройках ассистента.'
+      : program
+        ? (fields ? 'Например, добавь подсчёт слов' : 'Например, найди повторяющиеся строки и посчитай, сколько раз они встречаются')
+        : (fields ? 'Например, добавь даты из исходного текста' : 'Например, выдели из письма сроки и ответственных с точными цитатами');
+    controls();
   }
 
   function editor(enabled, fields) {
@@ -101,17 +125,8 @@ export function createAssistantPlugins(container, fetchAssistant) {
     show('type', !fields);
     show('code-field', program);
     show('instruction-field', !program);
-    get('kind-hint').textContent = program
-      ? 'ИИ напишет код. Программа работает без модели, доступа к файлам и сети.'
-      : 'Локальная модель будет обрабатывать текст по инструкции при каждом запуске.';
-    get('run-hint').textContent = program
-      ? 'Текст необязателен. Программа получает только его и работает без ИИ.'
-      : 'Текст получит локальная модель. Пример и ответ в библиотеку не попадут.';
     output.setAttribute('aria-label', program ? 'Результат программы' : 'Ответ модели');
     request.rows = fields ? 2 : 3;
-    request.placeholder = program
-      ? (fields ? 'Например, добавь подсчёт слов' : 'Например, найди повторяющиеся строки и посчитай, сколько раз они встречаются')
-      : (fields ? 'Например, добавь даты из исходного текста' : 'Например, выдели из письма сроки и ответственных с точными цитатами');
     show('editor', enabled);
     show('fields', fields);
     show('manual', !fields);
@@ -119,8 +134,7 @@ export function createAssistantPlugins(container, fetchAssistant) {
     show('discard', fields || plugins.length);
     show('test', fields || !enabled);
     get('question').textContent = fields ? 'Что изменить?' : 'Что должен делать плагин?';
-    get('suggest').className = fields ? 'secondary-button' : 'primary-button';
-    controls();
+    updateSuggestions();
   }
 
   function select(plugin, edit = false) {
@@ -275,6 +289,11 @@ export function createAssistantPlugins(container, fetchAssistant) {
   };
   reset();
   return {
+    updateStatus(data) {
+      aiBlocked = !data.enabled || data.local === false;
+      aiUnavailable = aiBlocked || !['ready', 'model_not_in_list'].includes(data.status);
+      updateSuggestions();
+    },
     open() {
       if (!loaded) return reload();
       (editing ? request : text).focus();

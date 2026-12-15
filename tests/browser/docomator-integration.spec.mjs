@@ -22,6 +22,7 @@ test('Оформлятор: один скопированный адрес по�
   await page.emulateMedia({ reducedMotion: 'reduce' });
   let settings = initialSettings();
   const checkBodies = [];
+  let discoveries = 0;
   let importBody = null;
   let putBody = null;
 
@@ -61,6 +62,10 @@ test('Оформлятор: один скопированный адрес по�
       }) });
     }
     if (url.pathname === '/api/integrations/docomator/fields/discover') {
+      discoveries += 1;
+      if (discoveries === 2) {
+        return route.fulfill({ status: 502, json: { error: { message: 'Поля временно недоступны.' } } });
+      }
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
         properties: [], suggestedMappings: { emailPropertyKey: null, positionPropertyKey: null }
       }) });
@@ -94,6 +99,16 @@ test('Оформлятор: один скопированный адрес по�
   await expect(section.locator('#docomator-preview')).toContainText('Иванов Иван');
   await expect(section.locator('[data-docomator-import]')).toBeEnabled();
 
+  const fieldsStatus = section.locator('#docomator-fields-status');
+  const refreshFields = section.getByRole('button', { name: 'Обновить поля' });
+  await expect(fieldsStatus).toContainText('0 полей сотрудников');
+  expect(discoveries).toBe(1);
+  await refreshFields.click();
+  await expect(fieldsStatus).toHaveText('Поля временно недоступны.');
+  await refreshFields.click();
+  await expect(fieldsStatus).toContainText('0 полей сотрудников');
+  expect(discoveries).toBe(3);
+
   expect(checkBodies.length).toBeGreaterThanOrEqual(2);
   expect(checkBodies[0].url).toBe('192.168.1.50:8080/api/v1/system/health');
   expect(checkBodies[0].accessCode).toBe('1234');
@@ -122,6 +137,8 @@ test('Оформлятор: один скопированный адрес по�
   await expect(page.locator('#docomator-integration')).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('#docomator-integration [name="accessCode"]')).toHaveValue('');
   await expect(page.locator('#docomator-integration [name="url"]')).toHaveValue('http://192.168.1.50:8080');
+  await expect(fieldsStatus).toContainText('0 полей сотрудников');
+  expect(discoveries).toBe(4);
 });
 
 test('Оформлятор: DNS-ошибка объясняет, где проверяется адрес, и не блокирует локальную структуру', async ({ page }) => {

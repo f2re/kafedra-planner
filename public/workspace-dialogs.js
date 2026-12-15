@@ -266,10 +266,11 @@ window.addEventListener('focusin', event => {
 }, true);
 for (const name of ['input','change']) window.addEventListener(name, event => {
   if (!event.isTrusted) return;
-  // Assistant editors keep their own drafts. During change, focus can be on
-  // body between fields, so a synchronous refresh would steal the next input.
+  // Assistant editors keep their own drafts.
   if (event.target.closest?.('#assistant-sheet, #assistant-prompt-modal-backdrop')) return;
-  refresh();
+  // During change the focus can be on body between two controls. Re-focusing
+  // the first field here scrolls a mobile dialog away from the pending click.
+  if (!topRecord?.element.contains(event.target)) refresh();
   if (!topRecord || suspended()) return;
   if (topRecord.definition[3] && topRecord.element.contains(event.target)
     && event.target.matches('input:not([type=hidden]):not([type=password]),textarea,select')) topRecord.dirty = true;

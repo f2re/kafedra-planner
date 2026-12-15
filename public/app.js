@@ -393,7 +393,7 @@ async function loadDocuments() {
 function renderDocuments() {
   const target = $('#documents-table');
   if (!state.documents.length) {
-    target.innerHTML = '<div class="empty-state">Добавьте DOCX, PDF, ODT или текстовый документ. После обработки его можно превратить в шаблон.</div>';
+    target.innerHTML = '<div class="empty-state">Выберите один или несколько файлов. Разбор начнётся автоматически, а результаты появятся здесь.</div>';
     return;
   }
   target.innerHTML = `<table><thead><tr><th>Документ</th><th>Тип</th><th>Состояние</th><th>Добавлен</th><th></th></tr></thead><tbody>${state.documents.map((item) => {
@@ -973,6 +973,12 @@ document.addEventListener('click', (event) => {
   }
 });
 
-setCalendarMode(state.calendarMode);
-refreshShell();
-state.refreshTimer = setInterval(refreshShell, 30_000);
+// The server adds auth-next.js after this module. Wait for the session
+// before requesting protected data, including on the first PIN screen.
+window.addEventListener('DOMContentLoaded', async () => {
+  const session = await window.kafedraAuthReady;
+  if (!session || (session.authEnabled && !session.authenticated)) return;
+  setCalendarMode(state.calendarMode, true);
+  refreshShell();
+  state.refreshTimer = setInterval(refreshShell, 30_000);
+}, { once: true });

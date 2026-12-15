@@ -2,9 +2,7 @@ const docomatorFieldsState = {
   initialized: false,
   settings: null,
   settingsLoadAttempted: false,
-  properties: [],
-  loading: false,
-  loadedSpaceId: null,
+  discovery: null,
   savePromise: null,
   importReplay: false,
   touched: false
@@ -62,6 +60,7 @@ function ensureUi() {
     </section>`;
   if (info) info.insertAdjacentHTML('beforebegin', html);
   else source.insertAdjacentHTML('beforeend', html);
+  docomatorFieldsState.discovery = null;
   docomatorFieldsState.initialized = true;
   return true;
 }
@@ -127,7 +126,6 @@ function updateSummary() {
 
 function renderProperties(result) {
   const properties = Array.isArray(result.properties) ? result.properties : [];
-  docomatorFieldsState.properties = properties;
   const saved = docomatorFieldsState.settings || {};
   const suggested = result.suggestedMappings || {};
   const email = docomatorFieldsState.touched
@@ -165,11 +163,15 @@ async function loadSettings() {
 }
 
 async function discover({ force = false } = {}) {
-  if (docomatorFieldsState.loading || !ensureUi()) return;
+  if (!ensureUi()) return;
   const input = baseValues();
   if (!input.url || !input.spaceId) return;
-  if (!force && docomatorFieldsState.loadedSpaceId === input.spaceId && docomatorFieldsState.properties.length) return;
-  docomatorFieldsState.loading = true;
+  // Rendering even an empty list or an error triggers the observer again.
+  // Retry only on a new connection, a different source or explicit refresh.
+  const previous = docomatorFieldsState.discovery;
+  if (previous?.url === input.url && previous.spaceId === input.spaceId && (!force || previous.loading)) return;
+  const attempt = { url: input.url, spaceId: input.spaceId, loading: true };
+  docomatorFieldsState.discovery = attempt;
   const status = $df('#docomator-fields-status');
   if (status) status.textContent = 'Читаю описание полей сотрудников из Оформлятора…';
   try {
@@ -178,12 +180,11 @@ async function discover({ force = false } = {}) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(input)
     });
-    docomatorFieldsState.loadedSpaceId = input.spaceId;
-    renderProperties(result);
+    if (docomatorFieldsState.discovery === attempt) renderProperties(result);
   } catch (error) {
-    if (status) status.textContent = error.message;
+    if (docomatorFieldsState.discovery === attempt && status) status.textContent = error.message;
   } finally {
-    docomatorFieldsState.loading = false;
+    attempt.loading = false;
   }
 }
 
@@ -211,12 +212,14 @@ function filterExtras(value) {
   }
 }
 
+document.addEventListener('submit', (event) => {
+  if (event.target.id === 'docomator-settings-form') docomatorFieldsState.discovery = null;
+});
+
 document.addEventListener('change', (event) => {
   if (event.target.id === 'docomator-space') {
-    docomatorFieldsState.loadedSpaceId = null;
-    docomatorFieldsState.properties = [];
+    docomatorFieldsState.discovery = null;
     docomatorFieldsState.touched = false;
-    setTimeout(() => discover({ force: true }), 50);
     return;
   }
   if (

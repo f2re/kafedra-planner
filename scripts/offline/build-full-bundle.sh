@@ -97,7 +97,7 @@ KAFEDRA PLANNER — ПОЛНАЯ АВТОНОМНАЯ УСТАНОВКА
   install-kafedra-planner.sh
 
 Установка или безопасное обновление одной командой:
-  sudo ./install-kafedra-planner.sh
+  sudo bash ./install-kafedra-planner.sh
 
 Установщик:
   • проверит SHA-256, внутренний manifest и профиль ОС;
@@ -105,16 +105,15 @@ KAFEDRA PLANNER — ПОЛНАЯ АВТОНОМНАЯ УСТАНОВКА
   • запросит только реально отсутствующие OCR/PDF/Office пакеты;
   • никогда не обновляет, не понижает и не удаляет уже установленный package ОС;
   • не использует package=version и автоматически не запускает apt --fix-broken;
-  • сначала проверяет/скачивает штатный APT-план, затем при необходимости безопасно пробует локальный file: repository;
+  • использует только локальный комплект системных пакетов по умолчанию.
   • если package database ОС уже повреждена или дополнительный конвертер несовместим, не изменяет её и продолжает установку ядра в degraded mode;
   • на здоровой совместимой ОС ставит и проверяет Tesseract rus+eng, Poppler и LibreOffice полностью офлайн;
   • создаст/обновит приложение, выполнит миграции и rollback при ошибке приложения;
   • при первой установке подготовит локальный контур, а пользователь задаст PIN-код при первом открытии;
   • запустит API и worker и выполнит итоговый health/doctor.
 
-Интернет на target не обязателен. Для принудительного air-gap режима:
-  sudo KAFEDRA_APT_MODE=bundle ./install-kafedra-planner.sh
+Установка и обновление работают без подключения к интернету.
 EOF_README
 info "Готово: $ARCHIVE ($(du -h "$ARCHIVE" | awk '{print $1}'))"
-info "Установка на target: sudo ./install-kafedra-planner.sh"
+info "Установка на target: sudo bash ./install-kafedra-planner.sh"
 printf '%s\n' "$ARCHIVE"

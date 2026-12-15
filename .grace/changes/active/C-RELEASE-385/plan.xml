@@ -1,0 +1,22 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-RELEASE-385>
+    <IntentSummary>Ship current functionality and automatic migration, address first-run friction and preserve rollback. Use the existing deployment pipeline.</IntentSummary>
+    <BaselineAssertions><MustExist><Value>deploy/install.sh</Value></MustExist><MustExist><Value>scripts/migrate.mjs</Value></MustExist></BaselineAssertions>
+    <TargetAssertions><MustExist><Value>docs/releases/0.4.13.md</Value></MustExist><MustExist><Value>scripts/offline/install-from-archive.sh</Value></MustExist><MustVerify><Module>M-API</Module></MustVerify><MustVerify><Module>M-OFFLINE-BUNDLE</Module></MustVerify><MustVerify><Module>M-MIGRATION-RUNNER</Module></MustVerify><MustVerify><Module>M-BACKUP</Module></MustVerify><MustVerify><Module>M-CI-GATE</Module></MustVerify></TargetAssertions>
+    <DurableScope><GraphAnchors><M-API /><M-OFFLINE-BUNDLE /><M-MIGRATION-RUNNER /><M-BACKUP /><M-CI-GATE /></GraphAnchors><VerificationAnchors><V-M-API /><V-M-OFFLINE-BUNDLE /><V-M-MIGRATION-RUNNER /><V-M-BACKUP /><V-M-CI-GATE /></VerificationAnchors><ContextArtifacts><ContextArtifact>principles.xml</ContextArtifact><ContextArtifact>technology.xml</ContextArtifact></ContextArtifacts></DurableScope>
+    <ObservedWriteScope>
+      <Glob>.grace/changes/active/C-RELEASE-385/**</Glob><Glob>.grace/changes/archive/C-LOCAL-ASSISTANT-383-V2/**</Glob>
+      <File>VERSION</File><File>package.json</File><File>package-lock.json</File><File>README.md</File><File>README.en.md</File><Glob>docs/**</Glob><Glob>tests/**</Glob>
+      <Glob>deploy/install*.sh</Glob><Glob>scripts/offline/**</Glob><File>scripts/migrate.mjs</File><Glob>packages/backup/src/**</Glob><File>packages/storage/src/database.mjs</File>
+      <File>.github/workflows/release.yml</File><Glob>scripts/release/**</Glob><File>playwright.config.mjs</File>
+      <File>public/index.html</File><File>public/app.js</File><Glob>public/assistant*</Glob><Glob>public/*docomator*</Glob><Glob>public/*.css</Glob><File>public/ux-base.js</File><File>public/workspace-dialogs.js</File><Glob>apps/api/src/*docomator*</Glob>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>kafedra-flow-intake and kafedra-release</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Confirm previous release and source diff, one-command workflow and failure risks.</Criterion></AcceptanceCriteria><Verification><Command>Read release API, deployment sources and failed run logs</Command></Verification></T-001>
+      <T-002><Title>kafedra-design and kafedra-motion: no-motion</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Usable first launch and keyboard upload, clear model-independent actions, no layout regressions.</Criterion></AcceptanceCriteria><Verification><Command>Focused desktop and mobile Playwright</Command></Verification></T-002>
+      <T-003><Title>kafedra-data and kafedra-release</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Verified migration and repeat, rollback restores local files and config. Wrapper handles non-executable downloads and offline mode.</Criterion></AcceptanceCriteria><Verification><Command>Migration, backup and deployment gates and targeted wrapper checks</Command></Verification></T-003>
+      <T-004><Title>kafedra-feature and kafedra-tests</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Resolve layout contamination or functional defects from previous release run. No weakening checks. Verify release and version consistency.</Criterion></AcceptanceCriteria><Verification><Command>Docomator regression, focused release checks and project CI</Command></Verification></T-004>
+      <T-005><Title>kafedra-design-audit and release integration</Title><DependsOn><T-002 /><T-003 /><T-004 /></DependsOn><AcceptanceCriteria><Criterion>Review UX and source inventory. Publish only verified packages from exact merged SHA.</Criterion></AcceptanceCriteria><Verification><Command>GRACE final scope, CI, smoke and GitHub Release API</Command></Verification></T-005>
+    </ImplementationPlan>
+  </C-RELEASE-385>
+</GraceChangePlan>

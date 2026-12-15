@@ -20,7 +20,7 @@ while IFS=$'\t' read -r target image archive_name; do
     KAFEDRA_SELFTEST_BASE_IMAGE="$image" bash "$ROOT/scripts/offline/astra-runtime-selftest.sh" "$target_dir"
   else
     echo "=== Full systemd deployment acceptance $target ($image) ==="
-    KAFEDRA_SELFTEST_BASE_IMAGE="$image" bash "$ROOT/scripts/offline/systemd-deploy-selftest.sh" "$target_dir"
+    KAFEDRA_RELEASE_INSTALLER="$OUT_DIR/install-kafedra-planner.sh" KAFEDRA_SELFTEST_BASE_IMAGE="$image" bash "$ROOT/scripts/offline/systemd-deploy-selftest.sh" "$target_dir"
   fi
   count=$((count + 1))
 done < "$MATRIX_FILE"
