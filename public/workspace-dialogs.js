@@ -1,5 +1,7 @@
 // Shared presentation behavior. Domain modules retain ownership of open/save/close.
 const definitions = [
+  ['#assistant-sheet', '#assistant-close-btn', '#assistant-backdrop', false],
+  ['#assistant-prompt-modal-backdrop .assistant-modal-dialog', '#ast-modal-cancel', '#assistant-prompt-modal-backdrop', false],
   ['#event-sheet', '[data-close-sheet]', '#sheet-backdrop', true],
   ['#template-sheet', '[data-close-sheet]', '#sheet-backdrop', false],
   ['#calendar-start-settings-sheet', '[data-close-sheet]', '#sheet-backdrop', false],

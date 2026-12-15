@@ -15,87 +15,105 @@ UI-5e303eacb7	public/app.js:713:9	loadReview / callback@687	✓ Применит
 UI-fe0cc6b357	public/app.js:714:9	loadReview / callback@687	Готово	C01	запланировано
 UI-f860aa8c71	public/app.js:741:406	renderNotifications / callback@741	Прочитано	C01	запланировано
 UI-5e40596eec	public/app.js:741:548	renderNotifications / callback@741	Скрыть	C01	запланировано
-UI-9c360f328f	public/assistant-sheet.js:192:11	ensureElements	Проверка...	C01	запланировано
-UI-352e702727	public/assistant-sheet.js:195:11	ensureElements	Настройки LLM	C01	запланировано
-UI-17bd17ff86	public/assistant-sheet.js:196:11	ensureElements	Закрыть	C01	запланировано
-UI-ed94588753	public/assistant-sheet.js:217:13	ensureElements	🔄 Обновить модели	C01	запланировано
-UI-21826071de	public/assistant-sheet.js:231:11	ensureElements	Проверить связь	C01	запланировано
-UI-31dba091f3	public/assistant-sheet.js:232:11	ensureElements	🔄 Индексация базы	C01	запланировано
-UI-8f12a4ba2d	public/assistant-sheet.js:233:11	ensureElements	Сохранить	C01	запланировано
-UI-b665b54dc6	public/assistant-sheet.js:242:11	ensureElements	Таблицы	C01	запланировано
-UI-9b77fe933f	public/assistant-sheet.js:243:11	ensureElements	Разбор протокола	C01	запланировано
-UI-b19eef514f	public/assistant-sheet.js:244:11	ensureElements	Анализ шаблонов	C01	запланировано
-UI-08ef240ddf	public/assistant-sheet.js:245:11	ensureElements	Составление отчёта	C01	запланировано
-UI-36017e64f5	public/assistant-sheet.js:246:11	ensureElements	Поиск в архиве	C02	запланировано
-UI-67f06c5236	public/assistant-sheet.js:247:11	ensureElements	Смысловой граф	C01	запланировано
-UI-a4a1d9711f	public/assistant-sheet.js:248:11	ensureElements	Пропуски и ошибки	C01	запланировано
-UI-d1eaa730a4	public/assistant-sheet.js:249:11	ensureElements	Подсказки к тексту	C01	запланировано
-UI-9652a83e8d	public/assistant-sheet.js:250:11	ensureElements	Формулы Calc	C01	запланировано
-UI-7b790b47bf	public/assistant-sheet.js:251:11	ensureElements	Шаблоны промптов	C01	запланировано
-UI-c1a3c9e67e	public/assistant-sheet.js:252:11	ensureElements	Справка по поиску	C01	запланировано
-UI-246779c141	public/assistant-sheet.js:253:11	ensureElements	История	C01	запланировано
-UI-773d41190a	public/assistant-sheet.js:275:15	ensureElements	Сбросить к стандартному	C01	запланировано
-UI-13057f75ed	public/assistant-sheet.js:281:11	ensureElements	Очистить	C01	запланировано
-UI-409f515ccb	public/assistant-sheet.js:282:11	ensureElements	Отмена	C01	запланировано
-UI-235a8d368d	public/assistant-sheet.js:283:11	ensureElements	Обработать	C01	запланировано
-UI-405923608f	public/assistant-sheet.js:605:20	renderPresets / callback@604	динамическая подпись	C01	запланировано
-UI-83c87af983	public/assistant-sheet.js:720:13	handleProcess	⏹ Стоп	C01	запланировано
-UI-ae166527bd	public/assistant-sheet.js:904:11	handleProcess	✨ Структурированный результат	C01	запланировано
-UI-bd46776c68	public/assistant-sheet.js:905:11	handleProcess	🧠 Ход мыслей модели	C01	запланировано
-UI-4b6744faed	public/assistant-sheet.js:906:11	handleProcess	⚡ Лог токенов и телеметрия	C01	запланировано
-UI-5080926a2e	public/assistant-sheet.js:1062:15	renderInspectorCard	Копировать	C01	запланировано
-UI-ccb0050482	public/assistant-sheet.js:1283:19	renderCustomPromptsView / callback@1282	динамическая подпись	C01	запланировано
-UI-e1c554ad84	public/assistant-sheet.js:1297:19	renderCustomPromptsView / callback@1296	динамическая подпись	C01	запланировано
-UI-332947ff6c	public/assistant-sheet.js:1314:20	renderCustomPromptsView	＋ Свой шаблон	C01	запланировано
-UI-2b3a78c180	public/assistant-sheet.js:1324:23	renderCustomPromptsView	📥 Импорт JSON	C01	запланировано
-UI-07d134a844	public/assistant-sheet.js:1350:23	renderCustomPromptsView	📤 Экспорт JSON	C01	запланировано
-UI-62713fa83a	public/assistant-sheet.js:1411:25	updateFilteredCards / callback@1401	★	C01	запланировано
-UI-e962f74aed	public/assistant-sheet.js:1454:26	updateFilteredCards / callback@1401	🗑️ Удалить	C01	запланировано
-UI-6236e16174	public/assistant-sheet.js:1468:25	updateFilteredCards / callback@1401	✏️ Изменить	C01	запланировано
-UI-63cd048501	public/assistant-sheet.js:1475:24	updateFilteredCards / callback@1401	Использовать шаблон	C01	запланировано
-UI-a2256320b5	public/assistant-sheet.js:1556:11	openPromptEditorModal	Отмена	C01	запланировано
-UI-014c5c2d9b	public/assistant-sheet.js:1557:11	openPromptEditorModal	Сохранить шаблон	C01	запланировано
-UI-2c04e604ca	public/assistant-sheet.js:1655:19	renderDocumentGraphView / callback@1654	динамическая подпись	C01	запланировано
-UI-09da0cb563	public/assistant-sheet.js:1675:23	renderDocumentGraphView	＋	C01	запланировано
-UI-547fafd567	public/assistant-sheet.js:1685:24	renderDocumentGraphView	－	C01	запланировано
-UI-8b4ceadbbd	public/assistant-sheet.js:1695:26	renderDocumentGraphView	⟲	C01	запланировано
-UI-32ee1b636a	public/assistant-sheet.js:1975:24	renderInspector	✕	C01	запланировано
-UI-fef7e17610	public/assistant-sheet.js:2012:24	renderInspector / callback@2011	динамическая подпись	C01	запланировано
-UI-7a5b3a3478	public/assistant-sheet.js:2030:25	renderInspector	динамическая подпись	C01	запланировано
-UI-905cc8fc1c	public/assistant-sheet.js:2121:24	renderRows / callback@2090	✕	C01	запланировано
-UI-f9e2123949	public/assistant-sheet.js:2152:25	renderTemplateAnalyzeResult	＋ Добавить реквизит	C01	запланировано
-UI-9a99831b41	public/assistant-sheet.js:2168:28	renderTemplateAnalyzeResult	📋 Скопировать маркеры	C01	запланировано
-UI-9c7f51241b	public/assistant-sheet.js:2183:30	renderTemplateAnalyzeResult	📄 Разметить текст в редакторе	C01	запланировано
-UI-c9dcf34ed3	public/assistant-sheet.js:2201:29	renderTemplateAnalyzeResult	💾 Сохранить как шаблон	C01	запланировано
-UI-fbf10e9441	public/assistant-sheet.js:2274:27	renderGapRepairResult	✓ Принять всё сразу	C01	запланировано
-UI-438b2c45bf	public/assistant-sheet.js:2281:26	renderGapRepairResult	📋 Скопировать готовый текст	C01	запланировано
-UI-768983a3eb	public/assistant-sheet.js:2293:32	renderGapRepairResult	🔍 Проверить цитаты и обоснования	C01	запланировано
-UI-ec4b8234b5	public/assistant-sheet.js:2372:26	renderGapRepairResult / callback@2349	✓ Принять	C01	запланировано
-UI-e881328ea9	public/assistant-sheet.js:2378:25	renderGapRepairResult / callback@2349	📋	C01	запланировано
-UI-34c25c41cf	public/assistant-sheet.js:2494:21	renderTableResult	📋 Скопировать в Excel / Calc	C01	запланировано
-UI-21601d6654	public/assistant-sheet.js:2500:23	renderTableResult	+ Строка	C01	запланировано
-UI-ebdda47cb2	public/assistant-sheet.js:2588:20	createTableRow	✕	C01	запланировано
-UI-042e85c17d	public/assistant-sheet.js:2618:21	renderFormulaResult	📋 Копировать	C01	запланировано
-UI-ac8e3f0d33	public/assistant-sheet.js:2718:25	renderArchiveMatches / callback@2675	📋 Скопировать реквизиты	C01	запланировано
-UI-aa58bb269c	public/assistant-sheet.js:2735:34	renderArchiveMatches / callback@2675	👁️ Открыть заседание	C01	запланировано
-UI-4502251a3d	public/assistant-sheet.js:2794:21	renderProtocolAnalysisResult	📋 Скопировать решения и поручения	C01	запланировано
-UI-9ecaf3d782	public/assistant-sheet.js:2905:21	renderReportSynthesisResult	📋 Скопировать раздел отчёта	C01	запланировано
-UI-1015bc0038	public/assistant-sheet.js:3019:29	renderComplianceCheckResult	✓ Принять все предложения	C01	запланировано
-UI-993f8750d8	public/assistant-sheet.js:3025:28	renderComplianceCheckResult	📋 Скопировать список советов	C01	запланировано
-UI-4d0c434138	public/assistant-sheet.js:3130:28	renderComplianceCheckResult / callback@3082	✓ Принять формулировку	C01	запланировано
-UI-dcc62a26cc	public/assistant-sheet.js:3136:32	renderComplianceCheckResult / callback@3082	📋	C01	запланировано
-UI-2a4680e9d3	public/assistant-sheet.js:3274:22	renderSearchRefineResult	🔍 Искать в архиве	C01	запланировано
-UI-65b5d5ffdd	public/assistant-sheet.js:3305:20	renderHistoryView	динамическая подпись	C01	запланировано
-UI-21d842172d	public/assistant-sheet.js:3311:20	renderHistoryView	динамическая подпись	C01	запланировано
-UI-6580ec428d	public/assistant-sheet.js:3317:24	renderHistoryView	динамическая подпись	C01	запланировано
-UI-d23012779e	public/assistant-sheet.js:3326:22	renderHistoryView	Очистить историю	C01	запланировано
-UI-970c351933	public/assistant-sheet.js:3361:23	renderHistoryView / callback@3356	динамическая подпись	C01	запланировано
-UI-c7a06a2547	public/assistant-sheet.js:3393:24	renderHistoryView / callback@3356	Открыть ↵	C01	запланировано
+UI-ebf21f8795	public/assistant-chat.js:6:7	createAssistantChat	Новый чат	C01	запланировано
+UI-5ad664bb40	public/assistant-chat.js:16:9	createAssistantChat	Остановить	C01	запланировано
+UI-b00ec184dd	public/assistant-chat.js:17:9	createAssistantChat	Отправить	C01	запланировано
+UI-a4f62f1361	public/assistant-plugins.js:9:7	createAssistantPlugins	Новый	C01	запланировано
+UI-3648e19b87	public/assistant-plugins.js:13:7	createAssistantPlugins	Остановить	C01	запланировано
+UI-8efbf5791d	public/assistant-plugins.js:14:7	createAssistantPlugins	Обновить список	C01	запланировано
+UI-390f338bf7	public/assistant-plugins.js:19:9	createAssistantPlugins	Доработать	C01	запланировано
+UI-96ee9aa16a	public/assistant-plugins.js:20:9	createAssistantPlugins	Удалить	C02	запланировано
+UI-b99c4b6270	public/assistant-plugins.js:28:9	createAssistantPlugins	Предложить	C01	запланировано
+UI-e9a4f96d85	public/assistant-plugins.js:29:9	createAssistantPlugins	Заполнить вручную	C01	запланировано
+UI-464986eab2	public/assistant-plugins.js:35:11	createAssistantPlugins	Сохранить	C01	запланировано
+UI-3462f7d843	public/assistant-plugins.js:36:11	createAssistantPlugins	Сохранить копию	C01	запланировано
+UI-2b23eb283c	public/assistant-plugins.js:39:7	createAssistantPlugins	Отменить изменения	C01	запланировано
+UI-097ade4756	public/assistant-plugins.js:44:9	createAssistantPlugins	Выполнить	C01	запланировано
+UI-a7894392bc	public/assistant-sheet.js:197:11	ensureElements	Проверка...	C01	запланировано
+UI-8b858c8631	public/assistant-sheet.js:200:11	ensureElements	Настройки LLM	C01	запланировано
+UI-5061d24e32	public/assistant-sheet.js:201:11	ensureElements	Закрыть	C01	запланировано
+UI-69071574be	public/assistant-sheet.js:222:13	ensureElements	🔄 Обновить модели	C01	запланировано
+UI-f496be21f0	public/assistant-sheet.js:236:11	ensureElements	Проверить связь	C01	запланировано
+UI-185d405f30	public/assistant-sheet.js:237:11	ensureElements	🔄 Индексация базы	C01	запланировано
+UI-ad13870270	public/assistant-sheet.js:238:11	ensureElements	Сохранить	C01	запланировано
+UI-3615d537ea	public/assistant-sheet.js:244:9	ensureElements	Чат	C01	запланировано
+UI-554ed7769f	public/assistant-sheet.js:245:9	ensureElements	Плагины	C01	запланировано
+UI-970d56a85e	public/assistant-sheet.js:246:9	ensureElements	Инструменты	C01	запланировано
+UI-2e5debb965	public/assistant-sheet.js:254:11	ensureElements	Таблицы	C01	запланировано
+UI-687d057236	public/assistant-sheet.js:255:11	ensureElements	Разбор протокола	C01	запланировано
+UI-40b4d38d89	public/assistant-sheet.js:256:11	ensureElements	Анализ шаблонов	C01	запланировано
+UI-7b3d3bc1ae	public/assistant-sheet.js:257:11	ensureElements	Составление отчёта	C01	запланировано
+UI-220e89e12c	public/assistant-sheet.js:258:11	ensureElements	Поиск в архиве	C02	запланировано
+UI-771601f55b	public/assistant-sheet.js:259:11	ensureElements	Смысловой граф	C01	запланировано
+UI-e4f672a5dd	public/assistant-sheet.js:260:11	ensureElements	Пропуски и ошибки	C01	запланировано
+UI-3e5865d2f6	public/assistant-sheet.js:261:11	ensureElements	Подсказки к тексту	C01	запланировано
+UI-518064b5f6	public/assistant-sheet.js:262:11	ensureElements	Формулы Calc	C01	запланировано
+UI-d874d576f3	public/assistant-sheet.js:263:11	ensureElements	Шаблоны промптов	C01	запланировано
+UI-20adba7cd2	public/assistant-sheet.js:264:11	ensureElements	Справка по поиску	C01	запланировано
+UI-4774d195f0	public/assistant-sheet.js:265:11	ensureElements	История	C01	запланировано
+UI-56acfe86b0	public/assistant-sheet.js:287:15	ensureElements	Сбросить к стандартному	C01	запланировано
+UI-0c75b78107	public/assistant-sheet.js:293:11	ensureElements	Очистить	C01	запланировано
+UI-7432e8edb8	public/assistant-sheet.js:294:11	ensureElements	Отмена	C01	запланировано
+UI-505667dd58	public/assistant-sheet.js:295:11	ensureElements	Обработать	C01	запланировано
+UI-e0be199927	public/assistant-sheet.js:652:20	renderPresets / callback@651	динамическая подпись	C01	запланировано
+UI-4acfbb4815	public/assistant-sheet.js:768:13	handleProcess	⏹ Стоп	C01	запланировано
+UI-bcd238faac	public/assistant-sheet.js:952:11	handleProcess	✨ Структурированный результат	C01	запланировано
+UI-5d7a187284	public/assistant-sheet.js:953:11	handleProcess	🧠 Ход мыслей модели	C01	запланировано
+UI-1041888062	public/assistant-sheet.js:954:11	handleProcess	⚡ Лог токенов и телеметрия	C01	запланировано
+UI-62fdfbdd29	public/assistant-sheet.js:1110:15	renderInspectorCard	Копировать	C01	запланировано
+UI-3adbb5c1d4	public/assistant-sheet.js:1331:19	renderCustomPromptsView / callback@1330	динамическая подпись	C01	запланировано
+UI-8ee41cb14d	public/assistant-sheet.js:1345:19	renderCustomPromptsView / callback@1344	динамическая подпись	C01	запланировано
+UI-320d0eda49	public/assistant-sheet.js:1362:20	renderCustomPromptsView	＋ Свой шаблон	C01	запланировано
+UI-5c381840cf	public/assistant-sheet.js:1372:23	renderCustomPromptsView	📥 Импорт JSON	C01	запланировано
+UI-8be5cd1e3c	public/assistant-sheet.js:1398:23	renderCustomPromptsView	📤 Экспорт JSON	C01	запланировано
+UI-3488f1fde6	public/assistant-sheet.js:1459:25	updateFilteredCards / callback@1449	★	C01	запланировано
+UI-6aa239262d	public/assistant-sheet.js:1502:26	updateFilteredCards / callback@1449	🗑️ Удалить	C01	запланировано
+UI-cdc704840b	public/assistant-sheet.js:1516:25	updateFilteredCards / callback@1449	✏️ Изменить	C01	запланировано
+UI-07c8912869	public/assistant-sheet.js:1523:24	updateFilteredCards / callback@1449	Использовать шаблон	C01	запланировано
+UI-2b0c8159e8	public/assistant-sheet.js:1604:11	openPromptEditorModal	Отмена	C01	запланировано
+UI-9c3fdd69a5	public/assistant-sheet.js:1605:11	openPromptEditorModal	Сохранить шаблон	C01	запланировано
+UI-3003e6389a	public/assistant-sheet.js:1703:19	renderDocumentGraphView / callback@1702	динамическая подпись	C01	запланировано
+UI-f79fb15363	public/assistant-sheet.js:1723:23	renderDocumentGraphView	＋	C01	запланировано
+UI-bda274eeec	public/assistant-sheet.js:1733:24	renderDocumentGraphView	－	C01	запланировано
+UI-0d7da153f3	public/assistant-sheet.js:1743:26	renderDocumentGraphView	⟲	C01	запланировано
+UI-7af75e1424	public/assistant-sheet.js:2023:24	renderInspector	✕	C01	запланировано
+UI-1635771737	public/assistant-sheet.js:2060:24	renderInspector / callback@2059	динамическая подпись	C01	запланировано
+UI-810333612b	public/assistant-sheet.js:2078:25	renderInspector	динамическая подпись	C01	запланировано
+UI-7606032364	public/assistant-sheet.js:2169:24	renderRows / callback@2138	✕	C01	запланировано
+UI-64933e9336	public/assistant-sheet.js:2200:25	renderTemplateAnalyzeResult	＋ Добавить реквизит	C01	запланировано
+UI-e809cbfeaf	public/assistant-sheet.js:2216:28	renderTemplateAnalyzeResult	📋 Скопировать маркеры	C01	запланировано
+UI-f694251291	public/assistant-sheet.js:2231:30	renderTemplateAnalyzeResult	📄 Разметить текст в редакторе	C01	запланировано
+UI-ac199f3561	public/assistant-sheet.js:2249:29	renderTemplateAnalyzeResult	💾 Сохранить как шаблон	C01	запланировано
+UI-415005fb07	public/assistant-sheet.js:2322:27	renderGapRepairResult	✓ Принять всё сразу	C01	запланировано
+UI-f03c945f33	public/assistant-sheet.js:2329:26	renderGapRepairResult	📋 Скопировать готовый текст	C01	запланировано
+UI-cb0efd8c83	public/assistant-sheet.js:2341:32	renderGapRepairResult	🔍 Проверить цитаты и обоснования	C01	запланировано
+UI-541b7d6e7b	public/assistant-sheet.js:2420:26	renderGapRepairResult / callback@2397	✓ Принять	C01	запланировано
+UI-8aee8101d9	public/assistant-sheet.js:2426:25	renderGapRepairResult / callback@2397	📋	C01	запланировано
+UI-408cdb2d9c	public/assistant-sheet.js:2542:21	renderTableResult	📋 Скопировать в Excel / Calc	C01	запланировано
+UI-b5679b8ffa	public/assistant-sheet.js:2548:23	renderTableResult	+ Строка	C01	запланировано
+UI-6cc4479a1a	public/assistant-sheet.js:2636:20	createTableRow	✕	C01	запланировано
+UI-3b7b4e862d	public/assistant-sheet.js:2666:21	renderFormulaResult	📋 Копировать	C01	запланировано
+UI-aa5f04a22b	public/assistant-sheet.js:2766:25	renderArchiveMatches / callback@2723	📋 Скопировать реквизиты	C01	запланировано
+UI-04202075bc	public/assistant-sheet.js:2783:34	renderArchiveMatches / callback@2723	👁️ Открыть заседание	C01	запланировано
+UI-e51f76ff23	public/assistant-sheet.js:2842:21	renderProtocolAnalysisResult	📋 Скопировать решения и поручения	C01	запланировано
+UI-9ec4fe261d	public/assistant-sheet.js:2953:21	renderReportSynthesisResult	📋 Скопировать раздел отчёта	C01	запланировано
+UI-5afe67e118	public/assistant-sheet.js:3067:29	renderComplianceCheckResult	✓ Принять все предложения	C01	запланировано
+UI-0f4adafa82	public/assistant-sheet.js:3073:28	renderComplianceCheckResult	📋 Скопировать список советов	C01	запланировано
+UI-d650d18699	public/assistant-sheet.js:3178:28	renderComplianceCheckResult / callback@3130	✓ Принять формулировку	C01	запланировано
+UI-e071964591	public/assistant-sheet.js:3184:32	renderComplianceCheckResult / callback@3130	📋	C01	запланировано
+UI-33f2e48b99	public/assistant-sheet.js:3322:22	renderSearchRefineResult	🔍 Искать в архиве	C01	запланировано
+UI-5a84884e95	public/assistant-sheet.js:3353:20	renderHistoryView	динамическая подпись	C01	запланировано
+UI-bf14866418	public/assistant-sheet.js:3359:20	renderHistoryView	динамическая подпись	C01	запланировано
+UI-9a162c189d	public/assistant-sheet.js:3365:24	renderHistoryView	динамическая подпись	C01	запланировано
+UI-5a90e66972	public/assistant-sheet.js:3374:22	renderHistoryView	Очистить историю	C01	запланировано
+UI-65b81ecfba	public/assistant-sheet.js:3409:23	renderHistoryView / callback@3404	динамическая подпись	C01	запланировано
+UI-e1dd716a72	public/assistant-sheet.js:3441:24	renderHistoryView / callback@3404	Открыть ↵	C01	запланировано
 UI-6ba70a3f7b	public/calendar-start-settings.js:66:7	ensureDialog	Закрыть	C01	запланировано
 UI-e132b40aed	public/calendar-start-settings.js:81:9	ensureDialog	Закрыть	C01	запланировано
 UI-dee1a42f69	public/calendar-start-settings.js:82:9	ensureDialog	Сохранить	C01	запланировано
 UI-bb454c5a37	public/calendar-start-settings.js:101:14	ensureSettingsEntry	Настройки	C01	запланировано
 UI-d8e408ee8a	public/calendar-start-settings.js:119:18	ensureSettingsEntry	Настройки	C01	запланировано
+UI-1910618b1c	public/document-analysis.js:38:5	watchDocumentAnalysis	динамическая подпись	C01	запланировано
 UI-1a9700dba2	public/event-template-editor.js:83:302	render	Свернуть	C01	запланировано
 UI-80e2cb583f	public/event-template-editor.js:86:267	render / callback@86	{dynamic}. {dynamic} {dynamic}	C01	запланировано
 UI-366880f103	public/event-template-editor.js:86:539	render / callback@86	Поднять колонку __________________	C01	запланировано
@@ -170,20 +188,20 @@ UI-eb648b3dff	public/search-next.js:88:11	ensureUi	🔄 Переиндексир
 UI-7254e16f1c	public/search-next.js:114:20	renderRelatedQueries	динамическая подпись	C01	запланировано
 UI-b032cb4fdb	public/search-next.js:206:31	render / callback@196	Похожие материалы	C01	запланировано
 UI-68249d8825	public/search-next.js:226:45	renderActiveFilters / callback@226	{dynamic}: {dynamic} ×	C01	запланировано
-UI-be33ff4db1	public/ux-base.js:133:11	ensureUx	Все записи	C01	запланировано
-UI-54a4927a6f	public/ux-base.js:134:11	ensureUx	События	C01	запланировано
-UI-7416c09049	public/ux-base.js:135:11	ensureUx	Задачи	C01	запланировано
-UI-6130bd426f	public/ux-base.js:139:11	ensureUx	Наука	C01	запланировано
-UI-0be92a0bca	public/ux-base.js:140:11	ensureUx	Образование	C01	запланировано
-UI-90cc45f377	public/ux-base.js:141:11	ensureUx	Организация	C01	запланировано
-UI-1541ca98d3	public/ux-base.js:142:11	ensureUx	Повседневная	C01	запланировано
-UI-8fd133552b	public/ux-base.js:153:11	ensureUx	Закрыть инспектор	C01	запланировано
-UI-a4488c781b	public/ux-base.js:160:9	ensureUx	Отменить	C01	запланировано
-UI-da825deb00	public/ux-base.js:169:14	ensureUx	Продолжить	C01	запланировано
-UI-2e2d498c7d	public/ux-base.js:169:107	ensureUx	Начать заново	C01	запланировано
-UI-c1cdc81a27	public/ux-base.js:271:34	openCalendarInspector	Открыть документ	C01	запланировано
-UI-fae1ad6830	public/ux-base.js:272:17	openCalendarInspector	{dynamic}	C01	запланировано
-UI-2cf4d68e49	public/ux-base.js:273:5	openCalendarInspector	Изменить	C01	запланировано
-UI-da05c711d3	public/ux-base.js:347:77	openDocumentInspector	Создать шаблон	C01	запланировано
-UI-7761e91e6a	public/workspace-dialogs.js:184:7	requestDismiss	Продолжить редактирование	C01	запланировано
-UI-4a3875a9e3	public/workspace-dialogs.js:185:7	requestDismiss	Не сохранять	C01	запланировано
+UI-3c031fabfa	public/ux-base.js:138:11	ensureUx	Все записи	C01	запланировано
+UI-59c9edfe12	public/ux-base.js:139:11	ensureUx	События	C01	запланировано
+UI-0442d9a497	public/ux-base.js:140:11	ensureUx	Задачи	C01	запланировано
+UI-514361eae6	public/ux-base.js:144:11	ensureUx	Наука	C01	запланировано
+UI-354d923233	public/ux-base.js:145:11	ensureUx	Образование	C01	запланировано
+UI-9203cf75c4	public/ux-base.js:146:11	ensureUx	Организация	C01	запланировано
+UI-7e5c93d0b6	public/ux-base.js:147:11	ensureUx	Повседневная	C01	запланировано
+UI-81c2f2b111	public/ux-base.js:158:11	ensureUx	Закрыть инспектор	C01	запланировано
+UI-e408c3c2da	public/ux-base.js:165:9	ensureUx	Отменить	C01	запланировано
+UI-a3a188785a	public/ux-base.js:174:14	ensureUx	Продолжить	C01	запланировано
+UI-4a0f710c05	public/ux-base.js:174:107	ensureUx	Начать заново	C01	запланировано
+UI-35531879c4	public/ux-base.js:294:34	openCalendarInspector	Открыть документ	C01	запланировано
+UI-90296c75d4	public/ux-base.js:295:17	openCalendarInspector	{dynamic}	C01	запланировано
+UI-7793e3c45b	public/ux-base.js:296:5	openCalendarInspector	Изменить	C01	запланировано
+UI-d20592fd64	public/ux-base.js:373:77	openDocumentInspector	Создать шаблон	C01	запланировано
+UI-8d1425cd76	public/workspace-dialogs.js:186:7	requestDismiss	Продолжить редактирование	C01	запланировано
+UI-6f8d24921c	public/workspace-dialogs.js:187:7	requestDismiss	Не сохранять	C01	запланировано

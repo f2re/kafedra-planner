@@ -8,6 +8,7 @@ import {
   materializeNotificationDeliveries,
   processNotificationDeliveryJob
 } from '../../../packages/notifications/src/service.mjs';
+import { sweepDocumentAnalysis } from '../../../packages/ai/src/document-analysis.mjs';
 import { dispatchJob } from './processor.mjs';
 import { applyProtocolRecognitionForJob } from './protocol-recognition-job.mjs';
 import {
@@ -22,28 +23,33 @@ ensureDefaultWorkspace(database);
 const workerId = `${hostname()}:${process.pid}`;
 let stopping = false;
 let nextNotificationSweep = 0;
-let pendingPlanLlm = null;
+let pendingLlm = null;
+let analysisCursor = 0;
+let nextAnalysisSweep = 0;
+const optionalKinds = ['enrich_plan', 'enrich_document'];
 
-function finishOptionalPlanJob(job, error = null) {
+function finishOptionalJob(job, error = null) {
   return database.transaction(() => {
-    const current = database.get('SELECT status, locked_by FROM jobs WHERE id = ?', job.id);
-    if (current?.status !== 'running' || current.locked_by !== workerId) return false;
+    const current = database.get(`SELECT status, locked_by, attempts, lease_until FROM jobs
+      WHERE id = ? AND payload_json = ?`, job.id, job.payload_json);
+    if (current?.status !== 'running' || current.locked_by !== workerId
+      || current.attempts !== job.attempts || current.lease_until <= new Date().toISOString()) return false;
     if (error) failJob(database, job, error);
     else completeJob(database, job.id);
     return true;
   });
 }
 
-function startOptionalPlanJob(job, jobLogger) {
-  pendingPlanLlm = dispatchJob(database, job, jobLogger, config)
+function startOptionalJob(job, jobLogger) {
+  pendingLlm = dispatchJob(database, job, jobLogger, config)
     .then(() => {
-      if (finishOptionalPlanJob(job)) jobLogger.info('optional plan job completed');
+      if (finishOptionalJob(job)) jobLogger.info('optional model job completed');
     })
     .catch((error) => {
-      finishOptionalPlanJob(job, error);
-      jobLogger.error('optional plan job failed', { error: String(error?.stack || error) });
+      finishOptionalJob(job, error);
+      jobLogger.error('optional model job failed', { error: String(error?.stack || error) });
     })
-    .finally(() => { pendingPlanLlm = null; });
+    .finally(() => { pendingLlm = null; });
 }
 
 for (const signal of ['SIGTERM', 'SIGINT']) {
@@ -67,10 +73,20 @@ while (!stopping) {
     }
   }
 
+  if (Date.now() >= nextAnalysisSweep) {
+    try {
+      analysisCursor = sweepDocumentAnalysis(database, config, analysisCursor, logger);
+    } catch {
+      logger.warn('optional document sweep failed');
+      analysisCursor = 0;
+    }
+    nextAnalysisSweep = Date.now() + (analysisCursor ? 2_000 : 30_000);
+  }
   const job = acquireJob(database, workerId, config.workerLeaseSeconds, new Date(), {
+    exclusiveKinds: optionalKinds,
     excludeKinds: [
       ...(config.notificationDeliveryEnabled ? [] : ['deliver_notification']),
-      ...(pendingPlanLlm ? ['enrich_plan'] : [])
+      ...(pendingLlm ? optionalKinds : [])
     ]
   });
   if (!job) {
@@ -78,10 +94,10 @@ while (!stopping) {
     continue;
   }
   const jobLogger = logger.child({ jobId: job.id, jobKind: job.kind });
-  if (job.kind === 'enrich_plan') {
+  if (optionalKinds.includes(job.kind)) {
     // One bounded optional request can run while new files keep importing.
     // Completion and failures are recorded only after the request settles.
-    startOptionalPlanJob(job, jobLogger);
+    startOptionalJob(job, jobLogger);
     continue;
   }
   try {
@@ -101,6 +117,6 @@ while (!stopping) {
   }
 }
 
-if (pendingPlanLlm) await pendingPlanLlm;
+if (pendingLlm) await pendingLlm;
 database.close();
 logger.info('worker stopped');

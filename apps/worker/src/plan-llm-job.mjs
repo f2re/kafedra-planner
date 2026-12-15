@@ -158,8 +158,8 @@ export async function processPlanLlmJob(database, job, logger, config, { fetchIm
     const leaseUntil = new Date(Date.now() + leaseMs).toISOString();
     const retainedLease = database.run(`
       UPDATE jobs SET lease_until = ?, updated_at = ?
-      WHERE id = ? AND status = 'running' AND locked_by = ?
-    `, leaseUntil, new Date().toISOString(), job.id, job.locked_by);
+      WHERE id = ? AND status = 'running' AND locked_by = ? AND attempts = ? AND (lease_until IS NULL OR lease_until > ?)
+    `, leaseUntil, new Date().toISOString(), job.id, job.locked_by, job.attempts, new Date().toISOString());
     if (!retainedLease.changes) return { status: 'skipped', reason: 'lease_lost' };
   }
   const result = await proposePlanWithLlama({ rows, period: periodForPlan(plan), config: settings, fetchImpl });
@@ -168,8 +168,10 @@ export async function processPlanLlmJob(database, job, logger, config, { fetchIm
   let leaseLost = false;
   database.transaction(() => {
     if (job.status === 'running' && job.locked_by) {
-      const current = database.get('SELECT status, locked_by FROM jobs WHERE id = ?', job.id);
-      if (current?.status !== 'running' || current.locked_by !== job.locked_by) {
+      const current = database.get(`SELECT 1 FROM jobs WHERE id = ? AND status = 'running'
+        AND locked_by = ? AND attempts = ? AND (lease_until IS NULL OR lease_until > ?)`,
+      job.id, job.locked_by, job.attempts, new Date().toISOString());
+      if (!current) {
         leaseLost = true; return;
       }
     }

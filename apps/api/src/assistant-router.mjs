@@ -1,6 +1,9 @@
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { newId } from '../../../packages/core/src/ids.mjs';
 import { createAssistantEngine } from '../../../packages/ai/src/assistant-tasks.mjs';
+import { chatWithAssistant } from '../../../packages/ai/src/assistant-chat.mjs';
+import { isLocalEndpoint } from '../../../packages/ai/src/local-completion.mjs';
+import { createAssistantPluginsRouter } from './assistant-plugins.mjs';
 import {
   loadLlmSettings,
   saveLlmSettings,
@@ -161,6 +164,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
   const dynamicConfig = loadLlmSettings(config?.dataDir, config);
   const effectiveConfig = { ...config, ...dynamicConfig };
   const engine = customEngine || createAssistantEngine({ config: effectiveConfig, fetchImpl });
+  const pluginsRouter = createAssistantPluginsRouter({ database, config, engine, fetchImpl, workspaceOf });
   const activeTasks = new Map();
   let cachedStatusData = null;
   let cachedStatusTime = 0;
@@ -265,6 +269,32 @@ export function createAssistantRouter({ database, config, logger, engine: custom
   }
 
   return async function assistantRouter(request, response, url) {
+    const chat = url.pathname === '/api/assistant/chat';
+    const plugins = url.pathname.startsWith('/api/assistant/plugins');
+    // A stale tab can retry with a refreshed CSRF token. The header can only
+    // reject that request, never select the account used for authorization.
+    const expected = request.headers?.['x-assistant-account'];
+    if ((chat || plugins) && expected !== undefined && expected !== request.auth?.accountId) {
+      throw new AppError('assistant_account_changed', 'Аккаунт сменился. Откройте ассистента заново.', 403);
+    }
+    if (chat && request.method === 'POST') {
+      const body = await readJson(request, 256 * 1024);
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      response.once('close', cancel);
+      try {
+        const result = await chatWithAssistant({
+          body, config: engine.config || effectiveConfig, fetchImpl, signal: controller.signal
+        });
+        if (!response.destroyed) sendJson(response, 200, result);
+      } finally {
+        response.off('close', cancel);
+      }
+      return true;
+    }
+
+    if (plugins) return pluginsRouter(request, response, url);
+
     if (url.pathname === '/api/assistant/status' && request.method === 'GET') {
       const activeConf = engine.config || effectiveConfig;
       const now = Date.now();
@@ -304,6 +334,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
         ok: true,
         enabled: engine.enabled,
         configured: Boolean(activeConf.llmEndpoint),
+        local: isLocalEndpoint(activeConf.llmEndpoint),
         endpoint: activeConf.llmEndpoint || '',
         model: currentModel,
         suggestedModel,
@@ -356,6 +387,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       if (typeof engine.updateConfig === 'function') {
         engine.updateConfig(saved);
       }
+      cachedStatusData = null;
 
       let connTest = { status: !saved.llmEnabled ? 'disabled' : 'ready', latencyMs: null, models: [] };
       if (saved.llmEnabled && saved.llmEndpoint) {

@@ -2,6 +2,7 @@ id	source	owner	context	selector	label	status
 UI-5fb615537c	public/academic-performance-import.js:13:5	D6	uploadMarkup	[data-academic-upload-form]	Поддерживаются XLSX, ODS и CSV. Исходный файл останется в документах неизменяемым. Выберите ведомость Студенты — по стро	запланировано
 UI-41546273be	public/academic-performance-import.js:110:5	D6	mappingMarkup	[data-academic-mapping-form]	{dynamic} {dynamic} Учебный период и группа Для каждого поля выберите точную ячейку исходника либо введите значение вруч	запланировано
 UI-6b4968de67	public/admin-next.js:45:13	D7	ensureAdminUi	#admin-account-create	Сотрудник Логин Роль Сотрудник Руководитель Администратор Временный пароль Создать	запланировано
+UI-93f7c60789	public/assistant-chat.js:10:5	D1	createAssistantChat		Сообщение Shift + Enter для новой строки Остановить Отправить	запланировано
 UI-3a8fe51836	public/auth-next.js:58:7	D7	renderAuthGate	#auth-pin-setup-form	Новый PIN-код {dynamic} {dynamic} Продолжить	запланировано
 UI-d279615046	public/auth-next.js:69:7	D7	renderAuthGate	#auth-pin-login-form	PIN-код{dynamic} {dynamic} Открыть	запланировано
 UI-4e4e820f5c	public/auth-next.js:79:7	D7	renderAuthGate	#auth-login-form	Имя пользователя Пароль {dynamic} Войти	запланировано

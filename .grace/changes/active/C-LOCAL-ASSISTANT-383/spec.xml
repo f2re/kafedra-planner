@@ -1,0 +1,17 @@
+<GraceChangeSpec graceVersion="4.0" status="approved">
+  <C-LOCAL-ASSISTANT-383>
+    <Summary>Free local conversation, editable assistant plugins and automatic, source-grounded document analysis.</Summary>
+    <Problem>Existing tools expect structured tasks. Protocol and directive intake waits for inference. Other documents and the existing collection have no automatic general analysis.</Problem>
+    <Goals><Goal>Let operators talk to the built-in model and extend reusable commands using natural language.</Goal><Goal>Process eligible new and existing documents without holding up intake or promoting model guesses to facts.</Goal></Goals>
+    <Constraints><Constraint>User request and issue383 on exact main 96ac631f796859ece56d17ff8b7d5031d7e6cd3a.</Constraint><Constraint>Keep schema33, applied migrations, ACL, original files, manual edits and version intact. Reuse jobs and extraction runs. New model calls stay on loopback and never execute generated code.</Constraint><Constraint>Archive completed C-EVENT-ACCEPTANCE-377 by terminal status only.</Constraint></Constraints>
+    <NonGoals><NonGoal>Release, new model installation, permanent conversation archive, generated executable extensions.</NonGoal></NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>Conversation supports follow-ups, reset and cancellation, isolates account and archive data and recovers from errors.</Criterion>
+      <Criterion>Users can draft and improve a declarative command, inspect it before saving and run it on their own input.</Criterion>
+      <Criterion>Eligible active versions with text are scheduled in bounded background work including backfill. Repeated scans and restart do not duplicate results. Late or invalid replies cannot alter confirmed data.</Criterion>
+      <Criterion>Version-specific status, partial outcomes and verified excerpts are visible within existing document access. A disabled or unavailable model leaves normal import usable.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-API /><M-WORKER /><M-DATABASE /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>npm run check</ExpectedCommand><ExpectedCommand>npm test</ExpectedCommand><ExpectedCommand>npm run smoke</ExpectedCommand><ExpectedEvidence>Focused Playwright on both layouts, queue and inference regression, GRACE final scope, DB recovery and exact-head CI.</ExpectedEvidence></VerificationIntent>
+  </C-LOCAL-ASSISTANT-383>
+</GraceChangeSpec>

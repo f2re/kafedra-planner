@@ -1,0 +1,57 @@
+#assistant-plugins [hidden], #assistant-plugins :empty:is(#plugin-output, #plugin-status) {
+  display: none !important;
+}
+
+#assistant-plugins > *, #plugin-editor, #plugin-fields, #plugin-test, #plugin-summary {
+  display: grid;
+  gap: 12px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+#assistant-plugins .plugin-picker {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+#assistant-plugins label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+#assistant-plugins :is(textarea, input, select) {
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.4;
+  padding: 9px 10px;
+}
+
+#assistant-plugins .plugin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+#assistant-plugins button { min-height: 44px; justify-self: start; }
+#assistant-plugins .plugin-actions span { flex: 1 1 150px; }
+#plugin-summary p, #plugin-output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  line-height: 1.5;
+}
+#plugin-output { border-top: 1px solid var(--border); padding: 12px 0; }

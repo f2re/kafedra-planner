@@ -39,12 +39,24 @@ export function enqueueJob(database, {
   return job;
 }
 
-export function acquireJob(database, workerId, leaseSeconds, now = new Date(), { excludeKinds = [] } = {}) {
+export function acquireJob(database, workerId, leaseSeconds, now = new Date(), { excludeKinds = [], exclusiveKinds = [] } = {}) {
   const nowIso = now.toISOString();
   const leaseUntil = new Date(now.getTime() + leaseSeconds * 1000).toISOString();
   const excluded = [...new Set((Array.isArray(excludeKinds) ? excludeKinds : []).map(String).filter(Boolean))];
-  const exclusion = excluded.length ? `AND kind NOT IN (${excluded.map(() => '?').join(', ')})` : '';
   return database.transaction(() => {
+    // The optional model pool is shared by workers. Claiming its single slot
+    // and recovering abandoned leases must be one atomic operation.
+    if (exclusiveKinds.length) {
+      const kinds = exclusiveKinds.map(() => '?').join(', ');
+      database.run(`
+        UPDATE jobs SET status = 'retry', locked_by = NULL, lease_until = NULL,
+          available_at = ?, updated_at = ?
+        WHERE status = 'running' AND kind IN (${kinds}) AND lease_until <= ?
+      `, nowIso, nowIso, ...exclusiveKinds, nowIso);
+      if (database.get(`SELECT 1 FROM jobs WHERE status = 'running' AND kind IN (${kinds}) LIMIT 1`,
+        ...exclusiveKinds)) excluded.push(...exclusiveKinds);
+    }
+    const exclusion = excluded.length ? `AND kind NOT IN (${excluded.map(() => '?').join(', ')})` : '';
     const candidate = database.get(`
       SELECT id FROM jobs
       WHERE
@@ -52,7 +64,9 @@ export function acquireJob(database, workerId, leaseSeconds, now = new Date(), {
         AND available_at <= ?
         AND (lease_until IS NULL OR lease_until < ?)
         ${exclusion}
-      ORDER BY priority DESC, created_at ASC
+      -- A long document yields after each chunk, even if polling is slow.
+      ORDER BY priority DESC,
+        CASE WHEN kind = 'enrich_document' THEN available_at ELSE created_at END ASC, rowid ASC
       LIMIT 1
     `, nowIso, nowIso, ...excluded);
     if (!candidate) return null;
