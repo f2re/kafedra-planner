@@ -1,0 +1,55 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-INTAKE-389>
+    <IntentSummary>Make source intake and subsequent correction usable without rewriting the source.</IntentSummary>
+    <BaselineAssertions><MustExist><Value>migrations/034_directive_points.sql</Value></MustExist><MustExist><Value>packages/academic-performance/src/service.mjs</Value></MustExist></BaselineAssertions>
+    <TargetAssertions><MustExist><Value>tests/intake-migration-recovery.test.mjs</Value></MustExist><MustVerify><Module>M-API</Module></MustVerify><MustVerify><Module>M-WORKER</Module></MustVerify><MustVerify><Module>M-DATABASE</Module></MustVerify><MustVerify><Module>M-BACKUP</Module></MustVerify></TargetAssertions>
+    <DurableScope><GraphAnchors><M-API /><M-WORKER /><M-DATABASE /><M-BACKUP /></GraphAnchors><VerificationAnchors><V-M-API /><V-M-WORKER /><V-M-DATABASE /><V-M-BACKUP /></VerificationAnchors><ContextArtifacts><ContextArtifact>principles.xml</ContextArtifact><ContextArtifact>technology.xml</ContextArtifact></ContextArtifacts></DurableScope>
+    <ObservedWriteScope>
+      <Glob>.grace/changes/active/C-INTAKE-389/**</Glob>
+      <Glob>.grace/changes/archive/C-DIRECTIVES-387-V2/**</Glob>
+      <Glob>migrations/03*.sql</Glob>
+      <Glob>packages/academic-performance/src/**</Glob>
+      <Glob>packages/ai/src/**</Glob>
+      <Glob>packages/plans/src/**</Glob>
+      <Glob>packages/lifecycle/src/**</Glob>
+      <Glob>packages/work-management/src/**</Glob>
+      <Glob>packages/directive-archive/src/**</Glob>
+      <Glob>packages/document-intake/src/**</Glob>
+      <Glob>packages/storage/src/**</Glob>
+      <Glob>packages/calendar/src/**</Glob>
+      <Glob>packages/search/src/**</Glob>
+      <Glob>packages/plan-fact/src/**</Glob>
+      <Glob>packages/access-control/src/**</Glob>
+      <Glob>packages/config/src/**</Glob>
+      <Glob>packages/reports/src/**</Glob>
+      <File>packages/science/src/service.mjs</File>
+      <File>packages/science-lifecycle/src/service.mjs</File>
+      <Glob>packages/notifications/src/**</Glob>
+      <Glob>packages/backup/src/**</Glob>
+      <Glob>packages/system/src/**</Glob>
+      <Glob>packages/protocols/src/**</Glob>
+      <Glob>packages/core/src/**</Glob>
+      <Glob>packages/supporting-documents/src/**</Glob>
+      <Glob>packages/folder-sync/src/**</Glob>
+      <Glob>packages/organization/src/**</Glob>
+      <Glob>packages/plan-docx/src/**</Glob>
+      <Glob>apps/api/src/**</Glob>
+      <Glob>apps/worker/src/**</Glob>
+      <Glob>public/**</Glob>
+      <Glob>scripts/ocr*</Glob>
+      <Glob>scripts/*ocr*</Glob>
+      <Glob>scripts/python/**</Glob>
+      <File>scripts/recognition/ocr.py</File>
+      <Glob>tests/**</Glob>
+      <Glob>docs/**</Glob>
+      <File>README.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Intake</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Assess intake, person and subject matching, upload limits, plan and lifecycle entry points with object access.</Criterion></AcceptanceCriteria><Verification><Command>Inspect source routes and risks</Command></Verification></T-001>
+      <T-002><Title>Academic records</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Persist topics and separate grades, recognize layout, handle duplicates, expose corrections and recovery.</Criterion></AcceptanceCriteria><Verification><Command>Academic domain and browser tests</Command></Verification></T-002>
+      <T-003><Title>Scans</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Support large scans and partial pages, retrieve validated local suggestions, separate approved OCR corrections from evidence.</Criterion></AcceptanceCriteria><Verification><Command>Large upload, OCR and correction tests</Command></Verification></T-003>
+      <T-004><Title>Plans and lifecycle</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Filter departmental plan work reversibly and keep projections consistent. Provide authorized lifecycle controls for source and work objects.</Criterion></AcceptanceCriteria><Verification><Command>Plan and lifecycle tests</Command></Verification></T-004>
+      <T-005><Title>Integration</Title><DependsOn><T-002 /><T-003 /><T-004 /></DependsOn><AcceptanceCriteria><Criterion>Audit integration, UX, state transitions and ACL. Test migrations, backup and forced rollback, selected browser paths and CI.</Criterion></AcceptanceCriteria><Verification><Command>GRACE and project CI plus targeted Playwright</Command></Verification></T-005>
+    </ImplementationPlan>
+  </C-INTAKE-389>
+</GraceChangePlan>

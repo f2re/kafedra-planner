@@ -52,16 +52,16 @@ function pageNumberOf(block) {
 }
 
 function mergePdfBlocks(nativeBlocks, ocrBlocks) {
-  const merged = [];
-  const seen = new Set();
-  for (const block of [...nativeBlocks, ...ocrBlocks]) {
-    const text = normalizedBlockText(block);
-    if (!text) continue;
-    const page = pageNumberOf(block) || 0;
-    const key = `${page}:${text}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    merged.push(block);
+  // Repeated lines in the source can be distinct tasks or table records.
+  // Suppress only an OCR echo of an already extracted native line.
+  const merged = [...nativeBlocks];
+  const key = block => `${pageNumberOf(block)}:${normalizedBlockText(block)}`;
+  const native = new Map();
+  for (const block of nativeBlocks) native.set(key(block), (native.get(key(block)) || 0) + 1);
+  for (const block of ocrBlocks) {
+    const id = key(block);
+    if (native.get(id)) native.set(id, native.get(id) - 1);
+    else merged.push(block);
   }
   return merged.sort((left, right) => {
     const leftPage = pageNumberOf(left) || 0;
@@ -135,10 +135,17 @@ async function extractPdf(path, { ocr = {}, tempDir }) {
       const { stdout } = await execFileAsync('pdftotext', ['-layout', '-enc', 'UTF-8', path, '-'], {
         encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, timeout: 120_000
       });
-      text = cleanupText(stdout);
-      if (!blocks.length) blocks = plainTextToBlocks(text);
+      // The fallback text layer also contains page boundaries. Keep them
+      // through OCR selection even if the last page is an image only.
+      const parts = stdout.split('\f');
+      if (!parts.at(-1)?.trim()) parts.pop();
+      pageCount = Math.max(pageCount || 0, parts.length) || null;
+      blocks = parts.flatMap((part, index) => plainTextToBlocks(cleanupText(part)).map(block => ({
+        ...block, locator: { ...block.locator, page: index + 1 }
+      })));
+      text = blocksToText(blocks);
     } catch (error) {
-      if (error?.code === 'ENOENT') {
+      if (error?.code === 'ENOENT' && ocr.enabled === false) {
         throw new AppError(
           'pdf_text_unavailable',
           'PDF не удалось преобразовать в текст: отсутствует pdftotext.',
@@ -173,15 +180,7 @@ async function extractPdf(path, { ocr = {}, tempDir }) {
     };
   }
 
-  const result = await ocrPdf(path, {
-    enabled: ocr.enabled,
-    languages: ocr.languages,
-    dpi: ocr.dpi,
-    maxPages: ocr.maxPages,
-    tempDir,
-    pages,
-    pageCount
-  });
+  const result = await ocrPdf(path, { ...ocr, tempDir, pages, pageCount });
 
   if (result.blocks.length) {
     if (pageCount && pages) {
@@ -282,11 +281,7 @@ export async function extractText({ path, format, ocr = {}, tempDir = process.cw
     case 'pdf':
       return extractPdf(path, { ocr, tempDir });
     case 'image': {
-      const result = await ocrImage(path, {
-        enabled: ocr.enabled,
-        languages: ocr.languages,
-        dpi: ocr.dpi
-      });
+      const result = await ocrImage(path, ocr);
       return {
         text: cleanupText(result.text),
         blocks: result.blocks,

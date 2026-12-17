@@ -5,12 +5,13 @@ import {
   closeDetails,
   currentPeriodRuns,
   esc,
-  gradeLabel,
+  pageStatus,
   pageError,
   selectedRun,
   selectedTotalRuns
 } from './academic-performance-state.js';
-import { renderAcademicPerformance } from './academic-performance-view.js';
+import { renderGradeDetails } from './academic-performance-cells.js';
+import { renderAcademicPerformance, renderAcademicTotals } from './academic-performance-view.js';
 
 function totalPeriodKey(run = selectedRun()) {
   return run ? `${run.academic_year}:${Number(run.semester)}` : null;
@@ -38,11 +39,11 @@ export async function refreshAcademicTotals() {
   if (!runs.length) {
     academicState.totalsLoading = false;
     academicState.totals = null;
-    renderAcademicPerformance();
+    renderAcademicTotals();
     return;
   }
   academicState.totalsLoading = true;
-  renderAcademicPerformance();
+  renderAcademicTotals();
   try {
     const query = new URLSearchParams({ importIds: runs.map((item) => item.id).join(',') });
     const payload = await academicApi(`/api/academic-performance/totals?${query}`);
@@ -55,18 +56,18 @@ export async function refreshAcademicTotals() {
   } finally {
     if (request === academicState.totalsRequest) {
       academicState.totalsLoading = false;
-      renderAcademicPerformance();
+      renderAcademicTotals();
     }
   }
 }
 
 export async function refreshAcademicPerformance(preferredId = null) {
-  if (academicState.loading) return;
-  academicState.loading = true;
+  const request = ++academicState.listRequest;
   pageError('');
   try {
     const suffix = academicState.includeHistory ? '?includeHistory=1' : '';
     const payload = await academicApi(`/api/academic-performance${suffix}`);
+    if (request !== academicState.listRequest) return;
     academicState.items = payload.items || [];
     academicState.hierarchy = payload.hierarchy || [];
     const candidate = preferredId || academicState.selectedId;
@@ -77,17 +78,17 @@ export async function refreshAcademicPerformance(preferredId = null) {
     renderAcademicPerformance();
     await refreshAcademicTotals();
   } catch (error) {
-    pageError(error.message);
-  } finally {
-    academicState.loading = false;
+    if (request === academicState.listRequest) pageError(error.message);
   }
 }
 
 export async function selectAcademicRun(importId) {
   if (!academicState.items.some((item) => item.id === importId)) return;
+  pageStatus('');
   academicState.selectedId = importId;
   syncAcademicTotalSelection();
   renderAcademicPerformance();
+  $ap('.academic-summary-head')?.scrollIntoView({ block: 'nearest' });
   await refreshAcademicTotals();
 }
 
@@ -105,57 +106,69 @@ export async function openAcademicDetails(disciplineId) {
   const run = selectedRun();
   if (!run) return;
   const target = $ap('[data-academic-details]');
-  target.innerHTML = '<div class="academic-empty"><span>Загружаем исходные оценки…</span></div>';
+  const request = ++academicState.detailsRequest;
+  target.returnFocus = document.activeElement;
+  target.innerHTML = '<div class="academic-empty" role="status"><span>Загружаем оценки…</span></div>';
   target.classList.remove('hidden');
   $ap('[data-academic-backdrop]')?.classList.remove('hidden');
   document.body.classList.add('academic-modal-open');
   try {
     const data = await academicApi(`/api/academic-performance/${encodeURIComponent(run.id)}/disciplines/${encodeURIComponent(disciplineId)}`);
-    target.innerHTML = `
-      <header class="academic-modal-head"><div><span>${esc(run.academic_year)} · ${run.semester} семестр · ${esc(run.group_code)}</span><h3 id="academic-details-title">${esc(data.discipline.name)}</h3></div><button class="icon-button" type="button" data-academic-details-close>×</button></header>
-      <div class="academic-modal-body"><div class="academic-student-list">${data.items.map((item) => `
-        <article data-status="${esc(item.status)}"><div><strong>${esc(item.display_name)}</strong><span>${item.status === 'empty' ? 'Пустая ячейка' : esc(item.raw_value)}</span></div><div><strong>${item.status === 'empty' ? 'Нет оценки' : esc(gradeLabel(item.grade_category, item.raw_value))}</strong><span>${esc(item.sheet_name)} · ${esc(item.cell_address)}</span></div>${item.review_message ? `<p>${esc(item.review_message)}</p>` : ''}</article>`).join('')}</div></div>`;
-  } catch (error) {
-    target.innerHTML = `<header class="academic-modal-head"><h3 id="academic-details-title">Ошибка</h3><button class="icon-button" type="button" data-academic-details-close>×</button></header><div class="academic-modal-body"><p class="academic-inline-error">${esc(error.message)}</p></div>`;
-  }
-}
-
-export async function archiveSelectedAcademicRun() {
-  const run = selectedRun();
-  if (!run) return;
-  pageError('');
-  try {
-    await academicApi(`/api/academic-performance/${encodeURIComponent(run.id)}/archive`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ reason: 'Архивировано оператором' })
+    if (request !== academicState.detailsRequest) return;
+    renderGradeDetails(target, data.run, data, async next => {
+      if (!next.is_current) {
+        if (request === academicState.detailsRequest) closeDetails();
+        academicState.includeHistory = true;
+        await refreshAcademicPerformance(next.id);
+        pageStatus('Такая версия уже есть в истории. Её можно вернуть.');
+        return;
+      }
+      if (request !== academicState.detailsRequest) {
+        await refreshAcademicPerformance(selectedRun()?.id === run.id ? next.id : null);
+        return;
+      }
+      closeDetails();
+      const closed = academicState.detailsRequest;
+      await refreshAcademicPerformance(next.id);
+      if (closed === academicState.detailsRequest && selectedRun()?.id === next.id) await openAcademicDetails(disciplineId);
     });
-    academicState.selectedId = null;
-    academicState.totalsPeriodKey = null;
-    await refreshAcademicPerformance();
   } catch (error) {
-    pageError(error.message);
+    if (request !== academicState.detailsRequest) return;
+    target.innerHTML = `<header class="academic-modal-head"><h3 id="academic-details-title">Ошибка</h3>
+      <button class="icon-button" aria-label="Закрыть" type="button" data-academic-details-close>×</button></header>
+      <div class="academic-modal-body"><p class="academic-inline-error" role="alert">${esc(error.message)}</p></div>`;
   }
 }
 
-export async function restoreSelectedAcademicRun() {
-  const run = selectedRun();
-  if (!run) return;
+export async function changeAcademicLifecycle(action, id = academicState.selectedId) {
+  if (!id || academicState.transition) return;
+  const run = academicState.items.find(item => item.id === id);
+  if (run && !run.canManage) return;
   pageError('');
+  const restore = action === 'restore';
+  const description = run ? `Группа ${run.group_code} · ${run.discipline_name || run.source_name}` : 'Ведомость';
+  if (action === 'delete' && !window.confirm(`${description}\nУдалить ведомость? Её можно будет вернуть из истории.`)) return;
+  const replaceCurrent = restore && run?.restoreWillReplace;
+  if (replaceCurrent && !window.confirm(`${description}\nУже есть актуальная ведомость. Заменить её? Предыдущая версия останется в истории.`)) return;
+  academicState.transition = id;
   try {
-    const restored = await academicApi(`/api/academic-performance/${encodeURIComponent(run.id)}/restore`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{}'
+    const result = await academicApi(`/api/academic-performance/${encodeURIComponent(id)}/${action}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(replaceCurrent ? { replaceCurrent } : {})
     });
-    academicState.includeHistory = false;
+    if (restore) academicState.includeHistory = false;
+    if (academicState.selectedId === id) academicState.selectedId = null;
     academicState.totalsPeriodKey = null;
-    await refreshAcademicPerformance(restored.id);
+    await refreshAcademicPerformance(restore ? result.id : null);
+    const status = { restore: 'Ведомость восстановлена.', archive: 'Ведомость перемещена в архив.', delete: 'Ведомость удалена.' };
+    pageStatus(status[action], restore ? null : id);
   } catch (error) {
+    if (error.code === 'academic_restore_conflict') {
+      academicState.includeHistory = true;
+      await refreshAcademicPerformance(id);
+    }
     pageError(error.message);
+  } finally {
+    academicState.transition = null;
   }
-}
-
-export function closeAcademicDetails() {
-  closeDetails();
 }

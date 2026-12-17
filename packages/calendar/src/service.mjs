@@ -83,6 +83,7 @@ export function getCalendarItem(database, workspaceId, itemId) {
       ) AS undo_revision_id
     FROM calendar_items ci
     WHERE ci.id = ? AND ci.workspace_id = ?
+      AND EXISTS (SELECT 1 FROM calendar_items r WHERE r.id = ci.id AND ${visibleSourceSql})
   `, itemId, workspaceId);
 }
 

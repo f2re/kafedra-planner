@@ -6,7 +6,9 @@ import { join, resolve } from 'node:path';
 import { Database } from '../packages/storage/src/database.mjs';
 import { ensureDefaultWorkspace } from '../packages/storage/src/bootstrap.mjs';
 import { createPerson } from '../packages/work-management/src/service.mjs';
-import { createScientificItem } from '../packages/science/src/service.mjs';
+import { createScientificItem, listScientificItems, persistScientificItem } from '../packages/science/src/service.mjs';
+import { registerDocument } from '../packages/storage/src/documents.mjs';
+import { moveToTrash, restoreDocument } from '../packages/lifecycle/src/service.mjs';
 import { createManualPlan } from '../packages/plans/src/manual.mjs';
 import { createOrganizationUnit, createPersonAppointment, organizationSnapshot } from '../packages/organization/src/service.mjs';
 import {
@@ -31,6 +33,23 @@ async function closeFixture({ root, database }) {
   database.close();
   await rm(root, { recursive: true, force: true });
 }
+
+test('корзина убирает распознанную статью из реестра и отчётов до восстановления исходника', async t => {
+  const env = await fixture();
+  t.after(() => closeFixture(env));
+  const { database, workspace, root } = env;
+  const workspaceId = workspace.id;
+  const source = registerDocument(database, { workspaceId, title: 'Статья', originalName: 'article.txt',
+    detectedFormat: 'text', mediaType: 'text/plain', blob: { sizeBytes: 3, sha256: 'a'.repeat(64), storagePath: join(root, 'article.txt') } });
+  const item = persistScientificItem(database, { workspaceId, documentVersionId: source.versionId, result: { title: 'Статья' } });
+  const visible = () => [listScientificItems, listScienceLifecycleItems]
+    .map(list => list(database, workspaceId).some(row => row.id === item.id));
+  assert.deepEqual(visible(), [true, true]);
+  moveToTrash(database, workspaceId, 'document', source.documentId, null);
+  assert.deepEqual(visible(), [false, false]);
+  restoreDocument(database, workspaceId, source.documentId);
+  assert.deepEqual(visible(), [true, true]);
+});
 
 test('ручная коррекция не перезаписывает извлечённую научную карточку', async () => {
   const env = await fixture();

@@ -1,7 +1,8 @@
 import { listProtocolImports } from '../../../packages/protocols/src/protocol-imports.mjs';
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { requireRole } from '../../../packages/auth/src/policy.mjs';
-import { assertObjectAccess } from '../../../packages/access-control/src/service.mjs';
+import { assertObjectAccess, resolveObjectAccess } from '../../../packages/access-control/src/service.mjs';
+import { canManageDocument } from '../../../packages/lifecycle/src/service.mjs';
 import { listRecognitionProfiles, previewRecognitionProfile, saveRecognitionProfile } from '../../../packages/protocols/src/recognition-profiles.mjs';
 import { protocolCorrectionView, correctProtocolMetadata } from '../../../packages/protocols/src/import-corrections.mjs';
 import { createMeetingsRouter as createBaseMeetingsRouter } from './meetings-router.mjs';
@@ -28,7 +29,16 @@ export function createMeetingsRouter(options) {
     if (path !== '/api/protocol-imports' && path !== '/api/protocol-imports/recognition' && path !== '/api/protocol-imports/tools' && !correction) return fallback(request,response,url);
     const workspaceId=workspace(database,request);const actor=request.auth?.personId || null;
     if (request.method === 'GET' && path === '/api/protocol-imports') {
-      try {sendJson(response,200,listProtocolImports(database,workspaceId,url.searchParams.get('year'),url.searchParams.get('limit') || 500,url.searchParams.get('offset') || 0));}
+      try {
+        const result = listProtocolImports(database, workspaceId, url.searchParams.get('year'),
+          url.searchParams.get('limit') || 500, url.searchParams.get('offset') || 0,
+          request.auth?.enabled ? id => resolveObjectAccess(database, workspaceId, request.auth, 'document', id).allowed : null);
+        for (const item of result.items) {
+          item.canManage = canManageDocument(database, workspaceId, request.auth, item.document_id);
+          item.canEdit = !request.auth?.enabled || resolveObjectAccess(database, workspaceId, request.auth, 'document', item.document_id, 'edit').allowed;
+        }
+        sendJson(response, 200, result);
+      }
       catch(error) {if (error.code === 'protocol_import_year_invalid') throw new AppError(error.code,'Укажите календарный год от 2000 до 2100.',400);throw error;}
       return true;
     }

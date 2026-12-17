@@ -18,6 +18,9 @@ import { persistScientificItem } from '../../../packages/science/src/service.mjs
 import { extractPlan, looksLikePlan } from '../../../packages/plans/src/extractor.mjs';
 import { persistPlan } from '../../../packages/plans/src/service.mjs';
 import { enqueuePlanLlmJobs, processPlanLlmJob } from './plan-llm-job.mjs';
+import { enqueuePlanRelevance, processPlanRelevanceJob } from '../../../packages/plans/src/relevance.mjs';
+import { looksLikeAcademicPerformance } from '../../../packages/academic-performance/src/layout.mjs';
+import { effectiveDocumentText } from '../../../packages/storage/src/ocr-corrections.mjs';
 
 function queueOptionalAnalysis(database, version, payload, logger, config) {
   try {
@@ -33,6 +36,7 @@ function queueOptionalPlanParsing(database, plan, payload, logger, config) {
     enqueuePlanLlmJobs(database, {
       workspaceId: plan.workspace_id, planId: plan.id, config, retryFailed: Boolean(payload.reprocess)
     });
+    enqueuePlanRelevance(database, { workspaceId: plan.workspace_id, planId: plan.id, config });
   } catch (error) {
     // A saved working plan must not become a failed document because optional AI
     // scheduling is unavailable. A repeated processing job can repair this gap.
@@ -86,12 +90,13 @@ function ocrReview(database, version, ocr) {
   if (!['unavailable', 'failed', 'empty', 'disabled', 'partial'].includes(ocr?.status)) return;
   const failedPages = Array.isArray(ocr?.coverage?.failedPages) ? ocr.coverage.failedPages : [];
   const skippedPages = Array.isArray(ocr?.coverage?.skippedPages) ? ocr.coverage.skippedPages : [];
+  const missing = ocr?.coverage?.missingLanguages ?? [];
   const explanations = {
     unavailable: 'OCR не запущен: в системе отсутствует Tesseract или конвертер страниц PDF.',
     failed: `OCR завершился ошибкой: ${ocr.error || 'причина не определена'}.`,
     empty: 'OCR выполнен, но распознаваемый текст не найден.',
     disabled: 'OCR отключён в настройках системы.',
-    partial: `OCR выполнен частично.${failedPages.length ? ` Ошибка страниц: ${failedPages.map((item) => item.page).join(', ')}.` : ''}${skippedPages.length ? ` Не обработаны из-за лимита: ${skippedPages.join(', ')}.` : ''}`
+    partial: `Документ распознан частично.${failedPages.length ? ` Ошибка на страницах ${failedPages.map(item => item.page).join(', ')}.` : ''}${skippedPages.length ? ` Пропущены страницы ${skippedPages.join(', ')}.` : ''}`
   };
   insertReview(
     database,
@@ -99,7 +104,7 @@ function ocrReview(database, version, ocr) {
     version.id,
     `ocr_${ocr.status}`,
     ocr.status === 'partial' ? 'Документ распознан частично' : 'Требуется распознавание документа',
-    explanations[ocr.status],
+    explanations[ocr.status] + (missing.length ? ` Не установлены языковые пакеты ${missing.join(', ')}.` : ''),
     ocr.status === 'partial'
       ? 'Хорошие страницы уже доступны. Устраните причину и повторите распознавание сохранённого источника.'
       : 'Проверьте качество скана, языковые пакеты OCR и настройки KAFEDRA_OCR_*.',
@@ -180,6 +185,8 @@ export async function processDocumentJob(database, payload, logger, config) {
       return;
     }
 
+    const requestedDirective = ['directive', 'order', 'decree'].includes(payload.requestedType);
+    let progressAvailable = true;
     const extracted = await extractText({
       path: version.storage_path,
       format: version.detected_format,
@@ -189,6 +196,18 @@ export async function processDocumentJob(database, payload, logger, config) {
         languages: config.ocrLanguages,
         dpi: config.ocrDpi,
         maxPages: config.ocrMaxPages,
+        processAllPages: config.ocrMaxPages >= 50 && (requestedDirective
+          || ['directive', 'order', 'decree'].includes(version.document_type)),
+        onProgress(ocrProgress) {
+          if (!progressAvailable) return;
+          try {
+            database.run(`UPDATE extraction_runs SET result_json = ?
+              WHERE id = ? AND status = 'running'`, JSON.stringify({ ocrProgress }), extractionRunId);
+          } catch {
+            progressAvailable = false;
+            logger.warn?.('OCR progress unavailable', { extractionRunId });
+          }
+        },
         minCharacters: config.ocrMinCharacters
       }
     });
@@ -208,7 +227,7 @@ export async function processDocumentJob(database, payload, logger, config) {
       enabled: config.previewEnabled
     });
 
-    const text = extracted.text;
+    const text = effectiveDocumentText(database, version.workspace_id, version.id, extracted.text);
     const blocks = Array.isArray(extracted.blocks) ? extracted.blocks : [];
     const ocr = extracted.diagnostics?.ocr || {
       status: 'not_needed',
@@ -233,25 +252,27 @@ export async function processDocumentJob(database, payload, logger, config) {
 
     const requestedPlanTemplate = payload.requestedType === 'plan_template' || version.document_type === 'plan_template';
     const requestedProtocol = payload.requestedType === 'protocol';
-    const requestedDirective = ['directive', 'order', 'decree'].includes(payload.requestedType);
-    const isProtocol = !requestedPlanTemplate && !requestedDirective
+    const requestedPlan = [
+      'plan', 'department_plan', 'faculty_plan', 'personal_plan', 'unit_plan', 'organization_plan'
+    ].includes(payload.requestedType);
+    const isAcademic = payload.requestedType === 'academic_performance'
+      || ((!payload.requestedType || payload.requestedType === 'auto') && !requestedPlanTemplate
+          && looksLikeAcademicPerformance(text, blocks));
+    const isProtocol = !requestedPlanTemplate && !requestedDirective && !requestedPlan && !isAcademic
       && (requestedProtocol || (Boolean(text) && looksLikeDepartmentProtocol(text)));
     const protocolResult = isProtocol ? extractDepartmentProtocol(text || '') : null;
-    const isDirective = !requestedPlanTemplate && payload.requestedType !== 'directive_report_material'
+    const isDirective = !requestedPlanTemplate && !requestedPlan && !isAcademic && payload.requestedType !== 'directive_report_material'
       && Boolean(text) && !isProtocol && (requestedDirective || looksLikeDirective(text));
     const directiveResult = isDirective
       ? extractDirective(text, { requestedType: requestedDirective ? payload.requestedType : null })
       : null;
-    const requestedPlan = [
-      'plan', 'department_plan', 'faculty_plan', 'personal_plan', 'unit_plan', 'organization_plan'
-    ].includes(payload.requestedType);
-    const isPlan = !requestedPlanTemplate && Boolean(text) && !isProtocol && !isDirective
+    const isPlan = !requestedPlanTemplate && !isAcademic && Boolean(text) && !isProtocol && !isDirective
       && (requestedPlan || looksLikePlan(text, blocks, version.title));
     const planResult = isPlan ? extractPlan({
       text, blocks, title: version.title, requestedType: payload.requestedType
     }) : null;
     const requestedScience = ['article','conference','grant','patent','project','nir_report','science'].includes(payload.requestedType);
-    const isScientific = !requestedPlanTemplate && Boolean(text) && !isProtocol && !isDirective && !isPlan
+    const isScientific = !requestedPlanTemplate && !isAcademic && Boolean(text) && !isProtocol && !isDirective && !isPlan
       && (requestedScience || looksLikeScientificMaterial(text, version.title));
     const scienceResult = isScientific ? extractScientificMaterial(text, version.title) : null;
     let templateApplications = [];
@@ -259,11 +280,11 @@ export async function processDocumentJob(database, payload, logger, config) {
     let persistedDirective = null;
     let persistedPlan = null;
     let persistedScience = null;
-    let finalType = requestedPlanTemplate ? 'plan_template' : isProtocol ? 'department_protocol'
+    let finalType = isAcademic ? 'academic_performance' : requestedPlanTemplate ? 'plan_template' : isProtocol ? 'department_protocol'
       : isDirective ? directiveResult.kind
         : isPlan ? planResult.documentType
           : isScientific ? scienceResult.kind : 'unknown';
-    let finalStatus = requestedPlanTemplate ? (text ? 'processed' : 'needs_review') : isPlan
+    let finalStatus = requestedPlanTemplate || isAcademic ? (text ? 'processed' : 'needs_review') : isPlan
       ? (planResult.requiresReview ? 'needs_review' : 'processed')
       : (isProtocol || isDirective || isScientific ? 'processed' : 'needs_review');
     let confidence = protocolResult?.confidence ?? directiveResult?.confidence ?? planResult?.confidence ?? scienceResult?.confidence ?? null;
@@ -343,7 +364,7 @@ export async function processDocumentJob(database, payload, logger, config) {
           result: scienceResult,
           now: completedAt
         });
-      } else if (text && !requestedPlanTemplate) {
+      } else if (text && !requestedPlanTemplate && !isAcademic) {
         templateApplications = applyMatchingTemplates(database, {
           workspaceId: version.workspace_id,
           version,
@@ -373,7 +394,7 @@ export async function processDocumentJob(database, payload, logger, config) {
           ocr_status = ?, ocr_engine = ?, ocr_languages = ?, ocr_confidence = ?, ocr_error = ?,
           preview_status = ?, preview_blob_sha256 = ?, preview_media_type = ?, preview_error = ?
         WHERE id = ?
-      `, finalStatus, text, ocr.status, ocr.engine, ocr.languages, ocr.confidence, ocr.error,
+      `, finalStatus, extracted.text, ocr.status, ocr.engine, ocr.languages, ocr.confidence, ocr.error,
       preview.status, preview.blob?.sha256 || null, preview.mediaType || null, preview.error || null,
       version.id);
       database.run(`
@@ -389,6 +410,7 @@ export async function processDocumentJob(database, payload, logger, config) {
       finalStatus === 'processed' ? 'completed' : 'needs_review', confidence,
       JSON.stringify({
         textExtractor: { code: extracted.extractor, version: extracted.version },
+        textBasis: text === extracted.text ? 'extracted' : 'reviewed',
         ocr,
         preview: {
           status: preview.status,
@@ -431,7 +453,7 @@ export async function processDocumentJob(database, payload, logger, config) {
       queueOptionalAnalysis(database, version, payload, logger, config);
     });
     queueOptionalPlanParsing(database, persistedPlan, payload, logger, config);
-    const reportMatches = text && !requestedPlanTemplate && !isProtocol && !isDirective && !isPlan
+    const reportMatches = text && !requestedPlanTemplate && !isAcademic && !isProtocol && !isDirective && !isPlan
       ? generateReportMatchCandidates(database, version.workspace_id, version.id, completedAt)
       : [];
     logger.info('document processed', {
@@ -474,6 +496,8 @@ export async function dispatchJob(database, job, logger, config) {
       return processDocumentAnalysisJob(database, job, logger, config);
     case 'enrich_plan':
       return processPlanLlmJob(database, job, logger, config);
+    case 'classify_plan':
+      return processPlanRelevanceJob(database, job, config);
     default:
       throw new Error(`Unsupported job kind: ${job.kind}`);
   }

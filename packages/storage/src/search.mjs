@@ -1,3 +1,4 @@
+import { visibleSourceSql } from '../../work-management/src/visibility.mjs';
 import { newId } from '../../core/src/ids.mjs';
 import { searchStem } from '../../search/src/intent.mjs';
 
@@ -96,12 +97,12 @@ export function search(database, workspaceId, query, limit = 50) {
   try {
     return database.all(`
       SELECT
-        sf.id, sf.source_kind, sf.source_id, sf.document_version_id,
-        sf.title, sf.content, snippet(search_fts, 2, '<mark>', '</mark>', '…', 24) AS snippet,
-        sf.locator_json, bm25(search_fts) AS rank
+        r.id, r.source_kind, r.source_id, r.document_version_id,
+        r.title, r.content, snippet(search_fts, 2, '<mark>', '</mark>', '…', 24) AS snippet,
+        r.locator_json, bm25(search_fts) AS rank
       FROM search_fts
-      JOIN search_fragments sf ON sf.id = search_fts.fragment_id
-      WHERE search_fts MATCH ? AND sf.workspace_id = ?
+      JOIN search_fragments r ON r.id = search_fts.fragment_id
+      WHERE search_fts MATCH ? AND r.workspace_id = ? AND ${visibleSourceSql}
       ORDER BY rank
       LIMIT ?
     `, andQuery, workspaceId, limit);

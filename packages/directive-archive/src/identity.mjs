@@ -2,11 +2,12 @@
 // Never use the filename, caption or date alone as a directive identity.
 export function directiveByHash(database, workspaceId, sha256) {
   return database.get(`
-    SELECT d.id, dv.document_id, dv.id AS version_id, dv.processing_status
+    SELECT d.id, dv.document_id, dv.id AS version_id, dv.processing_status, doc.lifecycle_status
     FROM document_versions dv
     JOIN directives d ON d.source_document_version_id = dv.id
+    JOIN documents doc ON doc.id = dv.document_id
     WHERE dv.blob_sha256 = ? AND d.workspace_id = ?
-    ORDER BY d.created_at, d.id LIMIT 1
+    ORDER BY (doc.lifecycle_status = 'active' AND d.status = 'active') DESC, d.created_at, d.id LIMIT 1
   `, sha256, workspaceId);
 }
 
@@ -39,8 +40,10 @@ export function conflictingDirective(database, workspaceId, {
   const kind = directiveKindKey(directiveKind);
   const issuer = issuerKey(issuerRaw);
   return database.all(`
-    SELECT id, directive_kind, document_number, issuer_raw FROM directives
-    WHERE workspace_id = ? AND issued_at = ?
+    SELECT d.id, d.directive_kind, d.document_number, d.issuer_raw FROM directives d
+    JOIN document_versions dv ON dv.id = d.source_document_version_id
+    JOIN documents doc ON doc.id = dv.document_id
+    WHERE d.workspace_id = ? AND d.issued_at = ? AND d.status <> 'deleted' AND doc.lifecycle_status <> 'deleted'
   `, workspaceId, issuedAt).find((row) => {
     if (row.id === excludeId || directiveKindKey(row.directive_kind) !== kind
       || numberKey(row.document_number) !== number) return false;

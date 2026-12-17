@@ -1,4 +1,5 @@
 import { newId } from '../../core/src/ids.mjs';
+import { assertActiveAssignment } from './visibility.mjs';
 
 const EDITABLE_ROLES = ['executor', 'coexecutor', 'controller', 'observer'];
 
@@ -154,6 +155,7 @@ export function updateAssignmentResponsibility(database, workspaceId, assignment
   const before = compactState(base, currentRows(database, assignmentId));
 
   database.transaction(() => {
+    assertActiveAssignment(database, workspaceId, assignmentId);
     // Point review only edits specified roles. Unresolved names and other roles
     // must survive even when they have no matching directory person.
     const roles = partial

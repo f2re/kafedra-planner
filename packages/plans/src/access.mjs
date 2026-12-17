@@ -102,7 +102,7 @@ export function resolvePlanAccess(database, workspaceId, context, planId, action
   }
   const policy = policyFor(database, workspaceId, planId);
   let effective = { role: 'none', reason: 'no_grant' };
-  if (policy?.owner_person_id === context.personId) effective = { role: 'owner', reason: 'policy_owner' };
+  if (policy?.owner_person_id && policy.owner_person_id === context.personId) effective = { role: 'owner', reason: 'policy_owner' };
   const grant = grantFor(database, workspaceId, planId, context.personId);
   if (grant) effective = stronger(effective, { role: grant.access_role, reason: 'explicit_grant' });
   if (policy?.access_scope === 'workspace') effective = stronger(effective, { role: 'reader', reason: 'workspace_scope' });

@@ -40,3 +40,22 @@ test('managed Python OCR использует ту же абсолютную с�
   assert.equal(completed.status, 0, completed.stderr);
   assert.deepEqual(JSON.parse(completed.stdout), [3, 3]);
 });
+
+test('оба адаптера сохраняют геометрию слов, границы UTF-16 и реальные размеры страницы', () => {
+  const data = [
+    tsv.split('\n')[0],
+    '1\t1\t0\t0\t0\t0\t0\t0\t600\t820\t-1\t',
+    '5\t1\t1\t1\t1\t1\t10\t20\t40\t12\t90.0\t📚',
+    '5\t1\t1\t1\t1\t2\t55\t20\t30\t12\t41.0\tФизикa'
+  ].join('\n');
+  const result = parseTesseractTsv(data);
+  const completed = spawnSync('python3', ['scripts/recognition/ocr.py', 'parse-tsv'], { input: data, encoding: 'utf8' });
+  assert.equal(completed.status, 0, completed.stderr);
+  assert.deepEqual(JSON.parse(completed.stdout), result);
+  const [block] = result.blocks;
+  const word = block.metadata.words[1];
+  assert.deepEqual(word, { start: 3, end: 9, confidence: 41, x: 55, y: 20, width: 30, height: 12 });
+  assert.equal(block.text.slice(word.start, word.end), 'Физикa');
+  assert.equal(block.geometry.pageWidth, 600);
+  assert.equal(block.geometry.pageHeight, 820);
+});

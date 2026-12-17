@@ -5,11 +5,17 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Database } from '../packages/storage/src/database.mjs';
+import { replaceDocumentBlocks } from '../packages/storage/src/document-structure.mjs';
+import { correctionSource, saveOcrCorrection } from '../packages/storage/src/ocr-corrections.mjs';
+import { parseTesseractTsv } from '../packages/document-intake/src/ocr.mjs';
+import { pdfBboxHtmlToBlocks } from '../packages/document-intake/src/structure.mjs';
 import { ensureDefaultWorkspace } from '../packages/storage/src/bootstrap.mjs';
 import { createPerson } from '../packages/work-management/src/service.mjs';
 import {
   academicExport,
+  academicDisciplineDetails,
   academicHierarchy,
+  academicRestoreTarget,
   analyzeAcademicPerformance,
   archiveAcademicImport,
   getAcademicImport,
@@ -276,4 +282,267 @@ test('новая успешная версия заменяет прежнюю �
   } finally {
     await closeFixture(env);
   }
+});
+
+test('журнал по темам распознаёт раздельные ФИО и сохраняет все повторные столбцы с адресами', async t => {
+  const env = await fixture();
+  t.after(() => closeFixture(env));
+  const { database: db, workspace: { id: ws }, root } = env;
+  const documentId = await addCsv(db, ws, root, 'topics', [
+    'Ведомость группы', '', 'Дисциплина;Метеорология', 'Группа;ГМ-42',
+    '№;Фамилия;Имя;Отчество;Тема 1;Тема 1;Тема 2;Средний балл',
+    '1;Петров;Иван;Алексеевич;5;4;3;4', '2;Лебедева;Ольга;Олеговна;3;;н/а;3',
+    '3;Орлов;Никита;Ильич;;;;', ';Итого;;;;3;3;3'
+  ].join('\n'));
+  const analyzed = await analyzeAcademicPerformance(db, ws, documentId);
+  const [sheet] = analyzed.sheets;
+  assert.equal(sheet.headerRow, 5);
+  assert.equal(sheet.firstDataRow, 6);
+  assert.deepEqual(sheet.studentColumns, [2, 3, 4]);
+  assert.equal(sheet.mode, 'topics');
+  assert.equal(sheet.disciplineName, 'Метеорология');
+  assert.equal(sheet.disciplineCell, 'B3');
+  assert.equal(sheet.preview[0].student, 'Петров Иван Алексеевич');
+  assert.equal(analyzed.metadata.groupCode.preferred.value, 'ГМ-42');
+  assert.deepEqual(sheet.disciplines.map(item => item.name), ['Тема 1', 'Тема 1 (2)', 'Тема 2']);
+  const body = { documentId, metadata: manualMetadata(), profile: { ...sheet, sheetName: sheet.name },
+    idempotencyKey: 'topics-first' };
+  const run = await importAcademicPerformance(db, ws, body);
+  assert.equal(run.discipline_count, 1);
+  assert.equal(run.total_students, 3);
+  assert.equal(run.issue_count, 0);
+  assert.equal(run.accepted_cells, 5);
+  assert.equal(run.summary.length, 1);
+  const [subject] = run.summary;
+  assert.equal(subject.topic_count, 3);
+  assert.equal(subject.recorded_values, 5);
+  assert.equal(subject.average_grade, 3.75);
+  assert.equal(subject.students_with_values, 2);
+  assert.equal(subject.discipline, 'Метеорология');
+  const { academicPeriodTotals, academicReportExport } = await import('../packages/academic-performance/src/report.mjs');
+  const details = r => academicDisciplineDetails(db, ws, r.id, subject.discipline_id).items;
+  const points = details(run);
+  assert.equal(points.length, 9);
+  const petrov = points.find(item => item.cell_address === 'F6');
+  assert.deepEqual(petrov.student_cells, ['B6', 'C6', 'D6']);
+  assert.equal(petrov.raw_value, '4');
+  assert.equal(petrov.topic, 'Тема 1 (2)');
+  assert.equal(petrov.locator.cell, 'F6');
+  assert.equal(points.filter(item => item.status === 'empty').length, 4);
+  assert.equal(academicPeriodTotals(db, ws, { importIds: [run.id] }).rows[0].recorded_values, 5);
+  assert.deepEqual(academicPeriodTotals(db, ws, { importIds: [] }).rows, []);
+  const csv = academicReportExport(db, ws, [run.id], 'csv').body;
+  assert.match(csv, /Метеорология;Тема 1 \(2\);Петров Иван Алексеевич;4;Таблица;F6/u);
+
+  const next = await importAcademicPerformance(db, ws, {
+    ...body, idempotencyKey: 'other-topic', profile: { ...body.profile, disciplineName: 'Физика' }
+  });
+  assert.equal(listAcademicImports(db, ws).length, 2);
+  assert.equal(next.profile.mapping.disciplineCell, undefined);
+  const editedBody = { ...body, replacesImportId: run.id, idempotencyKey: 'topics-edit',
+    corrections: { B6: 'Петров Иван Александрович', F6: '5', E7: '', G8: '3' } };
+  const edit = await importAcademicPerformance(db, ws, editedBody);
+  assert.equal((await importAcademicPerformance(db, ws, editedBody)).id, edit.id);
+  assert.equal(edit.profile.mapping.disciplineCell, 'B3');
+  const corrected = details(edit).find(item => item.cell_address === 'F6');
+  assert.equal(corrected.original_name, 'Петров Иван Алексеевич');
+  assert.equal(corrected.display_name, 'Петров Иван Александрович');
+  assert.equal(corrected.raw_value, '5');
+  assert.equal(corrected.original_value, '4');
+  assert.equal(details(edit).find(item => item.cell_address === 'E7').original_value, '3');
+  assert.equal(details(edit).find(item => item.cell_address === 'E7').status, 'empty');
+  assert.equal(details(edit).find(item => item.cell_address === 'G8').raw_value, '3');
+  assert.equal(details(run).find(item => item.cell_address === 'F6').raw_value, '4');
+  await assert.rejects(importAcademicPerformance(db, ws, { ...editedBody, idempotencyKey: 'stale',
+    corrections: { F6: '2' } }), { code: 'academic_edit_stale' });
+  assert.equal(getAcademicImport(db, ws, next.id).is_current, true);
+  assert.equal(getAcademicImport(db, ws, run.id).is_current, false);
+  const deleted = archiveAcademicImport(db, ws, edit.id, null, 'Ошибка загрузки', true);
+  assert.ok(deleted.deleted_at);
+  assert.deepEqual(listAcademicImports(db, ws).map(r => r.id), [next.id]);
+  assert.equal(restoreAcademicImport(db, ws, edit.id, null).deleted_at, null);
+  assert.equal(listAcademicImports(db, ws).length, 2);
+  assert.deepEqual(db.foreignKeyCheck(), []);
+});
+
+test('повторные названия предметов и повтор одного адреса автоматически различаются', async t => {
+  const env = await fixture();
+  t.after(() => closeFixture(env));
+  const { database: db, workspace: { id: ws }, root } = env;
+  const documentId = await addCsv(db, ws, root, 'repeat', 'ФИО;Химия;Химия;Физика\nПетров А.А.;5;3;4');
+  const analysis = await analyzeAcademicPerformance(db, ws, documentId);
+  const [sheet] = analysis.sheets;
+  assert.equal(sheet.mode, 'disciplines');
+  const run = await importAcademicPerformance(db, ws, { documentId, metadata: manualMetadata(),
+    profile: { ...sheet, sheetName: sheet.name, disciplines: [...sheet.disciplines, sheet.disciplines[0]] },
+    idempotencyKey: 'repeat' });
+  assert.equal(run.discipline_count, 2);
+  assert.equal(run.accepted_cells, 3);
+  assert.equal(run.issue_count, 0);
+  assert.equal(run.summary[0].discipline, 'Химия');
+  assert.equal(run.summary[0].average_grade, 4);
+  assert.equal(run.summary[0].topic_count, 2);
+  assert.equal(run.summary[1].discipline, 'Физика');
+});
+
+test('составной заголовок и роль локальной модели ограничены столбцами источника', async t => {
+  const env = await fixture();
+  t.after(() => closeFixture(env));
+  const { database: db, workspace: { id: ws }, root } = env;
+  const text = ['Ведомость', 'Ф.И.О.;Аэрология;;', ';Тема 1;Тема 2;Тема 3',
+    'Иванов Алексей;4;3;4', 'Петров Пётр;5;4;5'].join('\n');
+  const documentId = await addCsv(db, ws, root, 'double', text);
+  const { looksLikeAcademicPerformance } = await import('../packages/academic-performance/src/layout.mjs');
+  assert.equal(looksLikeAcademicPerformance(text), true);
+  assert.equal(looksLikeAcademicPerformance('План работ кафедры\n1. Провести занятия для студентов 2 курса.'), false);
+  const { createServer } = await import('node:http');
+  const { once } = await import('node:events');
+  const received = [];
+  const answer = { headerRow: 2, studentColumns: [1], gradeColumns: [2, 3, 4], mode: 'topics', disciplineCell: null };
+  const server = createServer(async (req, res) => {
+    let s = '';
+    for await (const chunk of req) s += chunk;
+    received.push(JSON.parse(s).messages.at(-1).content);
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) } }] }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const config = { llmEnabled: true, llmEndpoint: 'http://127.0.0.1:' + server.address().port };
+  const [sheet] = (await analyzeAcademicPerformance(db, ws, documentId, config)).sheets;
+  assert.equal(sheet.firstDataRow, 4);
+  assert.equal(sheet.disciplineName, 'Аэрология');
+  assert.equal(sheet.modelStatus, 'used');
+  assert.doesNotMatch(received[0], /Иванов|Петров/u);
+  const run = await importAcademicPerformance(db, ws, { documentId, profile: { ...sheet, sheetName: sheet.name },
+    metadata: manualMetadata(), idempotencyKey: 'complex' });
+  assert.equal(run.accepted_cells, 6);
+  assert.equal(run.issue_count, 0);
+  answer.gradeColumns = [2, 999];
+  const [fallback] = (await analyzeAcademicPerformance(db, ws, documentId, config)).sheets;
+  assert.equal(fallback.modelStatus, 'invalid');
+  assert.deepEqual(fallback.disciplines, sheet.disciplines);
+  const [remote] = (await analyzeAcademicPerformance(db, ws, documentId, { ...config, llmEndpoint: 'https://example.com' })).sheets;
+  assert.equal(remote.modelStatus, 'unavailable');
+  assert.equal(received.length, 2);
+
+  const split = await addCsv(db, ws, root, 'nested', [
+    'ФИО;;;Физика атмосферы;', 'Фамилия;Имя;Отчество;Тема 1;Тема 2', 'Лебедева;Анна;Ивановна;4;5'
+  ].join('\n'));
+  const [nested] = (await analyzeAcademicPerformance(db, ws, split)).sheets;
+  assert.equal(nested.firstDataRow, 3);
+  assert.equal(nested.disciplineName, 'Физика атмосферы');
+  assert.deepEqual(nested.studentColumns, [1, 2, 3]);
+  assert.equal(nested.preview[0].student, 'Лебедева Анна Ивановна');
+});
+
+test('удаление исходного документа освобождает место, а восстановление ведомости требует согласия на конкретную замену', async t => {
+  const env = await fixture();
+  t.after(() => closeFixture(env));
+  const { database: db, workspace: { id: ws }, root } = env;
+  async function create(id, grade) {
+    const documentId = await addCsv(db, ws, root, id, `ФИО;Тема 1;Тема 2\nИванов Иван;${grade};4`);
+    return importAcademicPerformance(db, ws, { documentId, metadata: manualMetadata(),
+      profile: { sheetName: 'Таблица', headerRow: 1, studentColumn: 1, mode: 'topics', disciplineName: 'Гидрология',
+        disciplines: [{ column: 2, name: 'Тема 1' }, { column: 3, name: 'Тема 2' }] },
+      idempotencyKey: id });
+  }
+  const original = await create('first', '5');
+  db.run("UPDATE documents SET lifecycle_status = 'deleted' WHERE id = 'first'");
+  assert.deepEqual(listAcademicImports(db, ws), []);
+  const replacement = await create('second', '3');
+  db.run("UPDATE documents SET lifecycle_status = 'active' WHERE id = 'first'");
+  const currentIds = () => listAcademicImports(db, ws).map(r => r.id);
+  assert.deepEqual(currentIds(), [replacement.id]);
+  assert.equal(academicRestoreTarget(db, ws, getAcademicImport(db, ws, original.id)), replacement.id);
+  assert.throws(() => restoreAcademicImport(db, ws, original.id, null), { code: 'academic_restore_conflict' });
+  const latest = await create('third', '4');
+  assert.throws(() => restoreAcademicImport(db, ws, original.id, null, null, replacement.id),
+    { code: 'academic_restore_conflict' });
+  assert.deepEqual(currentIds(), [latest.id]);
+  restoreAcademicImport(db, ws, original.id, null, null, latest.id);
+  assert.deepEqual(currentIds(), [original.id]);
+  assert.deepEqual(db.foreignKeyCheck(), []);
+});
+
+async function addScan(env, id, blocks, format) {
+  const { database, workspace, root } = env;
+  const content = blocks.map(b => b.text).join('\n');
+  const documentId = await addCsv(database, workspace.id, root, id, content);
+  const documentVersionId = `${id}_version`;
+  database.run('UPDATE document_versions SET detected_format = ?, extracted_text = ? WHERE id = ?',
+    format, content, documentVersionId);
+  replaceDocumentBlocks(database, { documentVersionId, blocks, extractor: 'test', version: '1' });
+  return documentId;
+}
+
+test('скан с пропусками опирается на координаты слов Tesseract и подтверждённые правки', async t => {
+  const env = await fixture();
+  t.after(() => closeFixture(env));
+  const { database: db, workspace: { id: ws } } = env;
+  // Locations sampled from a 250 dpi scan with one empty grade in each row.
+  const tsv = ['level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext'];
+  const lines = [
+    [['Ведомость', 94, 293], ['группы', 810, 193], ['312', 1026, 93]],
+    [['Дисциплина:', 92, 288], ['Метеорология', 403, 317]],
+    [['ФИО', 123, 97], ['Тема', 929, 108], ['1', 1059, 18], ['Тема', 1179, 108], ['2', 1307, 20],
+      ['Тема', 1429, 108], ['3', 1557, 21], ['Тема', 1679, 108], ['4', 1806, 23]],
+    [['Иванов', 124, 157], ['Сергей', 299, 155], ['5', 994, 21], ['4', 1243, 23], ['3', 1744, 21]],
+    [['Петрова', 124, 182], ['Анна', 323, 108], ['4', 993, 23], ['5', 1494, 21], ['4', 1743, 23]],
+    [['Соколов', 122, 183], ['Илья', 325, 103], ['5', 1244, 21], ['4', 1493, 23], ['5', 1744, 21]],
+    [['Смирнова', 122, 218], ['Ольга', 360, 130], ['3', 994, 21], ['4', 1243, 23], ['5', 1494, 21]]
+  ];
+  lines.forEach((r, i) => r.forEach(([text, x, width], j) => {
+    tsv.push([5, 1, 1, 1, i + 1, j + 1, x, 86 + i * 120, width, 32, 95, text].join('\t'));
+  }));
+  const result = parseTesseractTsv(tsv.join('\n'), { page: 3 });
+  const documentId = await addScan(env, 'scan', result.blocks, 'image');
+  const analyze = () => analyzeAcademicPerformance(db, ws, documentId);
+  const analysis = await analyze();
+  const [sheet] = analysis.sheets;
+  assert.equal(sheet.disciplineName, 'Метеорология');
+  assert.equal(analysis.metadata.groupCode.preferred.value, '312');
+  assert.deepEqual(sheet.preview.map(row => row.grades.map(g => g.value)), [
+    ['5', '4', '', '3'], ['4', '', '5', '4'], ['', '5', '4', '5'], ['3', '4', '5', '']
+  ]);
+  const input = { documentId, idempotencyKey: 'image', profile: { ...sheet, sheetName: sheet.name },
+    sourceRevision: analysis.source.revision, metadata: manualMetadata() };
+  const { revision, versionId } = correctionSource(db, ws, documentId);
+  saveOcrCorrection(db, ws, documentId, { revision, versionId, line: 4, text: 'Иванов Сергей 5 4 4' });
+  await assert.rejects(importAcademicPerformance(db, ws, input), { code: 'academic_scan_changed' });
+  const updated = await analyze();
+  const run = await importAcademicPerformance(db, ws, { ...input, sourceRevision: updated.source.revision });
+  assert.equal(run.accepted_cells, 12);
+  const items = academicDisciplineDetails(db, ws, run.id, run.summary[0].discipline_id).items;
+  const last = items.find(c => c.cell_address === 'E4');
+  assert.equal(last.raw_value, '4');
+  assert.equal(last.locator.page, 3);
+  assert.equal(last.locator.geometry.x, 1744);
+  assert.equal(last.locator.origin, 'ocr_line');
+  assert.equal(last.locator.corrected, true);
+  assert.equal(items.find(c => c.cell_address === 'D4').locator.page, 3);
+  assert.equal(items.filter(c => c.status === 'empty').length, 4);
+});
+
+test('текстовый слой PDF сохраняет пустые ячейки, нечёткие границы не позволяют смещать значения', async t => {
+  const env = await fixture();
+  t.after(() => closeFixture(env));
+  const { database: db, workspace: { id: ws } } = env;
+  const rows = values => values.map((text, i) => ({
+    type: 'pdf_line', text, locator: { kind: 'pdf_bbox', line: i + 1, page: 1 }
+  }));
+  const header = 'ФИО|Тема 1|Тема 2|Тема 3';
+  const ok = await addScan(env, 'pdf-ready', rows([header, 'Лебедева Анна|5||3']), 'pdf');
+  const [sheet] = (await analyzeAcademicPerformance(db, ws, ok)).sheets;
+  assert.deepEqual(sheet.preview[0].grades.map(g => g.value), ['5', '', '3']);
+  const bad = await addScan(env, 'pdf-bad', rows([header, 'Лебедева Анна|5|3']), 'pdf');
+  await assert.rejects(analyzeAcademicPerformance(db, ws, bad), { code: 'academic_scan_unreadable', status: 422 });
+  const word = (x, y, content) => `<line><word xMin="${x}" yMin="${y}" xMax="${x + 30}" yMax="${y + 10}">${content}</word></line>`;
+  const pdf = pdfBboxHtmlToBlocks(`<page width="350" height="450">
+    ${word(10, 20, 'ФИО')}${word(10, 45, 'Иванов')}${word(130, 20, 'Тема 1')}${word(240, 20, 'Тема 2')}${word(240, 45, '5')}
+  </page>`);
+  const poppler = await addScan(env, 'pdf-grid', pdf, 'pdf');
+  const parsed = await analyzeAcademicPerformance(db, ws, poppler);
+  assert.deepEqual(parsed.sheets[0].preview[0].grades.map(g => g.value), ['', '5']);
+  assert.equal(parsed.cellOptions.find(c => c.cell === 'C2').locator.geometry.x, 240);
 });

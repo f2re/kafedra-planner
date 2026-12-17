@@ -144,9 +144,11 @@ test('Распоряжение открывается один раз, кажд�
   await expect(first).toBeVisible();
   expect(await dates()).toEqual(['2027-02-08']);
   await first.getByText('Изменить пункт').click();
+  await first.getByLabel('Текст пункта').fill('Подготовить сводный отчёт по практике');
   await first.locator('input[name=dueDate]').fill('2027-02-10');
   await first.getByText('Сохранить пункт').click();
   await expect(first.locator('[data-point-feedback]')).toHaveText('Сохранено');
+  await expect(first).toContainText('сводный отчёт по практике');
   expect(await dates()).toEqual(['2027-02-10']);
   expect(await detail.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
   await upload('изменённое.txt', text + '\n3. Провести заседание.');

@@ -130,11 +130,13 @@ test('Планы: архивирование показывает влияние
   expect(calendar.ok()).toBeTruthy();
   const payload = await calendar.json();
   const projected = (payload.items || []).find((candidate) => candidate.source_id === item.id);
-  expect(projected).toBeTruthy();
-  expect(projected.source_id).toBe(item.id);
-  expect(projected.origin_id).toBe(first.id);
+  expect(projected).toBeUndefined();
 
   await page.locator(`[data-lifecycle-plan-restore="${first.id}"]`).click();
   await expect(page.locator('#plans-lifecycle-status')).toHaveValue('active', { timeout: 15_000 });
   await expect(page.locator(`.plan-card[data-plan-id="${first.id}"]`)).toBeVisible();
+  const restored = await (await page.request.get('/api/calendar?from=2026-12-01&to=2026-12-31&limit=2000')).json();
+  const entries = restored.items.filter(candidate => candidate.source_id === item.id);
+  expect(entries).toHaveLength(1);
+  expect(entries[0].origin_id).toBe(first.id);
 });

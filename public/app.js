@@ -122,7 +122,7 @@ function setView(view) {
   document.body.classList.remove('mobile-sidebar-open');
   if (view === 'calendar') runCalendarLoad();
   if (view === 'work' && typeof window.loadWork === 'function') window.loadWork();
-  if (view === 'documents') loadDocuments();
+  if (view === 'documents') loadDocuments().catch(error => toast(error.message));
   if (view === 'templates') loadTemplates();
   if (view === 'review') loadReview();
   if (view === 'search') requestAnimationFrame(() => $('#search-input').focus());
@@ -383,22 +383,50 @@ async function toggleTask(id) {
   await Promise.all([loadCalendar(), loadNotifications()]);
 }
 
+let documentRequest = 0;
+let documentPoll;
 async function loadDocuments() {
-  const { items } = await api('/api/documents');
+  clearTimeout(documentPoll);
+  const sequence = ++documentRequest;
+  const lifecycle = window.kafedraLifecycle;
+  const path = lifecycle?.documentListUrl() || '/api/documents';
+  const { items } = await api(path);
+  if (sequence !== documentRequest || (lifecycle && path !== lifecycle.documentListUrl())) return;
   state.documents = items;
   renderDocuments();
-  fillTemplateDocumentSelect();
+  window.dispatchEvent(new CustomEvent('kafedra:documents-loaded', { detail: { items } }));
+  if ($('[data-view-panel="documents"].active') && items.some(item =>
+    item.lifecycle_status === 'active' && ['queued', 'extracting'].includes(item.processing_status))) {
+    documentPoll = setTimeout(() => {
+      if ($('[data-view-panel="documents"].active')) loadDocuments().catch(error => toast(error.message));
+    }, 3000);
+  }
 }
 
 function renderDocuments() {
   const target = $('#documents-table');
+  const lifecycle = window.kafedraLifecycle;
   if (!state.documents.length) {
-    target.innerHTML = '<div class="empty-state">Выберите один или несколько файлов. Разбор начнётся автоматически, а результаты появятся здесь.</div>';
+    target.innerHTML = `<div class="empty-state">${escapeHtml(lifecycle?.emptyDocuments() || 'Разбор начнётся автоматически.')}</div>`;
     return;
   }
-  target.innerHTML = `<table><thead><tr><th>Документ</th><th>Тип</th><th>Состояние</th><th>Добавлен</th><th></th></tr></thead><tbody>${state.documents.map((item) => {
-    const canTemplate = ['processed', 'needs_review'].includes(item.processing_status);
-    return `<tr><td><div class="document-title">${escapeHtml(item.title)}</div><div class="list-meta">${escapeHtml(item.original_name)} · ${new Intl.NumberFormat('ru-RU').format(item.size_bytes)} байт</div></td><td>${escapeHtml(item.document_type)}</td><td><span class="status ${escapeHtml(item.processing_status)}">${escapeHtml(statusLabels[item.processing_status] || item.processing_status)}</span>${item.extraction_error ? `<div class="list-meta">${escapeHtml(item.extraction_error)}</div>` : ''}</td><td>${escapeHtml(dateLabel(item.created_at, { short: true }))}</td><td><div class="row-actions">${canTemplate ? `<button class="row-button" type="button" data-create-template="${escapeHtml(item.id)}">Создать шаблон</button>` : ''}</div></td></tr>`;
+  target.innerHTML = `<table><thead><tr><th>Документ</th><th>Тип</th><th>Состояние</th><th>Добавлен</th><th>Действия</th></tr></thead><tbody>${state.documents.map(item => {
+    const canTemplate = item.lifecycle_status === 'active' && ['processed', 'needs_review'].includes(item.processing_status);
+    return `<tr data-document-id="${escapeHtml(item.id)}">
+      <td><button class="document-title document-open" type="button">${escapeHtml(item.title)}</button>
+        <div class="list-meta">${escapeHtml(item.original_name)} · ${new Intl.NumberFormat('ru-RU').format(item.size_bytes)} байт</div>
+        ${lifecycle?.documentBadge(item) || ''}
+      </td>
+      <td>${escapeHtml(lifecycle?.documentTypeLabel(item.document_type) || 'Документ')}</td>
+      <td><span class="status ${escapeHtml(item.processing_status)}">${escapeHtml(statusLabels[item.processing_status] || 'Сохранён')}</span>
+        ${item.extraction_error ? `<div class="list-meta">${escapeHtml(item.extraction_error)}</div>` : ''}
+      </td>
+      <td>${escapeHtml(dateLabel(item.created_at, { short: true }))}</td>
+      <td><div class="row-actions">
+        ${lifecycle?.controls('document', item, 'row') || ''}
+        ${canTemplate ? `<button class="row-button" type="button" data-create-template="${escapeHtml(item.id)}">Создать шаблон</button>` : ''}
+      </div></td>
+    </tr>`;
   }).join('')}</tbody></table>`;
 }
 
@@ -432,7 +460,6 @@ async function loadTemplates() {
   const { items } = await api('/api/templates');
   state.templates = items;
   renderTemplates();
-  if (!state.documents.length) await loadDocuments();
 }
 
 function renderTemplates() {
@@ -443,13 +470,13 @@ function renderTemplates() {
   </article>`).join('') : '<div class="empty-state">Шаблонов пока нет. Выберите обработанный документ и нажмите «Создать шаблон».</div>';
 }
 
-function fillTemplateDocumentSelect(preferredId = null) {
+function fillTemplateDocumentSelect(documents, preferredId) {
   const select = $('#template-document-select');
-  const ready = state.documents.filter((item) => ['processed', 'needs_review'].includes(item.processing_status));
+  const ready = documents.filter((item) => item.lifecycle_status === 'active' && ['processed', 'needs_review'].includes(item.processing_status));
   select.innerHTML = ready.length ? ready.map((item) => `<option value="${escapeHtml(item.id)}" ${preferredId === item.id ? 'selected' : ''}>${escapeHtml(item.title)}</option>`).join('') : '<option value="">Нет обработанных документов</option>';
 }
 
-function resetTemplateWizard(documentId = null) {
+function resetTemplateWizard(documents, documentId) {
   state.template = { step: 1, source: null, fields: [], selectedLine: null, preview: null };
   $('#template-name').value = '';
   $('#template-document-type').value = 'custom_document';
@@ -459,15 +486,20 @@ function resetTemplateWizard(documentId = null) {
   $('#template-preview-result').className = 'template-preview-result empty-state';
   $('#template-document-preview').innerHTML = 'Текст появится здесь. Оригинальный файл не изменяется.';
   $('#template-document-preview').className = 'document-preview empty-state';
-  fillTemplateDocumentSelect(documentId);
+  fillTemplateDocumentSelect(documents, documentId);
   renderTemplateFields();
   setWizardStep(1);
 }
 
 async function beginTemplateWizard(documentId = null) {
-  if (!state.documents.length) await loadDocuments();
+  const { items } = await api('/api/documents?lifecycle=active&limit=1000');
+  if (documentId && !items.some(item => item.id === documentId)) {
+    const selected = await api(`/api/documents/${encodeURIComponent(documentId)}`);
+    if (selected.lifecycle_status !== 'active') return toast('Сначала восстановите документ.');
+    items.unshift(selected);
+  }
   window.dispatchEvent(new CustomEvent('kafedra:template-opened'));
-  resetTemplateWizard(documentId);
+  resetTemplateWizard(items, documentId);
   openSheet('#template-sheet');
   if (documentId) await loadTemplateSource(documentId);
 }
@@ -710,7 +742,8 @@ async function loadReview() {
         </div>
       </article>`;
     }
-    if (item.directive_id || item.issue_code?.startsWith('directive_')) {
+    const isOcr = item.document_id && item.issue_code?.startsWith('ocr_');
+    if (isOcr || item.directive_id || item.issue_code?.startsWith('directive_')) {
       return `<article class="review-card">
         <div class="review-card-main">
           <h3>${escapeHtml(item.title)}</h3>
@@ -719,6 +752,7 @@ async function loadReview() {
           ${item.document_id ? `<a href="/api/documents/${encodeURIComponent(item.document_id)}/content?variant=original" target="_blank" rel="noopener">${escapeHtml(item.document_name || 'Открыть исходник')}</a>` : ''}
         </div>
         <div class="review-card-actions">
+          ${isOcr && item.source_excerpt ? `<button type="button" class="primary-button" data-correct-ocr="${escapeHtml(item.document_id)}">Проверить текст</button>` : ''}
           ${item.directive_id ? `<button type="button" class="primary-button" data-review-directive="${escapeHtml(item.directive_id)}">Открыть распоряжение</button>` : ''}
           <button class="secondary-button" type="button" data-resolve-review="${escapeHtml(item.id)}">Проверено</button>
         </div>
@@ -795,9 +829,11 @@ async function performSearch(query) {
   target.innerHTML = items.length ? items.map((item) => `<article class="search-result"><h3>${escapeHtml(item.title)}</h3><p>${safeSnippet(item.snippet)}</p><div class="list-meta">Источник: ${escapeHtml(item.source_kind)}</div></article>`).join('') : '<div class="empty-state">Совпадений не найдено. Попробуйте другую формулировку.</div>';
 }
 
-window.addEventListener('directive-point-changed', () => {
+function refreshWorkBadges() {
   Promise.allSettled([loadNotifications(), api('/api/review?status=open').then(({ items }) => updateReviewBadge(items.length))]);
-});
+}
+window.addEventListener('directive-point-changed', refreshWorkBadges);
+window.addEventListener('kafedra:lifecycle-changed', refreshWorkBadges);
 
 async function refreshShell() {
   const refreshing = [loadHealth(), loadNotifications()];
@@ -865,8 +901,11 @@ document.body.addEventListener('click', async (event) => {
   if (calendarButton) openEventSheet(findCalendarItem(calendarButton.dataset.calendarItem));
   const taskButton = event.target.closest('[data-complete-task]');
   if (taskButton) await toggleTask(taskButton.dataset.completeTask);
-  const createTemplateButton = event.target.closest('[data-create-template]');
-  if (createTemplateButton) await beginTemplateWizard(createTemplateButton.dataset.createTemplate);
+  const createTemplateButton = event.target.closest('[data-create-template], [data-inspector-template]');
+  if (createTemplateButton) {
+    const { createTemplate, inspectorTemplate } = createTemplateButton.dataset;
+    await beginTemplateWizard(createTemplate || inspectorTemplate).catch(error => toast(error.message));
+  }
   const line = event.target.closest('[data-line-number]');
   if (line) selectTemplateLine(line.dataset.lineNumber);
   const removeField = event.target.closest('[data-remove-field]');
@@ -951,7 +990,7 @@ $('#folder-sync-open-btn')?.addEventListener('click', async () => {
   openFolderSyncDialog({ onUpdated: () => loadDocuments() });
 });
 $('#create-button').addEventListener('click', () => openEventSheet());
-$('#template-from-document').addEventListener('click', () => beginTemplateWizard());
+$('#template-from-document').addEventListener('click', () => beginTemplateWizard().catch(error => toast(error.message)));
 $('#template-load-document').addEventListener('click', () => loadTemplateSource());
 $('#add-template-field').addEventListener('click', addTemplateField);
 $('#field-strategy').addEventListener('change', () => $('#end-anchor-field').classList.toggle('hidden', $('#field-strategy').value !== 'between'));

@@ -125,21 +125,22 @@ export function odtXmlToBlocks(xml) {
       const tableXml = source.slice(tableStart, tableEnd + 14);
       const tableName = attr(tableXml.slice(0, tableXml.indexOf('>') + 1), 'table:name') || `Таблица ${table + 1}`;
       let row = 0;
-      for (const rowMatch of tableXml.matchAll(/<table:table-row\b[^>]*>([\s\S]*?)<\/table:table-row>/gi)) {
+      for (const rowMatch of tableXml.matchAll(/<table:table-row(?=[\s/>])([^>]*?)(?:\/>|>([\s\S]*?)<\/table:table-row>)/gi)) {
+        const rowRepeat = Math.min(1048576, Math.max(1, Number.parseInt(attr(rowMatch[1], 'table:number-rows-repeated'), 10) || 1));
         let column = 0;
-        for (const cellMatch of rowMatch[1].matchAll(/<table:table-cell\b([^>]*)>([\s\S]*?)<\/table:table-cell>/gi)) {
-          const repeat = Math.max(1, Number(attr(cellMatch[1], 'table:number-columns-repeated') || 1));
-          const text = odfNodeText(cellMatch[2]);
-          for (let index = 0; index < repeat; index += 1) {
-            if (text) {
+        for (const cellMatch of (rowMatch[2] || '').matchAll(/<table:(table-cell|covered-table-cell)(?=[\s/>])([^>]*?)(?:\/>|>([\s\S]*?)<\/table:\1>)/gi)) {
+          const repeat = Math.min(16384, Math.max(1, Number.parseInt(attr(cellMatch[2], 'table:number-columns-repeated'), 10) || 1));
+          const text = odfNodeText(cellMatch[3] || '') || attr(cellMatch[2], 'office:value');
+          if (text) {
+            for (let index = 0; index < repeat; index += 1) {
               blocks.push(block('table_cell', text, {
-                kind: 'odf_table_cell', table: tableName, row: row + 1, column: column + 1
-              }, null, { table: tableName, row: row + 1, column: column + 1 }));
+                kind: 'odf_table_cell', table: tableName, row: row + 1, column: column + index + 1
+              }, null, { table: tableName, row: row + 1, column: column + index + 1 }));
             }
-            column += 1;
           }
+          column += repeat;
         }
-        row += 1;
+        row += rowRepeat;
       }
       table += 1;
       cursor = tableEnd + 14;
@@ -199,7 +200,8 @@ function spreadsheetCellText(cellXml, type, sharedStrings) {
 
 export function xlsxWorksheetToBlocks(xml, { sheetName = 'Лист 1', sharedStrings = [] } = {}) {
   const blocks = [];
-  for (const cellMatch of String(xml || '').matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/gi)) {
+  for (const cellMatch of String(xml || '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/gi)) {
+    if (!cellMatch[2]) continue;
     const reference = attr(cellMatch[1], 'r');
     if (!reference) continue;
     const type = attr(cellMatch[1], 't') || 'n';
@@ -225,9 +227,19 @@ export function pdfBboxHtmlToBlocks(html) {
     let lineNumber = 0;
     for (const lineMatch of pageMatch[2].matchAll(/<line\b([^>]*)>([\s\S]*?)<\/line>/gi)) {
       lineNumber += 1;
-      const words = [...lineMatch[2].matchAll(/<word\b[^>]*>([\s\S]*?)<\/word>/gi)]
-        .map((item) => decodeXmlEntities(item[1])).filter(Boolean);
-      const text = cleanupText(words.join(' '));
+      const words = [];
+      let text = '';
+      for (const [, attributes, raw] of lineMatch[2].matchAll(/<word\b([^>]*)>([\s\S]*?)<\/word>/gi)) {
+        const word = cleanupText(decodeXmlEntities(raw));
+        if (!word) continue;
+        if (text) text += ' ';
+        const start = text.length;
+        text += word;
+        const [x, y, right, bottom] = ['xMin', 'yMin', 'xMax', 'yMax'].map(key => Number.parseFloat(attr(attributes, key)));
+        if (right > x && bottom > y && [x, y, right, bottom].every(Number.isFinite)) {
+          words.push({ start, end: text.length, x, y, width: right - x, height: bottom - y, confidence: null });
+        }
+      }
       if (!text) continue;
       const xMin = Number(attr(lineMatch[1], 'xMin') || 0);
       const yMin = Number(attr(lineMatch[1], 'yMin') || 0);
@@ -238,7 +250,7 @@ export function pdfBboxHtmlToBlocks(html) {
       }, {
         x: xMin, y: yMin, width: Math.max(0, xMax - xMin), height: Math.max(0, yMax - yMin),
         pageWidth, pageHeight
-      }, { page: pageNumber, line: lineNumber }));
+      }, { page: pageNumber, line: lineNumber, ...(words.length ? { words } : {}) }));
     }
   }
   return blocks;

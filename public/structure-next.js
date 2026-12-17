@@ -130,7 +130,7 @@ function fieldInput(field, value) {
   return `<input name="value" type="text" value="${escapeStructure(stringValue)}">`;
 }
 
-function renderExtractions(data) {
+function renderExtractions(data, canEdit) {
   if (!(data.extractions || []).length) return '';
   return `<section class="inspector-section structure-fields-section"><h3>Проверяемые поля</h3>${data.extractions.map((extraction) => {
     const fieldMap = new Map((extraction.fields || []).map((field) => [field.key, field]));
@@ -140,7 +140,7 @@ function renderExtractions(data) {
       const override = extraction.overrides?.[key];
       return `<article class="structure-field-row" data-structure-field="${escapeStructure(key)}" data-extraction-id="${escapeStructure(extraction.id)}">
         <div class="structure-field-copy"><span>${escapeStructure(field.label || key)}</span><strong>${escapeStructure(typeof value === 'boolean' ? (value ? 'Да' : 'Нет') : value)}</strong><small>${override ? 'Исправлено вручную' : evidence.blockIds?.length ? 'Источник найден' : 'Источник требует выбора'}</small></div>
-        <div class="structure-field-actions"><button type="button" class="text-button" data-show-evidence="${escapeStructure((evidence.blockIds || []).join(','))}">Показать источник</button><button type="button" class="secondary-button" data-edit-structured-field="${escapeStructure(key)}">Исправить</button></div>
+        <div class="structure-field-actions"><button type="button" class="text-button" data-show-evidence="${escapeStructure((evidence.blockIds || []).join(','))}">Показать источник</button>${canEdit ? `<button type="button" class="secondary-button" data-edit-structured-field="${escapeStructure(key)}">Исправить</button>` : ''}</div>
         <form class="structure-override-form hidden" data-override-form>
           <label class="field"><span>Новое значение</span>${fieldInput(field, value)}</label>
           <label class="field"><span>Причина</span><input name="reason" type="text" placeholder="Например, исправлена опечатка"></label>
@@ -154,24 +154,22 @@ function renderExtractions(data) {
 
 function renderStructurePanel(data) {
   const body = $s('#ux-inspector-body');
-  if (!body) return;
+  const source = $s('#lifecycle-document-inspector');
+  if (!body || !source || source.dataset.sourceId !== data.document?.id) return;
+  const canEdit = source.dataset.editable === 'true';
   $s('#structured-evidence-panel')?.remove();
-  body.insertAdjacentHTML('beforeend', `<div id="structured-evidence-panel">${renderSource(data)}${renderExtractions(data)}</div>`);
+  body.insertAdjacentHTML('beforeend', `<div id="structured-evidence-panel">${renderSource(data)}${renderExtractions(data, canEdit)}</div>`);
   if (structureState.selectedBlockId) selectBlock(structureState.selectedBlockId);
 }
 
-async function loadDocumentStructure(documentId) {
+export async function loadDocumentStructure(documentId) {
   structureState.documentId = documentId;
   structureState.selectedBlockId = null;
   const data = await structureApi(`/api/documents/${encodeURIComponent(documentId)}/structure?limit=5000`);
+  if (structureState.documentId !== documentId) return;
   structureState.data = data;
   structureState.activePage = data.summary?.pages?.[0] || null;
   structureState.activeSheet = data.summary?.sheets?.[0] || null;
-  let attempts = 0;
-  while ((!$s('#ux-inspector-body') || $s('#ux-inspector')?.classList.contains('hidden')) && attempts < 30) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    attempts += 1;
-  }
   renderStructurePanel(data);
 }
 
@@ -223,18 +221,7 @@ async function submitOverride(form) {
   }
 }
 
-function documentIdFromEvent(event) {
-  const title = event.target.closest('.document-open');
-  if (title) return title.closest('[data-document-id]')?.dataset.documentId || null;
-  const source = event.target.closest('[data-inspector-document]');
-  if (source) return source.dataset.inspectorDocument || null;
-  return null;
-}
-
 document.addEventListener('click', (event) => {
-  const documentId = documentIdFromEvent(event);
-  if (documentId) setTimeout(() => loadDocumentStructure(documentId).catch(() => {}), 80);
-
   const block = event.target.closest('[data-structure-block]');
   if (block) selectBlock(block.dataset.structureBlock);
   const page = event.target.closest('[data-structure-page]');

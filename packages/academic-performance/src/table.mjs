@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import { parseDelimited } from '../../science-import/src/parser.mjs';
 
 export function clean(value) {
   return String(value ?? '')
@@ -83,7 +82,8 @@ function structuredTables(database, versionId) {
       metadata.sheet ?? metadata.sheetName ?? locator.sheet ?? locator.sheetName
         ?? metadata.table ?? locator.table ?? 'Лист 1'
     ) || 'Лист 1';
-    const row = Number(metadata.row ?? metadata.rowNumber ?? locator.row ?? locator.rowNumber);
+    const row = Number(metadata.row ?? metadata.rowNumber ?? locator.row ?? locator.rowNumber ??
+      parseCellAddress(metadata.cell ?? locator.cell)?.row);
     const column = columnNumber(
       metadata.column ?? metadata.columnNumber ?? locator.column ?? locator.columnNumber
         ?? metadata.cell ?? locator.cell
@@ -129,14 +129,49 @@ function delimitedTable(rows) {
   return { name: 'Таблица', rows: tableRows };
 }
 
+// Report addresses use spreadsheet row numbers, including completely empty rows.
+// Inspect several records because the title frequently occupies a single cell.
+function csvRows(buffer) {
+  let raw;
+  try { raw = new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
+  catch { raw = new TextDecoder('windows-1251').decode(buffer); }
+  const scores = new Map([[';', 0], ['\t', 0], [',', 0]]);
+  const sample = raw.slice(0, 16000).replace(/"(?:[^"]|"")*"/gu, '');
+  for (const line of sample.split(/\r?\n/u).slice(0, 60)) {
+    for (const [sep, score] of scores) {
+      const n = line.split(sep).length - 1;
+      scores.set(sep, score + (n ? 4 + Math.min(n, 20) : 0));
+    }
+  }
+  const sep = [...scores].sort((a, b) => b[1] - a[1])[0][0];
+  let field = '', row = [], quoted = false;
+  const rows = [];
+  for (let i = 0; i < raw.length; i++) {
+    const char = raw[i];
+    if (char === '"') {
+      if (quoted && raw[i + 1] === '"') { field += '"'; i++; }
+      else quoted = !quoted;
+    } else if (!quoted && char === sep) {
+      row.push(field);
+      field = '';
+    } else if (!quoted && (char === '\r' || char === '\n')) {
+      if (char === '\r' && raw[i + 1] === '\n') i++;
+      rows.push([...row, field]);
+      row = [];
+      field = '';
+    } else field += char;
+  }
+  if (row.length || field) rows.push([...row, field]);
+  return rows;
+}
+
 export async function readTables(database, source) {
   const format = clean(source.detected_format || source.original_name?.split('.').at(-1)).toLowerCase();
-  if (['xlsx', 'ods'].includes(format)) {
-    const tables = structuredTables(database, source.version_id);
-    if (tables.length) return tables;
+  if (['xlsx', 'ods', 'docx', 'odt'].includes(format)) {
+    return structuredTables(database, source.version_id);
   }
   const buffer = await readFile(source.storage_path);
-  const rows = parseDelimited(buffer.toString('utf8'));
+  const rows = csvRows(buffer);
   return rows.length ? [delimitedTable(rows)] : [];
 }
 

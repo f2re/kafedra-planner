@@ -1,3 +1,5 @@
+import './ocr-corrections.js';
+
 const pending = new Set(['extracting', 'waiting', 'queued', 'running', 'retry']);
 const statusLabels = {
   extracting: 'Ждём распознавания текста.',
@@ -24,6 +26,18 @@ function excerpt({ label, quote, startLine, endLine }) {
 
 export function watchDocumentAnalysis(root, source, { onProcessing, onAccessLost }) {
   const version = source.current_version_id;
+  const correction = document.createElement('button');
+  correction.type = 'button';
+  correction.className = 'secondary-button';
+  correction.dataset.correctOcr = source.id;
+  correction.dataset.ocrVersion = version;
+  correction.textContent = source.canManage === false || source.canEdit === false || (source.lifecycle_status && source.lifecycle_status !== 'active')
+    ? 'Текст документа' : 'Исправить текст';
+  const updateCorrection = status => {
+    correction.hidden = !['processed', 'needs_review'].includes(status);
+  };
+  updateCorrection(source.processing_status);
+  root.before(correction);
   const url = `/api/documents/${encodeURIComponent(source.id)}/analysis?versionId=${encodeURIComponent(version)}`;
   let stopped = false;
   let controller;
@@ -54,10 +68,13 @@ export function watchDocumentAnalysis(root, source, { onProcessing, onAccessLost
   }
 
   function render({ documentAnalysis: analysis, versionNo, canRetry, processingStatus }) {
-    if (processingStatus) onProcessing(processingStatus);
+    if (processingStatus) {
+      onProcessing(processingStatus);
+      updateCorrection(processingStatus);
+    }
     root.hidden = !analysis;
     if (!analysis) {
-      root.replaceChildren();
+      renderItems([]);
       return;
     }
     const { items, model } = analysis;
@@ -88,21 +105,23 @@ export function watchDocumentAnalysis(root, source, { onProcessing, onAccessLost
     }
     const hadFocus = document.activeElement === action;
     action.disabled = true;
-    controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    const task = new AbortController();
+    controller = task;
+    const timeout = setTimeout(() => task.abort(), 15000);
     try {
       const response = await fetch(url, {
         method: retry ? 'POST' : 'GET',
-        signal: controller.signal
+        signal: task.signal
       });
-      if (!current()) return;
+      if (!current() || task !== controller) return;
       if ([401, 403, 404].includes(response.status)) {
         onAccessLost();
         return;
       }
       const data = await response.json();
-      if (!current()) return;
+      if (!current() || task !== controller) return;
       if (data.error?.code === 'document_version_changed' || (response.ok && data.versionId !== version)) {
+        correction.hidden = true;
         root.textContent = 'Версия документа изменилась. Откройте карточку заново.';
         root.hidden = false;
         return;
@@ -125,7 +144,7 @@ export function watchDocumentAnalysis(root, source, { onProcessing, onAccessLost
       }
       render(data);
     } catch {
-      if (!current()) return;
+      if (!current() || task !== controller) return;
       root.hidden = false;
       status.textContent = retry
         ? 'Не удалось проверить запуск разбора. Обновите статус.'
@@ -135,16 +154,27 @@ export function watchDocumentAnalysis(root, source, { onProcessing, onAccessLost
       action.onclick = () => refresh();
     } finally {
       clearTimeout(timeout);
-      action.disabled = false;
-      if (hadFocus && current() && document.activeElement === document.body) {
+      if (task === controller) action.disabled = false;
+      if (task === controller && hadFocus && current() && document.activeElement === document.body) {
         (action.hidden ? status : action).focus({ preventScroll: true });
       }
     }
   }
 
+  function restart() {
+    if (!current() || !root.contains(status)) return;
+    clearTimeout(timer);
+    controller?.abort();
+    lastItems = null;
+    renderItems([]);
+    refresh();
+  }
+  root.addEventListener('ocr-corrected', restart);
   refresh();
   return () => {
     stopped = true;
+    correction.remove();
+    root.removeEventListener('ocr-corrected', restart);
     clearTimeout(timer);
     controller?.abort();
   };

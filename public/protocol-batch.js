@@ -9,7 +9,7 @@ const selected = new Set();
 const json = (method, body) => ({ method, headers:{'content-type':'application/json'}, body:JSON.stringify(body) });
 const toolsUrl = (id, text=false) => `/api/protocol-imports/tools?documentId=${encodeURIComponent(id)}${text ? '&text=1' : ''}`;
 const visible = (item) => filter === 'all' || (filter === 'attention' ? ['needs_review','failed'].includes(item.state) : item.state === filter);
-export const readyToEdit = (item) => Boolean(item.document_id && !['processing','uploading'].includes(item.state));
+export const readyToEdit = (item) => Boolean(item.document_id && item.canEdit && !['processing','uploading'].includes(item.state));
 
 export function ensureProtocolToolsStyle() {
   if (document.querySelector('#protocol-batch-style')) return;
@@ -30,7 +30,7 @@ export function enhanceProtocolBatch(items, {refresh, render}) {
   ensureProtocolToolsStyle();currentItems=items;
   const nextScope=`${meetingsState.protocolImports.workspaceId || ''}:${meetingsState.selectedYear}`;
   if (scope !== nextScope) {scope=nextScope;selected.clear();filter='all';notice='';}
-  const chosen=() => currentItems.filter((item) => selected.has(item.document_id));
+  const chosen=() => currentItems.filter((item) => readyToEdit(item) && selected.has(item.document_id));
   const toolbar=document.createElement('div');toolbar.className='protocol-batch-bar';
   toolbar.innerHTML=`<label>Показать <select aria-label="Фильтр протоколов">${[['all','Все файлы'],['attention','Требуют внимания'],['ready','Готовые'],['failed','Ошибки']].map(([value,label])=>`<option value="${value}" ${filter===value?'selected':''}>${label}</option>`).join('')}</select></label>
     <button type="button" data-batch="select">Выбрать видимые</button><button type="button" data-batch="clear">Снять выбор</button>
@@ -46,7 +46,7 @@ export function enhanceProtocolBatch(items, {refresh, render}) {
   }
   root.querySelectorAll('[data-protocol-import-item]').forEach((row,index)=>{
     const item=items[index];row.hidden=!visible(item);
-    if (!item.document_id) return;
+    if (!readyToEdit(item)) return;
     const label=document.createElement('label');label.className='protocol-select';
     label.innerHTML=`<input type="checkbox" aria-label="Выбрать ${esc(item.original_name || item.title)}" ${selected.has(item.document_id)?'checked':''} ${busy?'disabled':''}> Выбрать`;
     label.querySelector('input').addEventListener('change',(event)=>{event.target.checked?selected.add(item.document_id):selected.delete(item.document_id);controls();});
@@ -57,7 +57,7 @@ export function enhanceProtocolBatch(items, {refresh, render}) {
     const button=event.target.closest('[data-batch]');if (!button || button.disabled || busy) return;
     const action=button.dataset.batch;
     try {
-      if (action==='select') {for (const item of currentItems.filter(visible)) if (item.document_id) selected.add(item.document_id);render();return;}
+      if (action==='select') {for (const item of currentItems.filter(visible)) if (readyToEdit(item)) selected.add(item.document_id);render();return;}
       if (action==='clear') {selected.clear();render();return;}
       if (action==='edit') {await editHeaders(chosen().filter(readyToEdit),refresh);return;}
       if (action==='format') {const module=await import('./protocol-format-editor.js');await module.openProtocolFormat(chosen().find(readyToEdit));return;}

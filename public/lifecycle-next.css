@@ -201,3 +201,39 @@ body.lifecycle-modal-open { overflow: hidden; }
   .lifecycle-modal-actions { flex-direction: column-reverse; }
   .lifecycle-modal-actions button { width: 100%; }
 }
+
+.lifecycle-row-actions, #documents-table .row-actions, #ux-inspector-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.lifecycle-row-actions { padding: 0 10px 12px; }
+.lifecycle-delete, #documents-table .lifecycle-delete { color: var(--danger, #b22e27); }
+.lifecycle-trash-submit.primary-button { background: #ad2e26; border-color: #ad2e26; color: white; }
+.lifecycle-modal-body p, #documents-table td, #documents-table .document-open {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#documents-table .document-open { text-align: left; background: none; color: inherit; padding: 0; border: 0; cursor: pointer; }
+#documents-table .document-open:hover { text-decoration: underline; }
+#documents-table .row-actions { min-width: 190px; }
+@media (min-width: 721px) {
+  #documents-table td:nth-child(2) { min-width: 9.5em; overflow-wrap: normal; }
+  #documents-table td:nth-child(4) { white-space: nowrap; }
+  #documents-table .row-actions { justify-content: flex-start; }
+}
+#documents-table .row-button.lifecycle-delete, .lifecycle-row-actions .lifecycle-delete { color: #a2241e; background: #fff0ef; }
+#plan-detail .lifecycle-replacement-banner { flex-basis: 100%; }
+@media (max-width: 720px) {
+  #document-purpose-guide { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  #document-purpose-guide article { display: block; padding: 8px 4px; font-size: 12px; text-align: center; }
+  #document-purpose-guide :is(p,small,.lifecycle-purpose-icon) { display: none; }
+  #documents-table table, #documents-table tbody { display: block; width: 100%; min-width: 0; }
+  #documents-table thead { display: none; }
+  #documents-table tr { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 15px 10px; border-bottom: 1px solid var(--border, #ddd); }
+  #documents-table td { display: block; border: 0; padding: 0; min-width: 0; }
+  #documents-table td:first-child, #documents-table td:last-child { width: 100%; }
+  #documents-table .row-actions { margin-top: 6px; }
+  #documents-table .row-actions > button, .lifecycle-row-actions > button { min-height: 36px; }
+  .lifecycle-segmented button { font-size: 14px; padding-inline: 6px; white-space: nowrap; }
+}

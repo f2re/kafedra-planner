@@ -1,3 +1,4 @@
+import { activePlanSql, visibleItemSql } from './visibility.mjs';
 import { AppError } from '../../core/src/errors.mjs';
 import { selectionHash } from '../../ai/src/plan-selection-task.mjs';
 import { assertPlanItemAccess } from './access.mjs';
@@ -13,7 +14,7 @@ export function loadSelectionSource(database, workspaceId, planItemId, context) 
     FROM plan_items pi JOIN plans p ON p.id=pi.plan_id
     LEFT JOIN document_versions dv ON dv.id=p.source_document_version_id
     LEFT JOIN people person ON person.id=pi.responsible_person_id
-    WHERE p.workspace_id=? AND pi.id=?`, workspaceId, planItemId);
+    WHERE p.workspace_id=? AND pi.id=? AND ${activePlanSql} AND ${visibleItemSql}`, workspaceId, planItemId);
   if (!row || row.plan_status !== 'active' || row.status === 'cancelled') {
     throw new AppError('plan_selection_source_unavailable', 'Мероприятие недоступно или больше не активно.', 404);
   }

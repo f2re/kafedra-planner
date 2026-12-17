@@ -1,3 +1,4 @@
+import { assertActivePlan } from './visibility.mjs';
 import { newId } from '../../core/src/ids.mjs';
 import { updatePlanItem } from './corrections.mjs';
 import { completePlanSourceRows, extractLineItems, extractPlanSourceRows } from './items.mjs';
@@ -115,9 +116,10 @@ function linkedItems(database, sourceRowId) {
     SELECT l.split_index, pi.id, pi.item_no, pi.title, pi.description,
       pi.starts_at, pi.ends_at, pi.due_date, pi.responsible_raw,
       pi.responsible_person_id, pi.direction, pi.expected_result, pi.status,
-      pi.execution_mode, pi.confidence
+      pi.execution_mode, pi.confidence, t.department_relevance
     FROM plan_source_row_items l
     JOIN plan_items pi ON pi.id = l.plan_item_id
+    LEFT JOIN plan_item_relevance t ON t.plan_item_id = pi.id
     WHERE l.source_row_id = ?
     ORDER BY l.split_index, pi.created_at, pi.id
   `, sourceRowId);
@@ -160,7 +162,8 @@ function planLlmStatus(database, plan, rows) {
 export function listPlanSourceRows(database, workspaceId, planId) {
   const plan = ensurePlanSourceRows(database, workspaceId, planId);
   const rows = database.all(`
-    SELECT * FROM plan_source_rows
+    SELECT r.*, t.department_relevance FROM plan_source_rows r
+    LEFT JOIN plan_source_row_relevance t ON t.source_row_id = r.id
     WHERE plan_id = ?
     ORDER BY
       CASE group_kind WHEN 'table' THEN 1 WHEN 'sheet' THEN 2 WHEN 'delimited' THEN 3 ELSE 4 END,
@@ -169,7 +172,9 @@ export function listPlanSourceRows(database, workspaceId, planId) {
     const suggestion = parseJson(row.suggestion_json, {});
     const cells = parseJson(row.cells_json, []);
     const unmapped = parseJson(row.unmapped_json, []);
-    const items = linkedItems(database, row.id);
+    const linked = linkedItems(database, row.id);
+    const items = linked.filter(item => item.department_relevance !== 'not_ours');
+    if (!items.length && (linked.length || row.department_relevance === 'not_ours')) return null;
     const attention = suggestion.llm
       ? (!items.length || items.some((item) => !item.starts_at && !item.due_date))
       : row.row_role === 'item'
@@ -189,9 +194,10 @@ export function listPlanSourceRows(database, workspaceId, planId) {
       unmapped,
       confidence: row.confidence,
       attention,
+      lockedByExclusion: items.length !== linked.length,
       items
     };
-  });
+  }).filter(Boolean);
   return {
     items: rows,
     llm: planLlmStatus(database, plan, rows),
@@ -320,8 +326,13 @@ export function materializePlanSourceRow(
   actorPersonId = null,
   now = new Date().toISOString()
 ) {
+  assertActivePlan(database, workspaceId, planId);
   ensurePlanSourceRows(database, workspaceId, planId, now);
   const row = sourceRow(database, workspaceId, planId, sourceRowId);
+  const linked = linkedItems(database, sourceRowId);
+  if (linked.some(item => item.department_relevance === 'not_ours')
+    || (!linked.length && database.get(`SELECT 1 FROM plan_source_row_relevance
+      WHERE source_row_id = ? AND department_relevance = 'not_ours'`, sourceRowId))) fail('plan_source_row_hidden');
   const tasks = Array.isArray(input.tasks) ? input.tasks : [];
   if (!tasks.length) fail('plan_source_tasks_required');
   if (tasks.length > 20) fail('plan_source_tasks_too_many');

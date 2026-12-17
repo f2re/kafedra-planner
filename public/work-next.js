@@ -328,7 +328,8 @@ async function showDirective(id, options = {}) {
   const responsibilities = Object.fromEntries(responsibilityPairs);
   const inspector = q('#ux-inspector'); const body = q('#ux-inspector-body');
   if (!inspector || !body) throw new Error('Карточка ещё загружается. Повторите открытие.');
-  body.innerHTML = `<div class="work-inspector-grid"><section class="inspector-section"><div class="eyebrow">${esc(item.directive_kind)}</div><h2>${esc(item.title)}</h2><p>№ ${esc(item.document_number || 'не указан')} · ${esc(item.issued_at || 'дата не указана')}</p><p>${esc(item.issuer_raw || '')}</p><button class="secondary-button" type="button" data-inspector-document="${esc(item.source_document_id)}">Открыть оригинал</button></section>
+  body.innerHTML = `<div class="work-inspector-grid"><section class="inspector-section"><div class="eyebrow">${esc(item.directive_kind)}</div><h2>${esc(item.title)}</h2><p>№ ${esc(item.document_number || 'не указан')} · ${esc(item.issued_at || 'дата не указана')}</p><p>${esc(item.issuer_raw || '')}</p><button class="secondary-button" type="button" data-inspector-document="${esc(item.source_document_id)}">Открыть оригинал</button>
+    <button class="secondary-button" type="button" data-work-open-directive="${esc(item.id)}">К распоряжению</button></section>
   <section class="inspector-section"><h3>Поручения</h3>${item.assignments.map((a)=>assignmentHtml(a, responsibilities[a.id], options)).join('') || '<div class="empty-state">Поручений не найдено.</div>'}</section></div>`;
   inspector.classList.remove('hidden'); q('#sheet-backdrop')?.classList.remove('hidden');
   loadWorkDocuments();
@@ -428,6 +429,11 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('[data-work-people-retry]')) loadWorkPeople(true);
   if (event.target.closest('[data-work-documents-retry]')) loadWorkDocuments();
   if (event.target.closest('[data-work-open-retry]') && workState.lastOpen) openWorkCard(workState.lastOpen.kind, workState.lastOpen.id);
+  const directive = event.target.closest('[data-work-open-directive]');
+  if (directive && window.kafedraOpenDirectiveArchive) {
+    q('#ux-inspector-close')?.click();
+    return window.kafedraOpenDirectiveArchive(directive.dataset.workOpenDirective);
+  }
   const card = event.target.closest('[data-work-id]');
   if (card) openWorkCard(card.dataset.workKind, card.dataset.workId);
 }, true);

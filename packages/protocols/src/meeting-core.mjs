@@ -196,6 +196,8 @@ export function listMeetings(database, workspaceId, options = 200) {
           AND ri.source_id = m.source_document_version_id) AS open_review_count
     FROM meetings m
     WHERE m.workspace_id = ?${periodWhere}
+      AND NOT EXISTS (SELECT 1 FROM document_versions v JOIN documents d ON d.id = v.document_id
+        WHERE v.id = m.source_document_version_id AND d.lifecycle_status <> 'active')
     ORDER BY COALESCE(m.meeting_date, '') DESC, m.created_at DESC
     ${query ? '' : 'LIMIT ?'}
   `, ...params);

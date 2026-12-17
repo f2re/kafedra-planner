@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-DIRECTIVES-387-V2>
     <Summary>One directive per intake with reversible point review and local recommendations.</Summary>
     <Problem>Independent uploads duplicate calendar dates. Pre-created entries suppress extraction. There is no actionable analysis for each point.</Problem>

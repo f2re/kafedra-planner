@@ -1,3 +1,4 @@
+import { assertWorkingItem } from './visibility.mjs';
 import { newId } from '../../core/src/ids.mjs';
 import { updateCalendarItem } from '../../calendar/src/service.mjs';
 import { addSearchFragment } from '../../storage/src/search.mjs';
@@ -98,11 +99,12 @@ function deleteSearchProjection(database, workspaceId, itemId) {
   `, workspaceId, itemId);
 }
 
-function syncMissingDateReview(database, row, now) {
+export function syncMissingDateReview(database, row, now, action = 'operator_correction') {
   const missing = database.all(`
     SELECT id, title, source_item_key
     FROM plan_items
     WHERE plan_id = ? AND starts_at IS NULL AND due_date IS NULL
+      AND NOT EXISTS (SELECT 1 FROM plan_item_relevance t WHERE t.plan_item_id = plan_items.id AND t.department_relevance = 'not_ours')
     ORDER BY source_item_key
   `, row.plan_id);
   const existing = database.get(`
@@ -118,7 +120,7 @@ function syncMissingDateReview(database, row, now) {
         UPDATE review_items
         SET status = 'resolved', resolved_at = ?, resolution_json = ?
         WHERE id = ?
-      `, now, JSON.stringify({ action: 'operator_correction', planId: row.plan_id }), existing.id);
+      `, now, JSON.stringify({ action, planId: row.plan_id }), existing.id);
     }
     return;
   }
@@ -304,6 +306,7 @@ function result(database, workspaceId, planId, itemId) {
 export function updatePlanItem(database, workspaceId, planId, itemId, body = {}, actorPersonId = null, now = new Date().toISOString()) {
   const current = context(database, workspaceId, planId, itemId);
   if (!current) fail('plan_item_not_found');
+  assertWorkingItem(database, workspaceId, itemId);
 
   const title = hasOwn(body, 'title') ? String(body.title || '').trim() : current.title;
   if (!title) fail('plan_item_title_required');
@@ -362,6 +365,7 @@ export function updatePlanItem(database, workspaceId, planId, itemId, body = {},
 export function undoPlanItemCorrection(database, workspaceId, planId, itemId, actorPersonId = null, now = new Date().toISOString()) {
   const current = context(database, workspaceId, planId, itemId);
   if (!current) fail('plan_item_not_found');
+  assertWorkingItem(database, workspaceId, itemId);
   const correction = latestUndoableCorrection(database, workspaceId, itemId);
   if (!correction) fail('plan_item_undo_unavailable');
 

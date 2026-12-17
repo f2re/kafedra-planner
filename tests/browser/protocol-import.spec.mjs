@@ -170,6 +170,11 @@ test('Протоколы: убрать неотправленный файл, а
   const archivedList = await (await page.request.get(`/api/protocol-imports?year=${year}`)).json();
   expect(archivedList.items).toHaveLength(1);
   expect(archivedList.items[0]).toMatchObject({ document_id: record.document_id, version_id: record.version_id, sha256: record.sha256, lifecycle_status: 'archived' });
+  await expect(saved.locator('[data-open-import-meeting]')).toHaveCount(0);
+  await expect(page.locator(`[data-meeting-id="${record.meeting_id}"]`)).toHaveCount(0);
+  const active = async () => (await (await page.request.get(`/api/meetings?year=${year}`)).json()).items;
+  expect((await active()).some(m => m.id === record.meeting_id)).toBe(false);
+  expect((await page.request.get(`/api/meetings/${record.meeting_id}`)).status()).toBe(409);
   const bytes = await (await page.request.get(record.original_url)).body();
   expect(bytes.equals(original)).toBeTruthy();
   await saved.getByRole('button', { name: 'Восстановить', exact: true }).click();
@@ -178,6 +183,7 @@ test('Протоколы: убрать неотправленный файл, а
   await expect(saved).toBeVisible();
   const restored = await (await page.request.get(`/api/meetings/${record.meeting_id}`)).json();
   expect(restored.protocol_number).toBe('190');
+  expect((await active()).some(m => m.id === record.meeting_id)).toBe(true);
   expect(restored.agenda).toHaveLength(1);
   expect(restored.agenda[0].decision_text).toContain('Принять информацию к сведению');
   await expect.poll(() => page.locator('#protocol-import-summary').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBeTruthy();

@@ -42,7 +42,7 @@ export function mountDirectivePoints(root, item, { api, escape, date, reload, op
   const offers = new Map();
 
   if (!points.length) {
-    const waiting = ['queued', 'processing', 'extracting'].includes(item.source_processing_status);
+    const waiting = item.status === 'active' && ['queued', 'processing', 'extracting'].includes(item.source_processing_status);
     const delay = options.delay || 1500;
     async function refresh(materialized = false) {
       if (!current()) return;
@@ -55,8 +55,13 @@ export function mountDirectivePoints(root, item, { api, escape, date, reload, op
       }
     }
     if (waiting) {
-      status.textContent = 'Файл сохранён. Выделяем поручения…';
-      timer = setTimeout(refresh, delay);
+      const progress = item.ocrProgress;
+      const total = progress?.totalPages || progress?.total;
+      const page = progress?.page || progress?.processed;
+      status.textContent = page
+        ? `Файл сохранён. Распознаём страницу ${page}${total ? ` из ${total}` : ''}…${progress.failed ? ` С ошибками — ${progress.failed}.` : ''}`
+        : 'Файл сохранён. Выделяем поручения…';
+      timer = setTimeout(refresh, progress ? Math.min(3000, delay) : delay);
     } else {
       status.textContent = item.source_processing_status === 'failed'
         ? 'Не удалось распознать текст. Откройте исходник или повторите обработку в документах.'
@@ -140,6 +145,7 @@ export function mountDirectivePoints(root, item, { api, escape, date, reload, op
     row.querySelector('[data-point-feedback]').textContent = '';
     row.querySelector('[data-point-feedback]').insertAdjacentHTML('beforebegin', `
       <form class="directive-form" data-point-form>
+        <label class="full"><span>Текст пункта</span><textarea name="instructionText" rows="4" required>${escape(point.instruction_text)}</textarea></label>
         ${select('executorPersonId', 'Ответственный', point.executorName)}
         ${select('controllerPersonId', 'Контролирующий', point.controllerName)}
         <label><span>Срок</span><input type="date" name="dueDate" value="${escape(point.due_date)}" ${point.due_date ? 'required' : ''}></label>
@@ -148,12 +154,12 @@ export function mountDirectivePoints(root, item, { api, escape, date, reload, op
         </div>
       </form>`);
     const form = row.querySelector('form');
-    form.querySelector('select').focus();
+    form.querySelector('textarea').focus();
     form.onsubmit = event => {
       event.preventDefault();
       const changes = {};
       for (const [key, value] of new FormData(form)) {
-        const prior = key === 'dueDate' ? point.due_date : point[key];
+        const prior = key === 'dueDate' ? point.due_date : key === 'instructionText' ? point.instruction_text : point[key];
         if (value !== (prior || '')) changes[key] = value || null;
       }
       if (Object.keys(changes).length) save(point, row, changes);
@@ -174,7 +180,7 @@ export function mountDirectivePoints(root, item, { api, escape, date, reload, op
     row.setAttribute('data-saving', '');
     const feedback = row.querySelector('[data-point-feedback]');
     feedback.textContent = 'Сохраняем…';
-    const controls = row.querySelectorAll('input,select,button');
+    const controls = row.querySelectorAll('input,select,textarea,button');
     controls.forEach(control => { control.disabled = true; });
     try {
       const result = await api(`${path}/${encodeURIComponent(point.id)}`, {
@@ -188,7 +194,7 @@ export function mountDirectivePoints(root, item, { api, escape, date, reload, op
       Object.assign(point, result.point);
       offers.delete(point.id);
       render(point, row);
-      if (!hidden(point) && offer) {
+      if (!hidden(point) && offer && !Object.hasOwn(changes, 'instructionText')) {
         const remaining = { ...offer.suggestion };
         for (const key of Object.keys(changes)) delete remaining[key];
         showOffer(point, remaining, row.querySelector('[data-point-suggestion]'), true);

@@ -54,12 +54,12 @@ function reviewText(item) {
 
 function itemActions(item) {
   const actions = [];
-  if (item.meeting_id) {
+  if (item.meeting_id && !protocolImportIsArchived(item)) {
     actions.push(`<button class="link-button" type="button" data-open-import-meeting="${escMeeting(item.meeting_id)}">${item.state === 'needs_review' ? 'Исправить' : 'Открыть'}</button>`);
-  } else if (item.document_id) {
+  } else if (item.document_id && item.canEdit && !protocolImportIsArchived(item)) {
     actions.push(`<button class="link-button" type="button" data-fix-unparsed-protocol="${escMeeting(item.document_id)}" title="Ввести реквизиты заседания и создать карточку">Ввести реквизиты</button>`);
   }
-  if (item.document_id && !protocolImportIsArchived(item) && ['failed', 'needs_review'].includes(item.state)) {
+  if (item.document_id && item.canEdit && !protocolImportIsArchived(item) && ['failed', 'needs_review'].includes(item.state)) {
     actions.push(`<button class="link-button" type="button" data-reprocess-document="${escMeeting(item.document_id)}">Повторить распознавание</button>`);
   }
   if (!item.document_id && item.state === 'failed' && item.file) {
@@ -76,17 +76,23 @@ export function renderProtocolImports() {
   if (!root) return;
   const allItems = mergeItems();
   const items = selectProtocolImportItems(allItems, meetingsState.selectedYear);
-  const archiveView = protocolImportView() === 'archived';
+  const archiveView = protocolImportView() !== 'active';
+  const trash = protocolImportView() === 'deleted';
   const callbacks = {
     render: renderProtocolImports,
-    refresh: async () => { await Promise.all([loadProtocolImports(), loadMeetings()]); },
+    refresh: async changed => {
+      if (changed?.meeting_id && protocolImportIsArchived(changed) && changed.meeting_id === meetingsState.selectedMeetingId) {
+        meetingsState.selectedMeetingId = null;
+      }
+      await Promise.all([loadProtocolImports(), loadMeetings()]);
+    },
     dismissLocal: (id) => { meetingsState.localProtocolUploads = meetingsState.localProtocolUploads.filter((item) => item.id !== id); }
   };
   const summary = summaryFor(items);
   if (!items.length) {
     root.innerHTML = `
       <div class="protocol-import-empty">
-        <strong>${archiveView ? `Архив за ${escMeeting(meetingsState.selectedYear)} год пуст` : `Протоколы за ${escMeeting(meetingsState.selectedYear)} год: нет активных загрузок`}</strong>
+        <strong>${trash ? `Корзина за ${escMeeting(meetingsState.selectedYear)} год пуста` : archiveView ? `Архив за ${escMeeting(meetingsState.selectedYear)} год пуст` : `Протоколы за ${escMeeting(meetingsState.selectedYear)} год: нет активных загрузок`}</strong>
         <span>${archiveView ? 'Убранные файлы сохраняются здесь и могут быть восстановлены.' : 'Можно выбрать сразу все DOCX, ODT, PDF и TXT. Ошибка одного файла не остановит остальные.'}</span>
       </div>`;
     renderProtocolImportLifecycle(root, allItems, items, callbacks);
@@ -96,7 +102,7 @@ export function renderProtocolImports() {
   const batchState = uploadCountsText(protocolUploadCounts(summary));
   root.innerHTML = `
     <div class="protocol-import-head">
-      <div><strong>${archiveView ? 'Архив протоколов' : 'Импорт'} за ${escMeeting(meetingsState.selectedYear)} год</strong><span>${summary.total} файлов${archiveView ? '' : ` · ${escMeeting(batchState)}`}</span></div>
+      <div><strong>${trash ? 'Корзина протоколов' : archiveView ? 'Архив протоколов' : 'Импорт'} за ${escMeeting(meetingsState.selectedYear)} год</strong><span>${summary.total} файлов${archiveView ? '' : ` · ${escMeeting(batchState)}`}</span></div>
       ${archiveView ? '' : `<div class="protocol-import-counters" aria-label="Состояние импорта">
         <span class="protocol-counter ready">${summary.ready} готово</span>
         <span class="protocol-counter review">${summary.needs_review} проверить</span>
@@ -122,7 +128,7 @@ export function renderProtocolImports() {
 
 function schedulePoll() {
   clearTimeout(pollTimer);
-  const active = (meetingsState.protocolImports.items || []).some((item) => item.state === 'processing')
+  const active = (meetingsState.protocolImports.items || []).some(item => item.state === 'processing' && !protocolImportIsArchived(item))
     || meetingsState.localProtocolUploads.some((item) => item.year === meetingsState.selectedYear && ['uploading', 'processing'].includes(item.state));
   if (!active || !meetingsState.active) return;
   pollTimer = setTimeout(() => {
@@ -170,7 +176,8 @@ async function uploadProtocol(local, workspaceId) {
     local.version_id = data.versionId;
     local.state = ['processed', 'needs_review', 'failed'].includes(data.status)
       ? (data.status === 'processed' ? 'ready' : data.status) : 'processing';
-    if ((meetingsState.protocolImports.items || []).some((item) => item.document_id === data.documentId && protocolImportIsArchived(item))) archivedUploadNotice();
+    const existing = (meetingsState.protocolImports.items || []).find(item => item.document_id === data.documentId);
+    if (existing && protocolImportIsArchived(existing)) archivedUploadNotice(existing);
   } catch (error) {
     local.state = 'failed';
     local.extraction_error = error.message;

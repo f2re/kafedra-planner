@@ -23,6 +23,7 @@ function mappedError(cause) {
   const code = String(cause?.code || cause?.message || cause);
   const messages = {
     plan_source_plan_not_found: ['План не найден.', 404],
+    plan_source_row_hidden: ['Сначала верните скрытые пункты этой строки.', 409],
     plan_source_row_not_found: ['Исходная строка плана не найдена.', 404],
     plan_source_tasks_required: ['Добавьте хотя бы одну задачу из выбранной строки.', 400],
     plan_source_tasks_too_many: ['Одну строку можно разделить не более чем на 20 задач за один раз.', 400],

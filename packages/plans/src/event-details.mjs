@@ -1,3 +1,4 @@
+import { activePlanSql, visibleItemSql } from './visibility.mjs';
 import { AppError } from '../../core/src/errors.mjs';
 import { newId } from '../../core/src/ids.mjs';
 import { requireAuthenticated } from '../../auth/src/policy.mjs';
@@ -6,7 +7,7 @@ import { getEventTemplateVersion, normalizeEventCustomValues } from './event-tem
 
 function fail(code, message, status = 400, details) { throw new AppError(code, message, status, details); }
 function source(database, workspaceId, id) {
-  const row = database.get(`SELECT pi.id,pi.status,p.status AS plan_status FROM plan_items pi
+  const row = database.get(`SELECT pi.id,pi.status,CASE WHEN ${activePlanSql} AND ${visibleItemSql} THEN 'active' END AS plan_status FROM plan_items pi
     JOIN plans p ON p.id=pi.plan_id WHERE p.workspace_id=? AND pi.id=?`, workspaceId, id);
   if (!row) fail('plan_item_not_found', 'Мероприятие не найдено.', 404);
   return row;

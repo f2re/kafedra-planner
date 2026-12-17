@@ -144,6 +144,12 @@ export function createMeetingsRouter({ database, config }) {
     const actorPersonId = request.auth?.personId || null;
 
     try {
+      const target = meetingMatch || agendaCollectionMatch || agendaItemMatch || agendaMoveMatch || agendaTransferMatch || documentsMatch;
+      if (target && database.get(`SELECT 1 FROM meetings m
+        JOIN document_versions v ON v.id = m.source_document_version_id JOIN documents d ON d.id = v.document_id
+        WHERE m.workspace_id = ? AND m.id = ? AND d.lifecycle_status <> 'active'`, workspace.id, decodeURIComponent(target[1]))) {
+        throw new AppError('meeting_source_inactive', 'Сначала восстановите протокол в разделе загрузок.', 409);
+      }
       if (method === 'GET' && path === '/api/meeting-settings') {
         listMeetingTemplateCatalog(database, workspace.id);
         return sendJson(response, 200, {

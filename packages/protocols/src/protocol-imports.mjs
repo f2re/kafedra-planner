@@ -71,10 +71,14 @@ function itemState(row, meeting, reviews) {
   return 'processing';
 }
 
-export function listProtocolImports(database, workspaceId, yearValue, limit = 500, offset = 0) {
+export function listProtocolImports(database, workspaceId, yearValue, limit = 500, offset = 0, canRead = null) {
   const year = normalizeProtocolImportYear(yearValue);
   const safeLimit = Math.min(1000, Math.max(1, Math.trunc(Number(limit)) || 500));
   const safeOffset = Math.max(0, Number.isSafeInteger(Number(offset)) ? Number(offset) : 0);
+  const accessible = canRead ? database.all(`SELECT d.id FROM documents d
+    JOIN document_versions dv ON dv.id = d.current_version_id
+    WHERE d.workspace_id = ? AND dv.upload_key LIKE ?`, workspaceId, `protocol-year:${year}:%`)
+    .map(row => row.id).filter(canRead) : null;
   const rows = database.all(`
     SELECT d.id AS document_id, d.title, d.document_type, d.status AS document_status,
       d.lifecycle_status, d.archived_at, d.archive_reason,
@@ -86,9 +90,10 @@ export function listProtocolImports(database, workspaceId, yearValue, limit = 50
     JOIN document_versions dv ON dv.id = d.current_version_id
     JOIN file_blobs fb ON fb.sha256 = dv.blob_sha256
     WHERE d.workspace_id = ? AND dv.upload_key LIKE ?
+      AND (? IS NULL OR d.id IN (SELECT value FROM json_each(?)))
     ORDER BY dv.uploaded_at DESC, dv.id DESC
     LIMIT ? OFFSET ?
-  `, workspaceId, `protocol-year:${year}:%`, safeLimit, safeOffset);
+  `, workspaceId, `protocol-year:${year}:%`, accessible ? 1 : null, JSON.stringify(accessible), safeLimit, safeOffset);
 
   const items = rows.map((row) => {
     const extraction = latestExtraction(database, row.version_id);
@@ -117,7 +122,7 @@ export function listProtocolImports(database, workspaceId, yearValue, limit = 50
 
   const summary = { total: items.length, ready: 0, needs_review: 0, failed: 0, processing: 0 };
   for (const item of items) summary[item.state] += 1;
-  const totalFiles = Number(database.get(`SELECT COUNT(*) AS n FROM documents d JOIN document_versions dv ON dv.id=d.current_version_id
+  const totalFiles = accessible?.length ?? Number(database.get(`SELECT COUNT(*) AS n FROM documents d JOIN document_versions dv ON dv.id=d.current_version_id
     WHERE d.workspace_id=? AND dv.upload_key LIKE ?`, workspaceId, `protocol-year:${year}:%`)?.n || 0);
   return { year, workspaceId, items, summary, totalFiles, offset:safeOffset, hasMore:safeOffset + items.length < totalFiles };
 }

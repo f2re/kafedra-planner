@@ -287,6 +287,10 @@ async function renderEditor(focusEditor = false) {
     editor.innerHTML = '<div class="plan-source-editor-empty"><strong>Выберите строку слева</strong></div>';
     return;
   }
+  if (row.lockedByExclusion) {
+    editor.innerHTML = '<p class="plans-helper">Часть задач скрыта. Чтобы заново разобрать строку, верните их в разделе «Отбор для кафедры». Отдельные задачи можно исправить в таблице ниже.</p>';
+    return;
+  }
   try {
     await loadPeople();
   } catch {
@@ -448,7 +452,7 @@ async function loadForCurrentPlan() {
     sourceRowState.planId = planId;
     sourceRowState.plan = plan;
     sourceRowState.selectedRowId = null;
-    if (!plan.source_document_id) return;
+    if (!plan.source_document_id || !plan.canEdit) return;
     const payload = await api(`/api/plans/${encodeURIComponent(planId)}/source-rows`);
     if (currentPlanId() !== planId) return;
     sourceRowState.payload = payload;

@@ -17,6 +17,7 @@ import { createPeriodicTasksRouter } from './periodic-tasks-router.mjs';
 import { createPeriodicTaskCompletionRouter } from './periodic-task-completion-router.mjs';
 import { createSearchRouter } from './search-router.mjs';
 import { createDocumentReprocessRouter } from './document-reprocess-router.mjs';
+import { createOcrCorrectionsRouter } from './ocr-corrections-router.mjs';
 import { createAuthRouter } from './auth-router.mjs';
 import { createAccessRouter } from './access-router.mjs';
 import { createOrganizationRouter } from './organization-router.mjs';
@@ -37,6 +38,7 @@ import { sendError, serveStatic } from './http-utils.mjs';
 export function createApp({ database, config, logger }) {
   const authRouter = createAuthRouter({ database, config, logger });
   const lifecycleRouter = createLifecycleRouter({ database, config, logger });
+  const ocrCorrectionsRouter = createOcrCorrectionsRouter({ database, config });
   const accessRouter = createAccessRouter({ database, config, logger });
   const directiveArchiveRouter = createDirectiveArchiveRouter({ database, config, logger });
   const uiPreferencesRouter = createUiPreferencesRouter({ database, config, logger });
@@ -58,7 +60,7 @@ export function createApp({ database, config, logger }) {
   const scienceLifecycleRouter = createScienceLifecycleRouter({ database, logger });
   const scienceImportRouter020 = createScienceImportRouter020({ database });
   const scienceReportsRouter = createScienceReportsRouter({ database, config, logger });
-  const academicPerformanceRouter = createAcademicPerformanceRouter({ database, logger });
+  const academicPerformanceRouter = createAcademicPerformanceRouter({ database, config, logger });
   const assistantRouter = createAssistantRouter({ database, config, logger });
   const folderSyncRouter = createFolderSyncRouter({ database, config, logger });
   const planFactRouter = createPlanFactRouter({ database, config, logger });
@@ -85,6 +87,7 @@ export function createApp({ database, config, logger }) {
         if (!authHandled && !response.headersSent) {
           authorizeApiRequest(request.auth, url.pathname);
           assertMonthlyExportDocumentRequest(database, request.auth, url.pathname, request.method);
+          if (await ocrCorrectionsRouter(request, response, url) || response.headersSent) return;
           const lifecycleHandled = await lifecycleRouter(request, response, url, requestId);
           if (lifecycleHandled || response.headersSent) return;
           const preferencesHandled = await uiPreferencesRouter(request, response, url, requestId);

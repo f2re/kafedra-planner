@@ -1,6 +1,8 @@
 import { distinctDirectiveDates } from '../../../packages/directive-archive/src/copies.mjs';
 import { AppError } from '../../../packages/core/src/errors.mjs';
-import { getPlan, listPlans, planItemAudience } from '../../../packages/plans/src/service.mjs';
+import { workingPlan } from '../../../packages/plans/src/queries.mjs';
+import { planRelevance } from '../../../packages/plans/src/relevance.mjs';
+import { listPlans, planItemAudience } from '../../../packages/plans/src/service.mjs';
 import { assertPlanItemAccess, resolvePlanAccess, resolvePlanItemAccess } from '../../../packages/plans/src/access.mjs';
 import {
   analyzePlanTemplate, createPlanTemplate, generatePlanDocument,
@@ -233,15 +235,23 @@ export function createPlansRouter({ database, config }) {
       });
     }
 
+    const relevanceRoute = path.match(/^\/api\/plans\/([^/]+)\/relevance$/);
+    if (relevanceRoute && ['GET', 'PATCH', 'POST'].includes(method)) {
+      const input = method === 'GET' ? null : await readJson(request);
+      const result = planRelevance(database, workspace.id, decodeURIComponent(relevanceRoute[1]), context, method, input, config);
+      return sendJson(response, 200, result);
+    }
     const planMatch = path.match(/^\/api\/plans\/([^/]+)$/);
     if (method === 'GET' && planMatch) {
       const planId = decodeURIComponent(planMatch[1]);
       const access = resolvePlanAccess(database, workspace.id, context, planId, 'read');
       if (access.notFound) throw new AppError('plan_not_found', 'План не найден.', 404);
       if (!access.allowed) throw new AppError('plan_access_forbidden', 'Нет доступа к этому плану.', 403);
-      const plan = getPlan(database, workspace.id, planId);
+      const plan = workingPlan(database, workspace.id, planId);
       if (!plan) throw new AppError('plan_not_found', 'План не найден.', 404);
-      return sendJson(response, 200, plan);
+      const canEdit = plan.status === 'active' && (!plan.source_document_id || plan.source_lifecycle_status === 'active')
+        && resolvePlanAccess(database, workspace.id, context, planId, 'edit').allowed;
+      return sendJson(response, 200, { ...plan, canEdit });
     }
 
     if (method === 'GET' && path === '/api/calendar') {

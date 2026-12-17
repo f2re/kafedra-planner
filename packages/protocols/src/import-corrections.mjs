@@ -48,7 +48,7 @@ export function correctProtocolMetadata(database,workspaceId,documentId,input,ac
   return database.transaction(() => {
     const {source,meeting}=protocolImportSource(database,workspaceId,documentId);
     if (source.id !== input.documentVersionId) throw new AppError('protocol_source_changed','Версия документа изменилась. Откройте правку заново.',409);
-    if (source.lifecycle_status === 'archived') throw new AppError('protocol_source_archived','Документ находится в архиве. Сначала восстановите его.',409);
+    if (source.lifecycle_status !== 'active') throw new AppError('protocol_source_archived','Сначала восстановите документ.',409);
     const uploadAgeMs = source.uploaded_at ? (Date.now() - new Date(source.uploaded_at).getTime()) : 0;
     if (['queued','extracting'].includes(source.processing_status) && !input.force && uploadAgeMs < 25000) {
       throw new AppError('protocol_processing','Документ ещё обрабатывается. Дождитесь результата перед правкой.',409);

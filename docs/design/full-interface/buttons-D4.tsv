@@ -1,32 +1,36 @@
 id	source	context	label	acceptance	status
-UI-a0bd1e3f7c	public/directive-archive-next.js:107:20	ensureDirectiveArchiveUi	динамическая подпись	C01	запланировано
-UI-1ca9e8029c	public/directive-archive-next.js:116:20	ensureDirectiveArchiveUi	динамическая подпись	C01	запланировано
-UI-b099047f9f	public/directive-archive-next.js:133:13	ensureDirectiveArchiveUi	Добавить распоряжение	C01	запланировано
-UI-5a96c3dfcb	public/directive-archive-next.js:143:11	ensureDirectiveArchiveUi	Сбросить	C01	запланировано
-UI-704796e69b	public/directive-archive-next.js:153:11	ensureDirectiveArchiveUi	Список	C01	запланировано
-UI-f724274d60	public/directive-archive-next.js:154:11	ensureDirectiveArchiveUi	Календарь	C01	запланировано
-UI-031874a77d	public/directive-archive-next.js:270:5	renderDirectiveList / callback@269	{dynamic} {dynamic} {dynamic} {dynamic} {dynamic}	C01	запланировано
-UI-8be87cd7ba	public/directive-archive-next.js:327:66	materialCard	Убрать	C02	запланировано
-UI-7f9b6ef847	public/directive-archive-next.js:353:27	renderDirectiveDetail	Изменить	C01	запланировано
-UI-42e431c200	public/directive-archive-next.js:366:141	renderDirectiveDetail	Добавить материал	C01	запланировано
-UI-5c92ff9be7	public/directive-archive-next.js:411:44	renderDirectiveCalendar / callback@411	{dynamic} · {dynamic}	C01	запланировано
-UI-3716d2ba97	public/directive-archive-next.js:420:83	renderDirectiveCalendar	‹	C01	запланировано
-UI-e25f751352	public/directive-archive-next.js:420:163	renderDirectiveCalendar	Сегодня	C01	запланировано
-UI-afa7b5d465	public/directive-archive-next.js:420:255	renderDirectiveCalendar	›	C01	запланировано
-UI-a807879db0	public/directive-archive-next.js:452:101	openAddDirective	×	C01	запланировано
-UI-5a0f20f6f5	public/directive-archive-next.js:464:13	openAddDirective	Отмена	C01	запланировано
-UI-b54f1ba7be	public/directive-archive-next.js:464:102	openAddDirective	Сохранить распоряжение	C01	запланировано
-UI-adca2ecd0a	public/directive-archive-next.js:475:100	openEditDirective	×	C01	запланировано
-UI-a2cae1f405	public/directive-archive-next.js:486:13	openEditDirective	Отмена	C01	запланировано
-UI-e439dfaf7b	public/directive-archive-next.js:486:102	openEditDirective	Сохранить изменения	C01	запланировано
-UI-ab1a85fb30	public/directive-archive-next.js:496:128	openAddMaterial	×	C01	запланировано
-UI-2140c50c0f	public/directive-archive-next.js:505:13	openAddMaterial	Отмена	C01	запланировано
-UI-ca3a357151	public/directive-archive-next.js:505:102	openAddMaterial	Прикрепить материал	C01	запланировано
+UI-5ea5b7a7ec	public/directive-archive-next.js:109:20	ensureDirectiveArchiveUi	динамическая подпись	C01	запланировано
+UI-90eb74f0b8	public/directive-archive-next.js:118:20	ensureDirectiveArchiveUi	динамическая подпись	C01	запланировано
+UI-c85dc17e13	public/directive-archive-next.js:135:13	ensureDirectiveArchiveUi	Добавить распоряжение	C01	запланировано
+UI-0f788d14c0	public/directive-archive-next.js:145:11	ensureDirectiveArchiveUi	Сбросить	C01	запланировано
+UI-7d2c3829ea	public/directive-archive-next.js:156:13	ensureDirectiveArchiveUi	В работе	C01	запланировано
+UI-7b52d45827	public/directive-archive-next.js:157:13	ensureDirectiveArchiveUi	Архив	C02	запланировано
+UI-356509fbff	public/directive-archive-next.js:158:13	ensureDirectiveArchiveUi	Корзина	C02	запланировано
+UI-8a769c7491	public/directive-archive-next.js:161:11	ensureDirectiveArchiveUi	Список	C01	запланировано
+UI-7638e9ed4d	public/directive-archive-next.js:162:11	ensureDirectiveArchiveUi	Календарь	C01	запланировано
+UI-3bc178a0e8	public/directive-archive-next.js:285:5	renderDirectiveList / callback@283	{dynamic} {dynamic} {dynamic} {dynamic} {dynamic}	C01	запланировано
+UI-cf762e1006	public/directive-archive-next.js:344:66	materialCard	Убрать	C02	запланировано
+UI-217ec13d86	public/directive-archive-next.js:373:45	renderDirectiveDetail	Изменить	C01	запланировано
+UI-fe2a7b4e08	public/directive-archive-next.js:374:27	renderDirectiveDetail	Исправить текст	C01	запланировано
+UI-39ee78f128	public/directive-archive-next.js:391:141	renderDirectiveDetail	Добавить материал	C01	запланировано
+UI-4597323af2	public/directive-archive-next.js:437:44	renderDirectiveCalendar / callback@437	{dynamic} · {dynamic}	C01	запланировано
+UI-28cccc0d59	public/directive-archive-next.js:446:83	renderDirectiveCalendar	‹	C01	запланировано
+UI-129bde3b96	public/directive-archive-next.js:446:163	renderDirectiveCalendar	Сегодня	C01	запланировано
+UI-f612a699bc	public/directive-archive-next.js:446:255	renderDirectiveCalendar	›	C01	запланировано
+UI-934e5fc43c	public/directive-archive-next.js:482:101	openAddDirective	×	C01	запланировано
+UI-4539a01f66	public/directive-archive-next.js:494:13	openAddDirective	Отмена	C01	запланировано
+UI-cc56309417	public/directive-archive-next.js:494:102	openAddDirective	Сохранить распоряжение	C01	запланировано
+UI-849ec70dfa	public/directive-archive-next.js:505:100	openEditDirective	×	C01	запланировано
+UI-4aa5508376	public/directive-archive-next.js:516:13	openEditDirective	Отмена	C01	запланировано
+UI-bbea7aa581	public/directive-archive-next.js:516:102	openEditDirective	Сохранить изменения	C01	запланировано
+UI-7aa49d4900	public/directive-archive-next.js:526:128	openAddMaterial	×	C01	запланировано
+UI-3ba26d2488	public/directive-archive-next.js:535:13	openAddMaterial	Отмена	C01	запланировано
+UI-2d01e9a8a0	public/directive-archive-next.js:535:102	openAddMaterial	Прикрепить материал	C01	запланировано
 UI-291cbb322d	public/directive-points.js:6:11	button	{dynamic}	C01	запланировано
 UI-f142983c94	public/directive-points.js:29:7	mountDirectivePoints	Разобрать пункты с ИИ	C01	запланировано
-UI-e6866f1e93	public/directive-points.js:147:11	edit	Сохранить пункт	C01	запланировано
+UI-3f9143d9bf	public/directive-points.js:153:11	edit	Сохранить пункт	C01	запланировано
 UI-599b3525f0	public/periodic-completion-next.js:61:5	renderAction	{dynamic}	C01	запланировано
-UI-db3e66c896	public/preview-next.js:75:7	renderPreview	Сопроводительные	C01	запланировано
+UI-1ca3e81d26	public/preview-next.js:66:29	renderPreview	Сопроводительные	C01	запланировано
 UI-2c59213195	public/standalone-assignment-next.js:111:13	progressActions	Вернуть в работу	C01	запланировано
 UI-e563c11231	public/standalone-assignment-next.js:114:5	progressActions	Выполнено	C01	запланировано
 UI-cb12b95b1f	public/standalone-assignment-next.js:115:5	progressActions	Сохранить заметку	C01	запланировано
@@ -38,10 +42,10 @@ UI-12fd19537c	public/structure-next.js:73:14	renderSpreadsheet / callback@70 / c
 UI-8b400f4600	public/structure-next.js:89:13	renderPdf / callback@83	{dynamic}	C01	запланировано
 UI-0b6258f424	public/structure-next.js:101:66	renderFacets / callback@101	Страница {dynamic}	C01	запланировано
 UI-e03fbb1f99	public/structure-next.js:102:69	renderFacets / callback@102	{dynamic}	C01	запланировано
-UI-22da81c7ca	public/structure-next.js:143:46	renderExtractions / callback@135 / callback@137	Показать источник	C01	запланировано
-UI-cab510e122	public/structure-next.js:143:191	renderExtractions / callback@135 / callback@137	Исправить	C01	запланировано
-UI-0c764b9655	public/structure-next.js:148:51	renderExtractions / callback@135 / callback@137	Отмена	C01	запланировано
-UI-81670fe423	public/structure-next.js:148:129	renderExtractions / callback@135 / callback@137	Сохранить	C01	запланировано
+UI-14cf65e75e	public/structure-next.js:143:46	renderExtractions / callback@135 / callback@137	Показать источник	C01	запланировано
+UI-575c1fa302	public/structure-next.js:143:204	renderExtractions / callback@135 / callback@137	Исправить	C01	запланировано
+UI-99f323a2d1	public/structure-next.js:148:51	renderExtractions / callback@135 / callback@137	Отмена	C01	запланировано
+UI-8ca75dbceb	public/structure-next.js:148:129	renderExtractions / callback@135 / callback@137	Сохранить	C01	запланировано
 UI-072d2be922	public/supporting-documents-next.js:117:9	supportingList / callback@107	Убрать связь	C01	запланировано
 UI-238725f308	public/supporting-documents-next.js:132:7	showSupportingModal	Закрыть	C01	запланировано
 UI-5acf8b052d	public/supporting-documents-next.js:153:11	showSupportingModal	Закрыть	C01	запланировано
@@ -59,7 +63,8 @@ UI-0ff3bf2976	public/work-next.js:182:122	loadWorkDocuments	Повторить	C
 UI-ba9245eaeb	public/work-next.js:297:141	responsibilityEditor	Повторить	C01	запланировано
 UI-f35e8d3a43	public/work-next.js:311:48	responsibilityEditor	Сохранить ответственность	C01	запланировано
 UI-f3037db67f	public/work-next.js:331:304	showDirective	Открыть оригинал	C01	запланировано
-UI-d2e62c2dcd	public/work-next.js:362:39	assignmentProgressPanel	{dynamic}	C01	запланировано
-UI-0dae2a7f29	public/work-next.js:381:860	assignmentHtml	Приложить отчёт	C01	запланировано
-UI-531983b0a3	public/work-next.js:417:46	showPeriodicTask	Сохранить изменения	C01	запланировано
-UI-0fadac1722	public/work-next.js:419:372	showPeriodicTask	Повторить	C01	запланировано
+UI-f25d2be771	public/work-next.js:332:5	showDirective	К распоряжению	C01	запланировано
+UI-6da3a53929	public/work-next.js:363:39	assignmentProgressPanel	{dynamic}	C01	запланировано
+UI-afe65cfcc9	public/work-next.js:382:860	assignmentHtml	Приложить отчёт	C01	запланировано
+UI-8833a0b242	public/work-next.js:418:46	showPeriodicTask	Сохранить изменения	C01	запланировано
+UI-16997d78df	public/work-next.js:420:372	showPeriodicTask	Повторить	C01	запланировано

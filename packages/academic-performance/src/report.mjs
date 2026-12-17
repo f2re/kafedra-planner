@@ -20,7 +20,8 @@ function selectedRuns(database, workspaceId, {
     'agi.workspace_id = ?',
     "agi.processing_status IN ('completed', 'completed_with_review')",
     "agi.lifecycle_status = 'active'",
-    'agi.is_current = 1'
+    'agi.is_current = 1',
+    "doc.lifecycle_status = 'active'"
   ];
   const params = [workspaceId];
   if (ids.length) {
@@ -43,6 +44,8 @@ function selectedRuns(database, workspaceId, {
     SELECT agi.id AS import_id, ag.code AS group_code,
       ap.academic_year, ap.semester
     FROM academic_grade_imports agi
+    JOIN document_versions dv ON dv.id = agi.source_document_version_id
+    JOIN documents doc ON doc.id = dv.document_id
     JOIN academic_groups ag ON ag.id = agi.group_id
     JOIN academic_periods ap ON ap.id = agi.period_id
     WHERE ${clauses.join(' AND ')}
@@ -69,17 +72,18 @@ function aggregateRows(database, workspaceId, runs) {
   const ids = runs.map((run) => run.import_id);
   const placeholders = ids.map(() => '?').join(',');
   const rows = database.all(`
-    SELECT agi.id AS import_id, ag.code AS group_code,
+    SELECT json_group_array(DISTINCT agi.id) AS import_ids,
+      json_group_array(DISTINCT ag.code) AS groups,
       ap.academic_year, ap.semester,
       ad.id AS discipline_id, ad.name AS discipline,
       COUNT(DISTINCT agr.membership_id) AS students_with_values,
       COUNT(agr.id) AS recorded_values,
-      SUM(agr.grade_category = 'excellent') AS excellent,
-      SUM(agr.grade_category = 'good') AS good,
-      SUM(agr.grade_category = 'satisfactory') AS satisfactory,
-      SUM(agr.grade_category = 'unsatisfactory') AS unsatisfactory,
-      SUM(agr.grade_category = 'not_attested') AS not_attested,
-      SUM(agr.grade_category = 'unknown') AS needs_review,
+      COUNT(*) FILTER (WHERE agr.grade_category = 'excellent') AS excellent,
+      COUNT(*) FILTER (WHERE agr.grade_category = 'good') AS good,
+      COUNT(*) FILTER (WHERE agr.grade_category = 'satisfactory') AS satisfactory,
+      COUNT(*) FILTER (WHERE agr.grade_category = 'unsatisfactory') AS unsatisfactory,
+      COUNT(*) FILTER (WHERE agr.grade_category = 'not_attested') AS not_attested,
+      COUNT(*) FILTER (WHERE agr.grade_category = 'unknown') AS needs_review,
       COUNT(agr.numeric_value) AS numeric_count,
       COALESCE(SUM(agr.numeric_value), 0) AS numeric_sum
     FROM academic_grade_imports agi
@@ -88,54 +92,14 @@ function aggregateRows(database, workspaceId, runs) {
     JOIN academic_grade_import_disciplines agid ON agid.import_id = agi.id
     JOIN academic_disciplines ad ON ad.id = agid.discipline_id
     LEFT JOIN academic_grade_records agr
-      ON agr.import_id = agi.id AND agr.discipline_id = ad.id
+      ON agr.import_id = agi.id AND agr.discipline_id = ad.id AND agr.column_no = agid.source_column
     WHERE agi.workspace_id = ? AND agi.id IN (${placeholders})
-    GROUP BY agi.id, ag.code, ap.academic_year, ap.semester, ad.id, ad.name
+    GROUP BY ap.academic_year, ap.semester, ad.id, ad.name
   `, workspaceId, ...ids);
 
-  const aggregated = new Map();
-  for (const row of rows) {
-    const key = `${row.academic_year}\u0000${Number(row.semester)}\u0000${row.discipline_id}`;
-    if (!aggregated.has(key)) {
-      aggregated.set(key, {
-        academic_year: row.academic_year,
-        semester: Number(row.semester),
-        discipline_id: row.discipline_id,
-        discipline: row.discipline,
-        import_ids: [],
-        groups: [],
-        group_count: 0,
-        students_with_values: 0,
-        recorded_values: 0,
-        excellent: 0,
-        good: 0,
-        satisfactory: 0,
-        unsatisfactory: 0,
-        not_attested: 0,
-        needs_review: 0,
-        numeric_count: 0,
-        numeric_sum: 0,
-        average_grade: null
-      });
-    }
-    const target = aggregated.get(key);
-    target.import_ids.push(row.import_id);
-    target.groups.push(row.group_code);
-    target.students_with_values += Number(row.students_with_values || 0);
-    target.recorded_values += Number(row.recorded_values || 0);
-    target.excellent += Number(row.excellent || 0);
-    target.good += Number(row.good || 0);
-    target.satisfactory += Number(row.satisfactory || 0);
-    target.unsatisfactory += Number(row.unsatisfactory || 0);
-    target.not_attested += Number(row.not_attested || 0);
-    target.needs_review += Number(row.needs_review || 0);
-    target.numeric_count += Number(row.numeric_count || 0);
-    target.numeric_sum += Number(row.numeric_sum || 0);
-  }
-
-  return [...aggregated.values()].map((row) => {
-    row.import_ids = [...new Set(row.import_ids)];
-    row.groups = [...new Set(row.groups)].sort((left, right) => left.localeCompare(right, 'ru'));
+  return rows.map(row => {
+    row.import_ids = JSON.parse(row.import_ids);
+    row.groups = JSON.parse(row.groups).sort((left, right) => left.localeCompare(right, 'ru'));
     row.group_count = row.groups.length;
     row.average_grade = row.numeric_count
       ? Number((row.numeric_sum / row.numeric_count).toFixed(2))
@@ -151,7 +115,8 @@ function aggregateRows(database, workspaceId, runs) {
 }
 
 export function academicPeriodTotals(database, workspaceId, options = {}) {
-  const runs = selectedRuns(database, workspaceId, options);
+  const runs = Array.isArray(options.importIds) && options.importIds.length === 0
+    ? [] : selectedRuns(database, workspaceId, options);
   const rows = aggregateRows(database, workspaceId, runs);
   const periods = [...new Map(runs.map((run) => [
     `${run.academic_year}:${run.semester}`,
@@ -174,7 +139,8 @@ export function academicPeriodTotals(database, workspaceId, options = {}) {
 }
 
 function csvCell(value) {
-  const source = String(value ?? '');
+  const raw = String(value ?? '');
+  const source = /^[=+@-]/u.test(raw) ? "'" + raw : raw;
   return /[;"\r\n]/u.test(source) ? `"${source.replaceAll('"', '""')}"` : source;
 }
 

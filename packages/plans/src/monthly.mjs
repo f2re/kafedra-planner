@@ -1,3 +1,4 @@
+import { activePlanSql, visibleItemSql } from './visibility.mjs';
 import { createHash } from 'node:crypto';
 import { newId } from '../../core/src/ids.mjs';
 import { AppError } from '../../core/src/errors.mjs';
@@ -61,7 +62,7 @@ function sourceRow(row) {
 }
 
 function sourceItem(database, workspaceId, id, context) {
-  const row = sourceRow(database.get(`${SOURCE_SELECT} WHERE p.workspace_id = ? AND pi.id = ?`, workspaceId, id));
+  const row = sourceRow(database.get(`${SOURCE_SELECT} WHERE p.workspace_id = ? AND pi.id = ? AND ${activePlanSql} AND ${visibleItemSql}`, workspaceId, id));
   return row ? addEventDetailsToSource(database, workspaceId, row, context) : null;
 }
 
@@ -201,7 +202,7 @@ export function listMonthlyPlans(database, workspaceId, context, { month = '', l
 
 export function listPlanEvents(database, workspaceId, context, filters = {}) {
   requireAuthenticated(context);
-  const where = ["p.workspace_id = ?", "p.status = 'active'", "pi.status <> 'cancelled'"];
+  const where = ["p.workspace_id = ?", activePlanSql, visibleItemSql, "pi.status <> 'cancelled'"];
   const params = [workspaceId];
   for (const [filter, column] of [['planId', 'p.id'], ['planKind', 'p.plan_kind'], ['direction', 'pi.direction']]) {
     if (filters[filter]) { where.push(`${column} = ?`); params.push(String(filters[filter])); }
@@ -273,7 +274,7 @@ function addItems(database, workspaceId, draft, ids, context, now) {
         const existing = database.get('SELECT id FROM monthly_plan_items WHERE monthly_plan_id = ? AND plan_item_id = ?', draft.id, planItemId);
         if (existing) return { planItemId, id: existing.id, status: 'existing' };
         const source = sourceItem(database, workspaceId, planItemId, context);
-        if (source.plan_status !== 'active' || source.status === 'cancelled') {
+        if (!source || source.plan_status !== 'active' || source.status === 'cancelled') {
           fail('monthly_plan_source_inactive', 'Мероприятие отменено или его план находится в архиве.', 409);
         }
         if (count >= MAX_ITEMS) fail('monthly_plan_items_too_many', 'В месячном плане допускается не более 5000 мероприятий.');
@@ -386,7 +387,8 @@ export function updateMonthlyPlanItem(database, workspaceId, id, itemId, input, 
     assertMonthlyPlanRevision(draft, input.expectedRevision);
     const item = database.get('SELECT * FROM monthly_plan_items WHERE monthly_plan_id = ? AND id = ?', id, itemId);
     if (!item) fail('monthly_plan_item_not_found', 'Строка месячного плана не найдена.', 404);
-    if (!readableSource(database, workspaceId, context, item.plan_item_id)) {
+    if (!readableSource(database, workspaceId, context, item.plan_item_id)
+      || !sourceItem(database, workspaceId, item.plan_item_id, context)) {
       fail('monthly_plan_source_unavailable', 'Источник строки недоступен. Можно убрать её из месячного плана.', 403);
     }
     const fields = [

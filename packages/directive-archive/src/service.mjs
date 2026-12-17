@@ -2,7 +2,9 @@ import { directivePoints } from './points.mjs';
 import { conflictingDirective, directiveByHash } from './identity.mjs';
 import { visibleAssignmentSql } from '../../work-management/src/visibility.mjs';
 import { newId } from '../../core/src/ids.mjs';
-import { addSearchFragment } from '../../storage/src/search.mjs';
+import { reindexDirective } from './search-index.mjs';
+
+export { reindexDirective };
 
 function text(value) {
   const clean = String(value ?? '').trim();
@@ -57,73 +59,6 @@ function addFacet(database, workspaceId, sourceId, facetName, value, now) {
   isDate ? null : clean.toLocaleLowerCase('ru-RU').replaceAll('ё', 'е'),
   isDate ? clean : null,
   now);
-}
-
-function clearDirectiveIndex(database, workspaceId, directiveId) {
-  const fragments = database.all(`
-    SELECT id FROM search_fragments
-    WHERE workspace_id = ? AND source_kind = 'directive' AND source_id = ?
-  `, workspaceId, directiveId);
-  for (const fragment of fragments) database.run('DELETE FROM search_fts WHERE fragment_id = ?', fragment.id);
-  database.run(`
-    DELETE FROM search_fragments
-    WHERE workspace_id = ? AND source_kind = 'directive' AND source_id = ?
-  `, workspaceId, directiveId);
-}
-
-export function reindexDirective(database, workspaceId, directiveId) {
-  const directive = database.get(`
-    SELECT d.*, dv.document_id AS source_document_id, dv.id AS source_version_id,
-      dv.original_name
-    FROM directives d
-    JOIN document_versions dv ON dv.id = d.source_document_version_id
-    WHERE d.workspace_id = ? AND d.id = ?
-  `, workspaceId, directiveId);
-  if (!directive) return;
-
-  clearDirectiveIndex(database, workspaceId, directiveId);
-  const assignments = database.all(`
-    SELECT title, instruction_text, expected_result
-    FROM assignments WHERE directive_id = ? ORDER BY created_at
-  `, directiveId);
-  const mainContent = [
-    directive.title,
-    directive.summary,
-    directive.document_number,
-    directive.issuer_raw,
-    directive.directive_kind,
-    directive.original_name,
-    ...assignments.flatMap((item) => [item.title, item.instruction_text, item.expected_result])
-  ].filter(Boolean).join('\n');
-  addSearchFragment(database, {
-    workspaceId,
-    sourceKind: 'directive',
-    sourceId: directiveId,
-    documentVersionId: directive.source_document_version_id,
-    title: `${directive.directive_kind || 'Распоряжение'}${directive.document_number ? ` № ${directive.document_number}` : ''} · ${directive.title}`,
-    content: mainContent,
-    locator: { kind: 'directive', directiveId }
-  });
-
-  for (const material of database.all(`
-    SELECT drm.*, dv.original_name, d.title AS document_title
-    FROM directive_report_materials drm
-    JOIN document_versions dv ON dv.id = drm.document_version_id
-    JOIN documents d ON d.id = dv.document_id
-    WHERE drm.workspace_id = ? AND drm.directive_id = ?
-    ORDER BY drm.created_at
-  `, workspaceId, directiveId)) {
-    addSearchFragment(database, {
-      workspaceId,
-      sourceKind: 'directive',
-      sourceId: directiveId,
-      documentVersionId: material.document_version_id,
-      title: `${directive.document_number ? `№ ${directive.document_number} · ` : ''}${material.title}`,
-      content: [material.title, material.note, material.material_kind, material.material_date,
-        material.original_name, material.document_title].filter(Boolean).join('\n'),
-      locator: { kind: 'directive_material', directiveId, materialId: material.id }
-    });
-  }
 }
 
 function refreshFacets(database, workspaceId, directive) {
@@ -195,7 +130,7 @@ export function updateDirectiveArchiveEntry(database, workspaceId, directiveId, 
     direction: Object.hasOwn(body, 'direction') ? text(body.direction) : current.direction,
     summary: Object.hasOwn(body, 'summary') ? text(body.summary) : current.summary,
     issuerRaw: Object.hasOwn(body, 'issuerRaw') ? text(body.issuerRaw) : current.issuer_raw,
-    status: Object.hasOwn(body, 'status') ? text(body.status) : current.status
+    status: current.status
   };
   if (!next.title) throw new Error('directive_title_required');
 
@@ -232,7 +167,8 @@ function archiveWhere(filters, params) {
   if (filters.to) { clauses.push('d.issued_at <= ?'); params.push(filters.to); }
   if (filters.kind) { clauses.push('d.directive_kind = ?'); params.push(filters.kind); }
   if (filters.direction) { clauses.push('d.direction = ?'); params.push(filters.direction); }
-  if (filters.status) { clauses.push('d.status = ?'); params.push(filters.status); }
+  clauses.push('d.status = ?', "doc.lifecycle_status = 'active'");
+  params.push(filters.status || 'active');
   if (filters.report === 'with') {
     clauses.push(`(
       EXISTS (SELECT 1 FROM directive_report_materials drm WHERE drm.directive_id = d.id)
@@ -275,7 +211,7 @@ export function listDirectiveArchive(database, workspaceId, filters = {}) {
   const clauses = archiveWhere({ ...filters, workspaceId }, params);
   params.push(limitOf(filters.limit));
   const rows = database.all(`
-    SELECT d.*, dv.document_id AS source_document_id, dv.original_name,
+    SELECT d.*, dv.document_id AS source_document_id, dv.original_name, doc.lifecycle_status AS source_lifecycle_status,
       dv.processing_status AS source_processing_status,
       (SELECT COUNT(*) FROM assignments a WHERE a.directive_id = d.id AND ${visibleAssignmentSql}) AS assignment_count,
       (SELECT COUNT(*) FROM directive_report_materials drm WHERE drm.directive_id = d.id) AS direct_material_count,
@@ -283,6 +219,7 @@ export function listDirectiveArchive(database, workspaceId, filters = {}) {
       (SELECT MAX(COALESCE(drm.material_date, substr(drm.created_at, 1, 10))) FROM directive_report_materials drm WHERE drm.directive_id = d.id) AS last_material_date
     FROM directives d
     JOIN document_versions dv ON dv.id = d.source_document_version_id
+    JOIN documents doc ON doc.id = dv.document_id AND doc.workspace_id = d.workspace_id
     WHERE ${clauses.join(' AND ')}
     ORDER BY COALESCE(d.issued_at, '0000-00-00') DESC, d.updated_at DESC
     LIMIT ?
@@ -351,9 +288,11 @@ function assignmentMaterials(database, workspaceId, directiveId) {
 export function getDirectiveArchiveEntry(database, workspaceId, directiveId) {
   const directive = database.get(`
     SELECT d.*, dv.document_id AS source_document_id, dv.original_name, dv.media_type,
-      dv.processing_status AS source_processing_status, fb.size_bytes AS source_size_bytes
+      dv.processing_status AS source_processing_status, fb.size_bytes AS source_size_bytes,
+      doc.lifecycle_status AS source_lifecycle_status
     FROM directives d
     JOIN document_versions dv ON dv.id = d.source_document_version_id
+    JOIN documents doc ON doc.id = dv.document_id AND doc.workspace_id = d.workspace_id
     JOIN file_blobs fb ON fb.sha256 = dv.blob_sha256
     WHERE d.workspace_id = ? AND d.id = ?
   `, workspaceId, directiveId);

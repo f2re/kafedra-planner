@@ -1,6 +1,7 @@
 import { newId } from '../../core/src/ids.mjs';
 import { addSearchFragment } from '../../storage/src/search.mjs';
 import { normalizePersonName } from '../../work-management/src/service.mjs';
+import { visibleScientificSourceSql } from '../../work-management/src/visibility.mjs';
 
 function parseJson(value, fallback) {
   try { return JSON.parse(value); } catch { return fallback; }
@@ -203,7 +204,7 @@ export function createScientificItem(database, workspaceId, body, now = new Date
 }
 
 export function listScientificItems(database, workspaceId, filters = {}) {
-  const clauses = ['si.workspace_id = ?'];
+  const clauses = ['si.workspace_id = ?', visibleScientificSourceSql];
   const params = [workspaceId];
   if (filters.kind) { clauses.push('si.item_kind = ?'); params.push(filters.kind); }
   if (filters.status) { clauses.push('si.status = ?'); params.push(filters.status); }

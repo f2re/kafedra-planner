@@ -7,13 +7,15 @@ const pending = new Set();
 
 export function protocolImportView() { return view; }
 export function resetProtocolImportView() { view = 'active'; notice = ''; }
-export function protocolImportIsArchived(item) { return item.lifecycle_status === 'archived'; }
+export function protocolImportIsArchived(item) { return ['archived', 'deleted'].includes(item.lifecycle_status); }
 export function selectProtocolImportItems(items, selectedYear) {
   if (year !== selectedYear) { year = selectedYear; resetProtocolImportView(); }
-  return items.filter((item) => protocolImportIsArchived(item) === (view === 'archived'));
+  return items.filter((item) => (item.lifecycle_status || 'active') === view);
 }
-export function archivedUploadNotice() {
-  notice = 'Файл уже сохранён в архиве. Откройте «Архив» и восстановите его; повторная загрузка не создаёт копию.';
+export function archivedUploadNotice(item) {
+  notice = item.lifecycle_status === 'deleted'
+    ? 'Файл в корзине. Откройте «Корзина» и восстановите его.'
+    : 'Файл уже сохранён в архиве. Откройте «Архив» и восстановите его.';
 }
 
 export function renderProtocolImportLifecycle(root, allItems, visibleItems, { render, refresh, dismissLocal }) {
@@ -24,15 +26,22 @@ export function renderProtocolImportLifecycle(root, allItems, visibleItems, { re
     link.href = '/protocol-import-lifecycle.css';
     document.head.append(link);
   }
-  const archived = allItems.filter(protocolImportIsArchived).length;
+  const archived = allItems.filter(item => item.lifecycle_status === 'archived').length;
+  const deleted = allItems.filter(item => item.lifecycle_status === 'deleted').length;
   const bar = document.createElement('div');
   bar.className = 'protocol-batch-bar';
   bar.innerHTML = `<button class="secondary-button" type="button" data-protocol-archive-view>${view === 'archived' ? 'К загрузкам' : `Архив (${archived})`}</button>
+    <button class="secondary-button" type="button" data-protocol-trash-view>${view === 'deleted' ? 'К загрузкам' : `Корзина (${deleted})`}</button>
     <button class="secondary-button" type="button" data-protocol-folder-sync title="Синхронизация с сетевыми и локальными папками">📁 Папки</button>
     <span class="protocol-batch-notice" role="status">${escMeeting(notice)}</span>`;
   root.prepend(bar);
   bar.querySelector('[data-protocol-archive-view]').addEventListener('click', () => {
-    view = view === 'active' ? 'archived' : 'active';
+    view = view === 'archived' ? 'active' : 'archived';
+    notice = '';
+    render();
+  });
+  bar.querySelector('[data-protocol-trash-view]').addEventListener('click', () => {
+    view = view === 'deleted' ? 'active' : 'deleted';
     notice = '';
     render();
   });
@@ -44,34 +53,41 @@ export function renderProtocolImportLifecycle(root, allItems, visibleItems, { re
     const item = visibleItems[index];
     if (!item) return;
     const archivedItem = protocolImportIsArchived(item);
-    if (archivedItem) row.querySelector('.protocol-import-state').textContent = 'В архиве';
+    if (archivedItem) row.querySelector('.protocol-import-state').textContent = item.lifecycle_status === 'deleted' ? 'В корзине' : 'В архиве';
     const saved = Boolean(item.document_id);
-    if (!saved && item.state !== 'failed') return;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'link-button';
-    button.dataset.protocolCleanup = saved ? item.document_id : item.id;
-    button.textContent = !saved ? 'Убрать из списка' : archivedItem ? 'Восстановить' : 'В архив';
-    button.disabled = pending.has(item.document_id) || ['processing', 'uploading'].includes(item.state);
-    row.querySelector('.protocol-import-actions').append(button);
-    button.addEventListener('click', async () => {
+    if (saved ? !item.canManage : item.state !== 'failed') return;
+
+    function addAction(action, label) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'link-button';
+      button.dataset[action === 'delete' ? 'protocolDelete' : 'protocolCleanup'] = saved ? item.document_id : item.id;
+      button.textContent = label;
+      button.disabled = pending.has(item.document_id);
+      button.addEventListener('click', () => change(action));
+      row.querySelector('.protocol-import-actions').append(button);
+    }
+
+    async function change(action) {
       if (!saved) { dismissLocal(item.id); render(); return; }
       if (pending.has(item.document_id)) return;
-      if (!archivedItem && !window.confirm(`Убрать файл «${item.original_name || item.title || 'Протокол'}» в архив?\n\nИсходник и история сохранятся. Уже созданные заседания и решения не удаляются. Файл можно восстановить.`)) return;
+      const target = action === 'delete' ? 'в корзину' : 'в архив';
+      const next = { archive: 'archived', restore: 'active', delete: 'deleted' }[action];
+      if (action !== 'restore' && !window.confirm(`Убрать файл «${item.original_name || item.title || 'Протокол'}» ${target}?\n\nИсходник, история, заседания и решения сохранятся. Файл можно восстановить.`)) return;
       pending.add(item.document_id);
-      notice = archivedItem ? 'Восстанавливается…' : 'Переносится в архив…';
+      notice = action === 'restore' ? 'Восстанавливаем файл…' : `Переносим ${target}…`;
       render();
       let changed = false;
       try {
-        const action = archivedItem ? 'restore' : 'archive';
         await meetingApi(`/api/documents/${encodeURIComponent(item.document_id)}/${action}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(archivedItem ? {} : { reason: 'Убран из очереди импорта протоколов пользователем' })
+          body: JSON.stringify({ expectedStatus: item.lifecycle_status || 'active' })
         });
-        item.lifecycle_status = archivedItem ? 'active' : 'archived';
-        notice = archivedItem ? 'Файл восстановлен. Он доступен в загрузках.' : 'Файл в архиве. Исходник, заседание и история сохранены.';
+        item.lifecycle_status = next;
+        notice = action === 'restore' ? 'Файл восстановлен. Он доступен в загрузках.' : `Файл перемещён ${target}.`;
         changed = true;
+        window.dispatchEvent(new Event('kafedra:lifecycle-changed'));
       } catch (error) {
         notice = error.message || 'Не удалось изменить состояние файла.';
       } finally {
@@ -79,9 +95,13 @@ export function renderProtocolImportLifecycle(root, allItems, visibleItems, { re
         render();
       }
       if (changed) {
-        try { await refresh(); }
-        catch (error) { notice += ` Список не обновлён: ${error.message}`; render(); }
+        try { await refresh(item); }
+        catch { notice += ' Обновите список.'; render(); }
       }
-    });
+    }
+    if (!saved) return addAction('dismiss', 'Убрать из списка');
+    if (archivedItem) addAction('restore', 'Восстановить');
+    else addAction('archive', 'В архив');
+    if (item.lifecycle_status !== 'deleted') addAction('delete', 'Удалить');
   });
 }

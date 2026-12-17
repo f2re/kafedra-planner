@@ -2,6 +2,7 @@ import { newId } from '../../core/src/ids.mjs';
 import { addSearchFragment } from '../../storage/src/search.mjs';
 import { createManualPlanItem } from '../../plans/src/manual.mjs';
 import { listScientificAuthorAffiliations } from '../../organization/src/service.mjs';
+import { visibleScientificSourceSql } from '../../work-management/src/visibility.mjs';
 
 const LIFECYCLE = new Set(['idea','drafting','submitted','revision','accepted','published','rejected','archived']);
 const KINDS = new Set(['article','conference','grant','patent','project','research_report','other']);
@@ -145,7 +146,7 @@ export function getScienceLifecycleItem(database, workspaceId, scientificItemId)
 export function listScienceLifecycleItems(database, workspaceId, {
   lifecycleStatus = null, unitId = null, personId = null, yearFrom = null, yearTo = null, limit = 1000
 } = {}) {
-  const clauses = ['si.workspace_id = ?'];
+  const clauses = ['si.workspace_id = ?', visibleScientificSourceSql];
   const params = [workspaceId];
   let join = '';
   if (lifecycleStatus) { clauses.push('si.lifecycle_status = ?'); params.push(lifecycleStatus); }

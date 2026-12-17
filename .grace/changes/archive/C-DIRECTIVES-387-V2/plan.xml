@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-DIRECTIVES-387-V2>
     <IntentSummary>Protect directive intake and support review of the extracted assignments in the archive.</IntentSummary>
     <BaselineAssertions><MustExist><Value>packages/directive-archive/src/service.mjs</Value></MustExist><MustExist><Value>migrations/033_event_templates.sql</Value></MustExist></BaselineAssertions>

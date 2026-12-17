@@ -210,7 +210,7 @@ async function openItemForm(planId, item = null, date = '', fromCalendar = false
 
 async function openCalendarItemForm() {
   const data = await manualApi('/api/plans?limit=500');
-  manualState.calendarPlans = (data.items || []).filter((plan) => plan.origin_kind === 'manual' && plan.status === 'active');
+  manualState.calendarPlans = (data.items || []).filter((plan) => plan.origin_kind === 'manual' && plan.canEdit);
   if (!manualState.calendarPlans.length) {
     await openCreatePlan();
     notice('Сначала создайте план. После сохранения в него можно добавить пункт из календаря.');
@@ -388,7 +388,11 @@ function manualMeta(item) {
 async function patchManualDetail() {
   const planId = currentPlanId();
   const detail = $m('#plan-detail');
-  if (!planId || !detail) return;
+  if (!planId || !detail) {
+    const generate = $m('#manual-plans-generate-button');
+    if (generate) generate.disabled = true;
+    return;
+  }
   const token = ++manualState.patchToken;
   let plan;
   try { plan = await manualApi(`/api/plans/${encodeURIComponent(planId)}`); }
@@ -409,6 +413,7 @@ async function patchManualDetail() {
 
   const topGenerate = $m('#plans-generate-button, #manual-plans-generate-button');
   if (topGenerate) {
+    topGenerate.disabled = !plan.canEdit;
     if (plan.origin_kind === 'manual') {
       topGenerate.id = 'manual-plans-generate-button';
       topGenerate.dataset.manualPlanGenerate = '1';
@@ -419,11 +424,11 @@ async function patchManualDetail() {
       topGenerate.textContent = 'Сформировать по образцу';
     }
   }
-  if (plan.origin_kind !== 'manual') return;
+  if (plan.origin_kind !== 'manual' || plan.status !== 'active') return;
 
   $m('.plan-detail-actions .plan-link-button', detail)?.remove();
   const actions = $m('.plan-detail-actions', detail);
-  if (actions) {
+  if (actions && plan.canEdit) {
     const oldGenerate = $m('[data-plan-generate-current]', actions);
     if (oldGenerate) {
       oldGenerate.removeAttribute('data-plan-generate-current');

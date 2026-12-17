@@ -29,7 +29,8 @@ function analysisSnapshot(database, config, request, url, workspace, documentId)
     WHERE d.workspace_id = ? AND d.id = ? AND dv.id = ?
   `, workspace, documentId, versionId);
   if (!source) throw new AppError('document_not_found', 'Документ не найден.', 404);
-  const archived = source.lifecycle_status === 'archived';
+  const archived = source.lifecycle_status !== 'active';
+  if (retry && archived) throw new AppError('document_inactive', 'Сначала восстановите документ.', 409);
   const result = { versionId, versionNo: source.version_no, processingStatus: source.processing_status,
     documentAnalysis: null, canRetry: false };
   // OCR may be running again for the same immutable file. Never show a previous
@@ -85,7 +86,13 @@ export function createDocumentReprocessRouter({ database, config }) {
     if (request.auth?.enabled) {
       assertObjectAccess(database, workspace, request.auth, 'document', documentId, 'edit');
     }
-    const result = requestDocumentReprocess(database, { workspaceId: workspace, documentId });
+    const result = database.transaction(() => {
+      const source = database.get('SELECT lifecycle_status FROM documents WHERE workspace_id = ? AND id = ?', workspace, documentId);
+      if (source && source.lifecycle_status !== 'active') {
+        throw new AppError('document_inactive', 'Сначала восстановите документ.', 409);
+      }
+      return requestDocumentReprocess(database, { workspaceId: workspace, documentId });
+    });
     if (!result) throw new AppError('document_not_found', 'Документ не найден.', 404);
     sendJson(response, result.duplicateRequest ? 200 : 202, result);
     return true;

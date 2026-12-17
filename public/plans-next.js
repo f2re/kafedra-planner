@@ -1,3 +1,4 @@
+import { mountPlanRelevance } from './plan-relevance.js';
 import { newPlanOperationId, planUploadKey } from './plan-upload-identity.js';
 
 const plansState = {
@@ -192,6 +193,7 @@ function deactivatePlansView() {
 
 function queryString() {
   const params = new URLSearchParams({ limit: '500' });
+  params.set('status', $p('#plans-lifecycle-status')?.value || 'active');
   for (const [key, value] of Object.entries(plansState.filters)) if (value) params.set(key, value);
   return params.toString();
 }
@@ -205,9 +207,16 @@ function fillFacetSelects() {
   period.value = selected;
 }
 
+let listRevision = 0;
+let detailRevision = 0;
+
 async function loadPlans() {
   if (!plansState.active) return;
-  const data = await planApi(`/api/plans?${queryString()}`);
+  const revision = ++listRevision;
+  const query = queryString();
+  ++detailRevision;
+  const data = await planApi(`/api/plans?${query}`);
+  if (!plansState.active || revision !== listRevision || query !== queryString()) return;
   plansState.items = data.items || [];
   plansState.facets = data.facets || plansState.facets;
   fillFacetSelects();
@@ -225,21 +234,29 @@ function renderPlanList() {
   const target = $p('#plans-list');
   if (!target) return;
   target.innerHTML = plansState.items.length ? plansState.items.map((plan) => `
-    <button class="plan-card ${plan.id === plansState.selectedPlanId ? 'active' : ''}" type="button" data-plan-id="${esc(plan.id)}">
+    <div class="plan-card-group"><button class="plan-card ${plan.id === plansState.selectedPlanId ? 'active' : ''}" type="button" data-plan-id="${esc(plan.id)}">
       <span class="plan-card-kind">${esc(kindLabel(plan.plan_kind))}</span>
       <strong>${esc(plan.title)}</strong>
       <span class="plan-card-period">${esc(plan.period_key || 'Период не определён')}</span>
       <span class="plan-card-meta">${Number(plan.dated_item_count || 0)} из ${Number(plan.item_count || 0)} со сроком</span>
-    </button>
+    </button>${window.kafedraLifecycle?.planControls(plan, true) || ''}</div>
   `).join('') : '<div class="empty-state">Планов по этим условиям нет.</div>';
 }
 
-async function loadPlanDetail(planId) {
+async function loadPlanDetail(planId, relevanceView) {
+  const revision = ++detailRevision;
+  const query = queryString();
   const plan = await planApi(`/api/plans/${encodeURIComponent(planId)}`);
+  if (revision !== detailRevision || query !== queryString() || plansState.selectedPlanId !== planId) return;
+  const card = plansState.items.find(item => item.id === planId);
+  if (card) {
+    card.item_count = plan.items.length;
+    card.dated_item_count = plan.items.filter(item => item.starts_at || item.due_date).length;
+  }
   plansState.selectedPlanId = plan.id;
   plansState.selectedPlan = plan;
   renderPlanList();
-  renderPlanDetail(plan);
+  renderPlanDetail(plan, relevanceView);
 }
 
 function itemDateText(item) {
@@ -258,13 +275,16 @@ function evidenceLabel(item) {
   return 'исходный фрагмент сохранён';
 }
 
-function renderPlanDetail(plan) {
+function renderPlanDetail(plan, relevanceView) {
   const target = $p('#plan-detail');
   if (!target) return;
+  const generate = $p('#plans-generate-button');
+  if (generate) generate.disabled = !plan?.canEdit;
   if (!plan) {
     target.innerHTML = '<div class="empty-state">Выберите план слева или загрузите новый.</div>';
     return;
   }
+  const triage = plan.canEdit && plan.source_document_id;
   const isDocx = String(plan.source_original_name || '').toLowerCase().endsWith('.docx');
   target.innerHTML = `
     <header class="plan-detail-head">
@@ -274,9 +294,10 @@ function renderPlanDetail(plan) {
         <p>${plan.owner_name || plan.owner_raw ? `Владелец: ${esc(plan.owner_name || plan.owner_raw)}` : 'Общий план подразделения'}</p>
       </div>
       <div class="plan-detail-actions">
-        <a class="secondary-button plan-link-button" href="/api/documents/${encodeURIComponent(plan.source_document_id)}/content?variant=original" target="_blank" rel="noopener">Исходный документ</a>
-        ${isDocx ? '<button class="secondary-button" type="button" data-plan-make-template>Сделать образцом</button>' : ''}
-        <button class="primary-button" type="button" data-plan-generate-current>Сформировать новый</button>
+        ${window.kafedraLifecycle?.planControls(plan) || ''}
+        ${plan.source_document_id ? `<a class="secondary-button plan-link-button" href="/api/documents/${encodeURIComponent(plan.source_document_id)}/content?variant=original" target="_blank" rel="noopener">Исходный документ</a>` : ''}
+        ${isDocx && plan.canEdit ? '<button class="secondary-button" type="button" data-plan-make-template>Сделать образцом</button>' : ''}
+        ${plan.canEdit ? '<button class="primary-button" type="button" data-plan-generate-current>Сформировать новый</button>' : ''}
       </div>
     </header>
     <div class="plan-summary-strip">
@@ -284,6 +305,7 @@ function renderPlanDetail(plan) {
       <span><strong>${plan.items.filter((item) => item.starts_at || item.due_date).length}</strong> со сроком</span>
       <span><strong>${plan.items.filter((item) => !item.starts_at && !item.due_date).length}</strong> требуют даты</span>
     </div>
+    ${triage ? '<details class="plan-relevance" data-plan-relevance></details>' : ''}
     <div class="plan-items-table-wrap">
       <table class="plan-items-table">
         <thead><tr><th>№</th><th>Мероприятие</th><th>Срок</th><th>Ответственный</th><th>Направление</th><th></th></tr></thead>
@@ -295,13 +317,21 @@ function renderPlanDetail(plan) {
               <td>${esc(itemDateText(item))}</td>
               <td>${esc(item.responsible_name || item.responsible_raw || 'Не указан')}</td>
               <td>${esc(directionLabel(item.direction))}</td>
-              <td><button class="row-button" type="button" data-plan-edit-item="${esc(item.id)}">Исправить</button>${item.assignment?.id ? `<button class="row-button" type="button" data-plan-open-assignment="${esc(item.assignment.id)}">Открыть задачу</button>` : ''}</td>
+              <td>${plan.canEdit ? `<button class="row-button" type="button" data-plan-edit-item="${esc(item.id)}">Исправить</button>` : ''}
+                ${triage && item.status !== 'cancelled' ? `<button class="row-button" type="button" data-plan-hide="${esc(item.id)}">Это не для нас</button>` : ''}
+                ${plan.canEdit && item.assignment?.id ? `<button class="row-button" type="button" data-plan-open-assignment="${esc(item.assignment.id)}">Открыть задачу</button>` : ''}</td>
             </tr>
           `).join('')}
         </tbody>
       </table>
     </div>
   `;
+  if (triage) {
+    mountPlanRelevance($p('[data-plan-relevance]', target), {
+      plan, api: planApi, esc, notice: showPlanNotice, view: relevanceView,
+      reload: view => loadPlanDetail(plan.id, view)
+    });
+  }
 }
 
 function showModal(id, html) {
@@ -397,6 +427,8 @@ function renderPlanUploads() {
       <div><strong>${esc(item.file.name)}</strong><span>${esc(labels[item.status] || item.status)}</span>${item.error ? `<small>${esc(item.error)}</small>` : ''}</div>
       <div class="plans-upload-actions">${item.planId ? `<button type="button" class="text-button" data-plan-upload-open="${esc(item.planId)}">Открыть план</button>` : ''}
       ${item.documentId ? `<a href="/api/documents/${encodeURIComponent(item.documentId)}/content?variant=original" target="_blank" rel="noopener">Исходник</a>` : ''}
+      ${item.documentId ? `<button type="button" class="text-button" data-inspector-document="${esc(item.documentId)}">Управление файлом</button>` : ''}
+      ${!item.documentId && !item.busy && item.status === 'error' ? `<button type="button" class="text-button" data-plan-upload-dismiss="${esc(item.id)}">Убрать из списка</button>` : ''}
       ${!item.busy && ['error', 'failed', 'processing', 'review'].includes(item.status) ? `<button type="button" class="text-button" data-plan-upload-retry="${esc(item.id)}">${item.status === 'processing' || item.status === 'review' ? 'Проверить обработку' : 'Повторить'}</button>` : ''}</div>
     </li>`).join('')}</ul>`;
 }
@@ -750,6 +782,12 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('#plans-upload-button')) return $p('#plans-upload-input')?.click();
   const uploadOpen = event.target.closest('[data-plan-upload-open]');
   if (uploadOpen) return activatePlansView(uploadOpen.dataset.planUploadOpen);
+  const dismiss = event.target.closest('[data-plan-upload-dismiss]');
+  if (dismiss) {
+    plansState.uploads = plansState.uploads.filter(item => item.id !== dismiss.dataset.planUploadDismiss
+      || item.documentId || item.busy || item.status !== 'error');
+    return renderPlanUploads();
+  }
   const uploadRetry = event.target.closest('[data-plan-upload-retry]');
   if (uploadRetry) {
     const item = plansState.uploads.find(entry => entry.id === uploadRetry.dataset.planUploadRetry);

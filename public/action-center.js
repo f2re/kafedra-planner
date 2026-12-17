@@ -454,6 +454,9 @@ function runResult(document) {
 }
 
 function documentRoute(document) {
+  if (document.document_type === 'academic_performance' && ['processed', 'needs_review'].includes(document.processing_status)) {
+    return { kind: 'academic_performance', id: document.id, name: document.original_name };
+  }
   const result = runResult(document) || {};
   if (result.plan?.id) return { kind: 'plan', id: result.plan.id };
   if (result.protocol?.id) return { kind: 'meeting', id: result.protocol.id };
@@ -501,6 +504,11 @@ async function clickDatasetValue(id, timeout = 4500) {
 
 async function openExactRoute(route) {
   if (!route?.id) return false;
+  if (route.kind === 'academic_performance' && window.kafedraAcademicPerformance?.openDocument) {
+    closeCenter({ restoreFocus: false });
+    await window.kafedraAcademicPerformance.openDocument(route.id, route.name);
+    return true;
+  }
   if (route.kind === 'plan') {
     if (await callGlobal(['kafedraOpenPlan'], route.id)) return true;
     await openFirstExistingView(['plans']);
@@ -551,6 +559,7 @@ async function routeDocument(document) {
 
 async function uploadFile(file) {
   if (!(file instanceof File) || !file.size) return;
+  const origin = currentView();
   const token = ++state.uploadToken;
   setStatus(`Сохраняем «${file.name}»…`);
   const response = await fetch('/api/documents', {
@@ -572,6 +581,7 @@ async function uploadFile(file) {
   while (Date.now() < deadline && token === state.uploadToken) {
     const currentResponse = await fetch(`/api/documents/${encodeURIComponent(accepted.documentId)}`);
     const document = await currentResponse.json().catch(() => ({}));
+    if (token !== state.uploadToken || currentView() !== origin) return;
     if (!currentResponse.ok) throw new Error(document?.error?.message || 'Не удалось получить состояние документа.');
     if (terminalDocumentStatuses.has(document.processing_status)) {
       if (document.processing_status === 'failed') {
@@ -582,7 +592,7 @@ async function uploadFile(file) {
       } else {
         setStatus('Готово. Открываем созданный объект.', 'success');
       }
-      await routeDocument(document);
+      if (token === state.uploadToken && currentView() === origin) await routeDocument(document);
       return;
     }
     await delay(350);
