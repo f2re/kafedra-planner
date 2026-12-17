@@ -4,6 +4,7 @@ import { loadLlmSettings } from '../../../packages/ai/src/llm-config-store.mjs';
 import {
   PLAN_TASK, chunkPlanRows, planInputHash, planTaskInput, proposePlanWithLlama
 } from '../../../packages/ai/src/plan-task.mjs';
+import { selectMemoryForTask } from '../../../packages/ai/src/project-memory.mjs';
 import { ensurePlanSourceRows } from '../../../packages/plans/src/source-rows.mjs';
 
 const parse = (value, fallback = {}) => { try { return JSON.parse(value); } catch { return fallback; } };
@@ -12,10 +13,11 @@ function currentConfig(config = {}) {
   return { ...config, ...loadLlmSettings(config.dataDir, config) };
 }
 
-function settingsHash(settings) {
+function settingsHash(settings, projectMemory = null) {
   return planInputHash(JSON.stringify({
     endpoint: settings.llmEndpoint, model: settings.llmModel,
-    context: settings.llmContextSize, maxTokens: settings.llmMaxTokens
+    context: settings.llmContextSize, maxTokens: settings.llmMaxTokens,
+    memoryHash: projectMemory?.memoryHash || ''
   }));
 }
 
@@ -71,10 +73,14 @@ export function enqueuePlanLlmJobs(database, {
   if (!plan.source_document_version_id || plan.status !== 'active') return { status: 'idle', queued: 0, skipped: [] };
   const rows = sourceRows(database, plan.id).filter((row) => !obviousHeading(row));
   const period = periodForPlan(plan);
+  const projectMemory = selectMemoryForTask(database, workspaceId, {
+    taskId: 'plan-extract-v1',
+    text: plan.title || ''
+  });
   // Chunk boundaries include linked rows, so accepting one proposal does not
   // shuffle the remaining source into fresh duplicate jobs on every retry.
-  const { chunks, skipped } = chunkPlanRows(rows, period, settings);
-  const configurationHash = settingsHash(settings);
+  const { chunks, skipped } = chunkPlanRows(rows, period, settings, projectMemory);
+  const configurationHash = settingsHash(settings, projectMemory);
   const unresolved = skipped.filter((row) => !rows.find((candidate) => candidate.sourceRowKey === row.sourceRowKey)?.linked);
   let queued = 0;
   database.transaction(() => {
@@ -162,7 +168,13 @@ export async function processPlanLlmJob(database, job, logger, config, { fetchIm
     `, leaseUntil, new Date().toISOString(), job.id, job.locked_by, job.attempts, new Date().toISOString());
     if (!retainedLease.changes) return { status: 'skipped', reason: 'lease_lost' };
   }
-  const result = await proposePlanWithLlama({ rows, period: periodForPlan(plan), config: settings, fetchImpl });
+  const projectMemory = selectMemoryForTask(database, payload.workspaceId, {
+    taskId: 'plan-extract-v1',
+    text: rows.map((row) => row.rawText).join('\n').slice(0, 800)
+  });
+  const result = await proposePlanWithLlama({
+    rows, period: periodForPlan(plan), config: settings, fetchImpl, projectMemory
+  });
   let proposed = 0;
   let retained = 0;
   let leaseLost = false;
@@ -179,7 +191,8 @@ export async function processPlanLlmJob(database, job, logger, config, { fetchIm
     const runId = recordRun(database, plan, result, {
       ...(result.output || {}), jobId: job.id, attemptKey,
       chunkIndex: payload.chunkIndex, chunkCount: payload.chunkCount,
-      chunkInputSha256: payload.inputSha256, configurationHash: settingsHash(settings),
+      chunkInputSha256: payload.inputSha256, configurationHash: settingsHash(settings, projectMemory),
+      memoryHash: projectMemory?.memoryHash || '',
       rowKeys: rows.map((row) => row.sourceRowKey)
     }, now);
     const grouped = new Map();

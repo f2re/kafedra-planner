@@ -3,6 +3,7 @@ import { assertObjectAccess } from '../../../packages/access-control/src/service
 import { canManageDocument, canManageLifecycle } from '../../../packages/lifecycle/src/service.mjs';
 import { activeDocumentModel, queueDocumentAnalysis } from '../../../packages/ai/src/document-analysis.mjs';
 import { inspectOcrLine, suggestOcrCorrections } from '../../../packages/ai/src/ocr-corrections.mjs';
+import { selectMemoryForTask } from '../../../packages/ai/src/project-memory.mjs';
 import {
   correctionHistory, correctionSource, ocrLocations, saveOcrCorrection
 } from '../../../packages/storage/src/ocr-corrections.mjs';
@@ -99,7 +100,16 @@ export function createOcrCorrectionsRouter({ database, config }) {
     const cancel = () => controller.abort();
     response.once('close', cancel);
     try {
-      const result = await suggestOcrCorrections({ rows, config: activeDocumentModel(config) || {}, signal: controller.signal });
+      const projectMemory = selectMemoryForTask(database, ws, {
+        taskId: 'ocr-corrections',
+        text: rows.map((row) => row.text).join('\n').slice(0, 800)
+      });
+      const result = await suggestOcrCorrections({
+        rows,
+        config: activeDocumentModel(config) || {},
+        signal: controller.signal,
+        projectMemory
+      });
       if (!response.destroyed) {
         check('edit');
         correctionSource(database, ws, id, body);

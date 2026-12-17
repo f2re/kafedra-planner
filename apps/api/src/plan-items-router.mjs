@@ -2,6 +2,7 @@ import { AppError } from '../../../packages/core/src/errors.mjs';
 import { assertObjectAccess } from '../../../packages/access-control/src/service.mjs';
 import { assertPlanItemAccess } from '../../../packages/plans/src/access.mjs';
 import { getPlan } from '../../../packages/plans/src/service.mjs';
+import { resolveCalendarItemSourceRef } from '../../../packages/storage/src/source-links.mjs';
 import { updateManualPlanItem } from '../../../packages/plans/src/manual.mjs';
 import { updatePlanItem, undoPlanItemCorrection } from '../../../packages/plans/src/corrections.mjs';
 import { readJson, sendJson } from './http-utils.mjs';
@@ -120,7 +121,8 @@ export function createPlanItemsRouter({ database }) {
           ...projection,
           plan_id: item.plan_id,
           plan_origin_kind: item.plan_origin_kind,
-          source_document_id: plan?.source_document_id || null
+          source_document_id: plan?.source_document_id || null,
+          source_ref: resolveCalendarItemSourceRef(database, workspace.id, projection)
         });
       }
       const body = await readJson(request);

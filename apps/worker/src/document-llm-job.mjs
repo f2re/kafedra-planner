@@ -4,6 +4,7 @@ import { completeJob, failJob } from '../../../packages/storage/src/jobs.mjs';
 import { recordLlmRun } from '../../../packages/work-management/src/service.mjs';
 import { proposeDirectiveWithLlama, proposeProtocolWithLlama } from '../../../packages/ai/src/llama-client.mjs';
 import { activeDocumentModel, analysisSource } from '../../../packages/ai/src/document-analysis.mjs';
+import { selectMemoryForTask } from '../../../packages/ai/src/project-memory.mjs';
 import {
   DOCUMENT_TASK, documentChunk, analyzeDocumentChunk, verifiedQuote
 } from '../../../packages/ai/src/document-task.mjs';
@@ -13,14 +14,14 @@ const unavailable = /^(?:local_llm_(?:failed|timeout)|llm_(?:timeout|request_fai
 
 // Keep the structured proposal for directives and minutes. Only verbatim
 // excerpts go into the general document view. No model output enters persist*.
-async function analyze({ type, chunk, config, fetchImpl }) {
+async function analyze({ type, chunk, config, fetchImpl, projectMemory = null }) {
   const protocol = type === 'department_protocol';
   if (chunk.offset || (!protocol && !directiveTypes.includes(type))) {
-    return analyzeDocumentChunk({ chunk, config, fetchImpl });
+    return analyzeDocumentChunk({ chunk, config, fetchImpl, projectMemory });
   }
   const propose = protocol ? proposeProtocolWithLlama : proposeDirectiveWithLlama;
-  const task = await propose({ config, text: chunk.text, deterministic: { kind: type }, fetchImpl });
-  if (task.error === 'llm_context_too_small') return analyzeDocumentChunk({ chunk, config, fetchImpl });
+  const task = await propose({ config, text: chunk.text, deterministic: { kind: type }, fetchImpl, projectMemory });
+  if (task.error === 'llm_context_too_small') return analyzeDocumentChunk({ chunk, config, fetchImpl, projectMemory });
   const result = { status: task.status, error: task.error || null, promptVersion: task.promptVersion,
     items: [], directive: !protocol };
   // A malformed row must not discard the other rows. Recover only literal
@@ -46,11 +47,14 @@ async function analyze({ type, chunk, config, fetchImpl }) {
   return result;
 }
 
-function recordChunk(database, payload, chunk, result, config, durationMs, now) {
+function recordChunk(database, payload, chunk, result, config, durationMs, now, projectMemory = null) {
   const { workspaceId, versionId } = payload;
   const output = { batch: payload.batch, offset: chunk.offset, endOffset: chunk.endOffset,
-    nextLine: chunk.nextLine, items: result.items };
-  const inputSha256 = createHash('sha256').update(chunk.text).digest('hex');
+    nextLine: chunk.nextLine, items: result.items,
+    ...(projectMemory?.memoryHash ? { memoryHash: projectMemory.memoryHash } : {}) };
+  const inputSha256 = createHash('sha256')
+    .update(projectMemory?.memoryHash ? `${chunk.text}:${projectMemory.memoryHash}` : chunk.text)
+    .digest('hex');
   if (result.directive) {
     recordLlmRun(database, workspaceId, versionId, {
       ...result, inputSha256, endpoint: config.llmEndpoint, model: config.llmModel, durationMs,
@@ -103,10 +107,23 @@ export async function processDocumentAnalysisJob(database, job, logger, config, 
   if (!source) return cancel(database, job);
   let chunk;
   let result;
+  let projectMemory = null;
   try {
     const input = payload.endOffset ? source.text.slice(0, payload.endOffset) : source.text;
-    chunk = documentChunk(input, payload.offset, settings, payload.startLine);
-    result = await analyze({ type: source.type, chunk, config: settings, fetchImpl });
+    const taskId = source.type === 'department_protocol'
+      ? 'protocol-extract-v1'
+      : directiveTypes.includes(source.type) ? 'directive-v3' : 'document-extract-v1';
+    const contextSize = Number(settings?.llmContextSize || 8192);
+    const maxMemoryChars = Math.max(0, Math.min(1800, Math.floor((contextSize - 2200) * 0.3)));
+    projectMemory = maxMemoryChars >= 120
+      ? selectMemoryForTask(database, payload.workspaceId, {
+        taskId,
+        text: input.slice(payload.offset || 0, (payload.offset || 0) + 800),
+        maxChars: maxMemoryChars
+      })
+      : null;
+    chunk = documentChunk(input, payload.offset, settings, payload.startLine, projectMemory);
+    result = await analyze({ type: source.type, chunk, config: settings, fetchImpl, projectMemory });
   } catch (error) {
     const code = error?.message === 'llm_context_too_small' ? error.message
       : ['local_llm_invalid_response', 'local_llm_timeout'].includes(error?.code) ? error.code : 'local_llm_failed';
@@ -127,7 +144,7 @@ export async function processDocumentAnalysisJob(database, job, logger, config, 
       }
       return { status: job.attempts < job.max_attempts ? 'retry' : 'failed' };
     }
-    recordChunk(database, payload, chunk, result, settings, Date.now() - started, now);
+    recordChunk(database, payload, chunk, result, settings, Date.now() - started, now, projectMemory);
     const done = chunk.endOffset === (payload.endOffset ?? source.text.length);
     if (done && !payload.remaining?.length) {
       completeJob(database, job.id, now);

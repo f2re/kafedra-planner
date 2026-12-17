@@ -1,5 +1,6 @@
 import { extractJsonObject } from './llama-client.mjs';
 import { localCompletion } from './local-completion.mjs';
+import { injectProjectMemory } from './project-memory.mjs';
 
 const labels = ['Сведения', 'Действие', 'Ответственный', 'Срок'];
 const encoder = new TextEncoder();
@@ -19,11 +20,21 @@ function lineBreaks(text) {
   return text.match(/\r\n?|\n/gu)?.length || 0;
 }
 
+function resolveChunkSystemPrompt(config = {}, projectMemory = config?.projectMemory || null) {
+  const baseLimit = Math.min(14_000, (config.llmContextSize || 8192) - DOCUMENT_TASK.maxTokens - 512);
+  const withMemory = injectProjectMemory(DOCUMENT_TASK.system, projectMemory);
+  if (withMemory !== DOCUMENT_TASK.system && baseLimit - Buffer.byteLength(withMemory) < 256) {
+    return DOCUMENT_TASK.system;
+  }
+  return withMemory;
+}
+
 // The cursor is a UTF-16 string offset. The model budget is in UTF-8 bytes.
 // Carry nextLine across requests so a long document needs only one pass.
-export function documentChunk(text, offset = 0, config = {}, startLine = 1 + lineBreaks(text.slice(0, offset))) {
+export function documentChunk(text, offset = 0, config = {}, startLine = 1 + lineBreaks(text.slice(0, offset)), projectMemory = config?.projectMemory || null) {
+  const systemPrompt = resolveChunkSystemPrompt(config, projectMemory);
   const budget = Math.min(14_000, (config.llmContextSize || 8192) - DOCUMENT_TASK.maxTokens - 512)
-    - Buffer.byteLength(DOCUMENT_TASK.system);
+    - Buffer.byteLength(systemPrompt);
   if (budget <= 0) throw new Error('llm_context_too_small');
   const { read } = encoder.encodeInto(text.slice(offset, offset + budget + 1), new Uint8Array(budget));
   let endOffset = offset + read;
@@ -68,12 +79,13 @@ export function verifiedQuote(chunk, label, sourceQuote) {
   return { label, quote, startLine, endLine: startLine + lineBreaks(quote) };
 }
 
-export async function analyzeDocumentChunk({ chunk, config, fetchImpl = fetch }) {
+export async function analyzeDocumentChunk({ chunk, config, fetchImpl = fetch, projectMemory = config?.projectMemory || null }) {
   if (!chunk.text.trim()) return { status: 'completed', items: [], error: null };
+  const systemPrompt = resolveChunkSystemPrompt(config, projectMemory);
   const response = await localCompletion({
     config, fetchImpl, json: true, maxTokens: DOCUMENT_TASK.maxTokens,
     messages: [
-      { role: 'system', content: DOCUMENT_TASK.system },
+      { role: 'system', content: systemPrompt },
       { role: 'user', content: chunk.text }
     ]
   });

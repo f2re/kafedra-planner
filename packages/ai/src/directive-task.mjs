@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { injectProjectMemory } from './project-memory.mjs';
 
 const nullableString = (maxLength) => ({ type: ['string', 'null'], maxLength });
 const date = { type: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
@@ -38,20 +39,29 @@ export function directivePrompt(text, deterministic) {
 const positive = (value, fallback) => Number.isSafeInteger(value) && value > 0 ? value : fallback;
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
-export function prepareDirectiveTask(text, deterministic, config = {}) {
+export function prepareDirectiveTask(text, deterministic, config = {}, projectMemory = config?.projectMemory || null) {
   const maxTokens = Math.min(positive(config.llmMaxTokens, DIRECTIVE_TASK.maxTokens), DIRECTIVE_TASK.maxTokens);
+  const systemPrompt = injectProjectMemory(DIRECTIVE_TASK.system, projectMemory);
+  const memoryHash = typeof projectMemory === 'string'
+    ? sha256(projectMemory)
+    : (projectMemory?.memoryHash || '');
   const user = directivePrompt(text, deterministic);
   // A conservative UTF-8 byte ceiling, not an estimate from a different model's tokenizer.
   // Never silently cut the source and then label extraction of the whole document complete.
   const inputBudget = Math.min(14000, positive(config.llmContextSize, 8192) - maxTokens - 512);
-  if (Buffer.byteLength(DIRECTIVE_TASK.system + user) > inputBudget) throw new Error('llm_context_too_small');
+  if (Buffer.byteLength(systemPrompt + user) > inputBudget) throw new Error('llm_context_too_small');
   return {
     body: {
       model: config.llmModel || 'local-model', temperature: 0, stream: false, max_tokens: maxTokens,
       chat_template_kwargs: { enable_thinking: false },
       response_format: { type: 'json_object', schema: DIRECTIVE_TASK.schema },
-      messages: [{ role: 'system', content: DIRECTIVE_TASK.system }, { role: 'user', content: user }]
+      messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: user }]
     },
-    metadata: { task: DIRECTIVE_TASK.version, systemSha256: sha256(DIRECTIVE_TASK.system), inputSha256: sha256(user) }
+    metadata: {
+      task: DIRECTIVE_TASK.version,
+      systemSha256: sha256(systemPrompt),
+      inputSha256: memoryHash ? sha256(`${user}:${memoryHash}`) : sha256(user),
+      ...(memoryHash ? { memoryHash } : {})
+    }
   };
 }

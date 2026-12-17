@@ -3,6 +3,8 @@ import { installUnicodeSafeHeaders } from './http-headers.js';
 installUnicodeSafeHeaders(window);
 await import('./ui-preference-origin.js');
 await import('./upload-feedback-next.js');
+await import('./source-fragment-viewer.js');
+await import('./project-memory.js');
 
 await import('./auth-next.js');
 await import('./notification-delivery.js');

@@ -1,6 +1,7 @@
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { canManageDocument } from '../../../packages/lifecycle/src/service.mjs';
 import { loadLlmSettings } from '../../../packages/ai/src/llm-config-store.mjs';
+import { selectMemoryForTask } from '../../../packages/ai/src/project-memory.mjs';
 import { assertObjectAccess, resolveObjectAccess } from '../../../packages/access-control/src/service.mjs';
 import {
   academicDisciplineDetails,
@@ -126,8 +127,12 @@ export function createAcademicPerformanceRouter({ database, config = {} }) {
         throw new AppError('academic_document_required', 'Выберите ведомость.', 400);
       }
       assertObjectAccess(database, workspace, context, 'document', body.documentId, 'read');
+      const projectMemory = selectMemoryForTask(database, workspace, {
+        taskId: 'academic-layout',
+        direction: 'education'
+      });
       const analysis = await analyzeAcademicPerformance(database, workspace, body.documentId,
-        { ...config, ...loadLlmSettings(config.dataDir, config) });
+        { ...config, ...loadLlmSettings(config.dataDir, config), projectMemory });
       assertObjectAccess(database, workspace, context, 'document', body.documentId, 'read');
       return sendJson(response, 200, analysis);
     }

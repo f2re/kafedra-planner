@@ -318,6 +318,7 @@ function renderPlanDetail(plan, relevanceView) {
               <td>${esc(item.responsible_name || item.responsible_raw || 'Не указан')}</td>
               <td>${esc(directionLabel(item.direction))}</td>
               <td>${plan.canEdit ? `<button class="row-button" type="button" data-plan-edit-item="${esc(item.id)}">Исправить</button>` : ''}
+                ${plan.source_document_id ? `<button class="row-button source-fragment-link-btn" type="button" data-plan-item-fragment="${esc(item.id)}">Фрагмент</button>` : ''}
                 ${triage && item.status !== 'cancelled' ? `<button class="row-button" type="button" data-plan-hide="${esc(item.id)}">Это не для нас</button>` : ''}
                 ${plan.canEdit && item.assignment?.id ? `<button class="row-button" type="button" data-plan-open-assignment="${esc(item.assignment.id)}">Открыть задачу</button>` : ''}</td>
             </tr>
@@ -729,11 +730,14 @@ function patchPlanCalendarInspector() {
   const facts = $$p('#ux-inspector-body .inspector-facts > div');
   const sourceRow = facts.find((row) => $p('dt', row)?.textContent?.trim() === 'Источник');
   if (sourceRow) $p('dd', sourceRow).textContent = item.origin_label || 'План работы';
+  window.kafedraSourceLinks?.renderCalendarInspectorProvenance?.(item);
   const actions = $p('#ux-inspector-actions');
   if (!actions || $p('[data-open-plan-source]', actions)) return;
+  const docId = item.source_ref?.documentId || item.source_document_id;
   actions.insertAdjacentHTML('afterbegin', `
+    ${docId ? '<button type="button" class="secondary-button source-fragment-link-btn" data-plan-calendar-fragment>Фрагмент в документе</button>' : ''}
     <button type="button" class="secondary-button" data-open-plan-source="${esc(item.origin_id)}">Открыть план</button>
-    ${item.source_document_id ? `<a class="secondary-button plan-link-button" href="/api/documents/${encodeURIComponent(item.source_document_id)}/content?variant=original" target="_blank" rel="noopener">Исходный документ</a>` : ''}
+    ${docId ? `<a class="secondary-button plan-link-button" href="/api/documents/${encodeURIComponent(docId)}/content?variant=original" target="_blank" rel="noopener">Исходный документ</a>` : ''}
   `);
 }
 
@@ -775,6 +779,51 @@ document.addEventListener('click', (event) => {
   }
   const edit = event.target.closest('[data-plan-edit-item]');
   if (edit) return openItemEditor(edit.dataset.planEditItem);
+  const itemFragment = event.target.closest('[data-plan-item-fragment]');
+  if (itemFragment && window.kafedraSourceLinks?.openFragment) {
+    const plan = plansState.selectedPlan;
+    const item = plan?.items?.find((candidate) => candidate.id === itemFragment.dataset.planItemFragment);
+    const docId = item?.source_ref?.documentId || plan?.source_document_id;
+    if (item && docId) {
+      const sourceRef = item.source_ref || {
+        domainKind: 'plan_item',
+        domainId: item.id,
+        parentKind: 'plan',
+        parentId: plan.id,
+        parentLabel: plan.title,
+        documentId: docId,
+        documentTitle: plan.source_document_title || plan.title,
+        locator: item.evidence?.locator || {},
+        rawExcerpt: item.evidence?.fields?.title?.raw || item.title
+      };
+      return window.kafedraSourceLinks.openFragment(sourceRef, {
+        title: item.title,
+        itemTitle: item.title,
+        returnCallback: () => { $p('#ux-inspector-close')?.click(); }
+      });
+    }
+  }
+  const calFragment = event.target.closest('[data-plan-calendar-fragment]');
+  if (calFragment && plansState.lastCalendarItem && window.kafedraSourceLinks?.openFragment) {
+    const item = plansState.lastCalendarItem;
+    const docId = item.source_ref?.documentId || item.source_document_id;
+    if (docId) {
+      const sourceRef = item.source_ref || {
+        domainKind: 'plan_item',
+        domainId: item.source_id,
+        parentKind: 'plan',
+        parentId: item.origin_id,
+        parentLabel: item.origin_label || 'План работы',
+        documentId: docId,
+        locator: {},
+        rawExcerpt: item.description || item.title
+      };
+      return window.kafedraSourceLinks.openFragment(sourceRef, {
+        title: item.title,
+        itemTitle: item.title
+      });
+    }
+  }
   const assignment = event.target.closest('[data-plan-open-assignment]');
   if (assignment) return window.kafedraOpenStandaloneAssignment?.(assignment.dataset.planOpenAssignment).catch((error) => showPlanNotice(error.message));
   if (event.target.closest('[data-plans-close]') || event.target === $p('#plans-modal-backdrop')) return closePlanModals();

@@ -1,6 +1,7 @@
 import { searchStem, words } from '../../search/src/intent.mjs';
 import { extractJsonObject } from './llama-client.mjs';
 import { isValidLlmEndpoint, localCompletion } from './local-completion.mjs';
+import { injectProjectMemory } from './project-memory.mjs';
 
 const relevanceValues = ['ours', 'not_ours', 'unimportant'];
 const dayMs = 86_400_000;
@@ -130,17 +131,18 @@ function validate(answer, { prompt, references, named }) {
   return proposal;
 }
 
-async function consultModel(data, config, signal, fetchImpl) {
+async function consultModel(data, config, signal, fetchImpl, projectMemory = config?.projectMemory || null) {
   if (!config.llmEnabled || !config.llmEndpoint) return { modelStatus: 'disabled' };
   if (!isValidLlmEndpoint(config.llmEndpoint)) return { modelStatus: 'unavailable' };
+  const systemPrompt = injectProjectMemory(instruction, projectMemory);
   const user = JSON.stringify(data.prompt);
   const maxTokens = 192;
-  if (Buffer.byteLength(instruction + user) > Math.min(14_000, (config.llmContextSize || 8192) - maxTokens - 512)) {
+  if (Buffer.byteLength(systemPrompt + user) > Math.min(14_000, (config.llmContextSize || 8192) - maxTokens - 512)) {
     return { modelStatus: 'unavailable' };
   }
   try {
     const content = await localCompletion({ config, signal, fetchImpl, json: true, maxTokens,
-      messages: [{ role: 'system', content: instruction }, { role: 'user', content: user }] });
+      messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: user }] });
     const proposal = validate(extractJsonObject(content), data);
     return proposal ? { ...proposal, modelStatus: 'used' } : { modelStatus: 'invalid' };
   } catch (error) {
@@ -150,10 +152,10 @@ async function consultModel(data, config, signal, fetchImpl) {
 }
 
 // Callers supply only accessible explicit decisions. Suggestions never update the source or history.
-export async function suggestDirectivePoint({ point, people = [], examples = [], config = {}, signal, fetchImpl }) {
+export async function suggestDirectivePoint({ point, people = [], examples = [], config = {}, signal, fetchImpl, projectMemory = config?.projectMemory || null }) {
   signal?.throwIfAborted();
   const data = candidates(point, people, examples);
-  const model = await consultModel(data, config, signal, fetchImpl);
+  const model = await consultModel(data, config, signal, fetchImpl, projectMemory);
   const suggested = (key) => model[key] ?? nearest(data.matches, key);
   const relevance = point.relevance ?? suggested('relevance');
   const executorPersonId = point.executorPersonId ?? suggested('executor');

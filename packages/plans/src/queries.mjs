@@ -1,5 +1,12 @@
 import { activePlanSql, visibleItemSql } from './visibility.mjs';
 import { parseJson } from './shared.mjs';
+import {
+  buildSourceRef,
+  extractEvidence,
+  resolveAssignmentSourceRef,
+  resolvePlanItemSourceRef,
+  resolvePlanSourceRowSourceRef
+} from '../../storage/src/source-links.mjs';
 
 function supportingRows(database, workspaceId, targetKind, targetId) {
   return database.all(`
@@ -15,7 +22,7 @@ function supportingRows(database, workspaceId, targetKind, targetId) {
   `, workspaceId, targetKind, targetId);
 }
 
-function assignmentForItem(database, itemId) {
+function assignmentForItem(database, workspaceId, itemId) {
   const row = database.get(`
     SELECT a.*, pia.execution_mode AS plan_execution_mode,
       pia.claimed_by_person_id, pia.created_at AS linked_at
@@ -27,6 +34,7 @@ function assignmentForItem(database, itemId) {
   return {
     ...row,
     evidence: parseJson(row.evidence_json, {}),
+    source_ref: resolveAssignmentSourceRef(database, workspaceId, row),
     executors: database.all(`
       SELECT ae.*, p.display_name, p.manager_id
       FROM assignment_executors ae
@@ -52,40 +60,81 @@ function planRow(database, workspaceId, planId) {
     WHERE p.workspace_id = ? AND p.id = ?
   `, workspaceId, planId);
   if (!row) return null;
-  return { ...row, evidence: parseJson(row.evidence_json, {}) };
+  const ev = extractEvidence(row.evidence_json, row.title);
+  return {
+    ...row,
+    evidence: parseJson(row.evidence_json, {}),
+    source_ref: buildSourceRef({
+      domainKind: 'plan',
+      domainId: row.id,
+      parentKind: 'plan',
+      parentId: row.id,
+      parentLabel: row.title,
+      documentId: row.source_document_id || null,
+      documentVersionId: row.source_document_version_id || null,
+      documentTitle: row.source_document_title || row.title,
+      locator: ev.locator,
+      rawExcerpt: ev.rawExcerpt,
+      fields: ev.fields
+    })
+  };
 }
 
-function itemRows(database, workspaceId, planId, workingOnly = false) {
+function itemRows(database, workspaceId, plan, workingOnly = false) {
   return database.all(`
     SELECT pi.*, person.display_name AS responsible_name
     FROM plan_items pi
     LEFT JOIN people person ON person.id = pi.responsible_person_id
     WHERE pi.plan_id = ? ${workingOnly ? `AND ${visibleItemSql}` : ''}
     ORDER BY COALESCE(pi.due_date, pi.starts_at, '9999-12-31'), pi.source_item_key
-  `, planId).map((row) => ({
+  `, plan.id).map((row) => ({
     ...row,
     evidence: parseJson(row.evidence_json, {}),
+    source_ref: resolvePlanItemSourceRef(database, workspaceId, row, plan),
     calendar_items: database.all(`
       SELECT * FROM calendar_items
       WHERE source_kind = 'plan_item' AND source_id = ?
       ORDER BY starts_at, item_kind
     `, row.id),
-    assignment: assignmentForItem(database, row.id),
+    assignment: assignmentForItem(database, workspaceId, row.id),
     supporting_documents: supportingRows(database, workspaceId, 'plan_item', row.id)
+  }));
+}
+
+function planSourceRowRefs(database, workspaceId, plan) {
+  if (database.getSchemaVersion() < 26) return [];
+  return database.all(`
+    SELECT * FROM plan_source_rows
+    WHERE plan_id = ?
+    ORDER BY
+      CASE group_kind WHEN 'table' THEN 1 WHEN 'sheet' THEN 2 WHEN 'delimited' THEN 3 ELSE 4 END,
+      group_name, row_number, id
+  `, plan.id).map((row) => ({
+    ...row,
+    locator: parseJson(row.locator_json, {}),
+    source_ref: resolvePlanSourceRowSourceRef(database, workspaceId, row, plan)
   }));
 }
 
 export function getPlan(database, workspaceId, planId) {
   const plan = planRow(database, workspaceId, planId);
   if (!plan) return null;
-  return { ...plan, items: itemRows(database, workspaceId, planId) };
+  return {
+    ...plan,
+    items: itemRows(database, workspaceId, plan),
+    source_rows: planSourceRowRefs(database, workspaceId, plan)
+  };
 }
 
 export function workingPlan(database, workspaceId, planId) {
   const plan = planRow(database, workspaceId, planId);
   if (!plan) return null;
   const active = plan.status === 'active' && (!plan.source_document_id || plan.source_lifecycle_status === 'active');
-  return { ...plan, items: itemRows(database, workspaceId, planId, active) };
+  return {
+    ...plan,
+    items: itemRows(database, workspaceId, plan, active),
+    source_rows: planSourceRowRefs(database, workspaceId, plan)
+  };
 }
 
 export function planDocumentId(database, workspaceId, planId) {
@@ -183,7 +232,26 @@ export function listPlans(database, workspaceId, filters = {}) {
     GROUP BY p.id
     ORDER BY COALESCE(p.year_start, 0) DESC, p.updated_at DESC
     LIMIT ?
-  `, ...params).map((row) => ({ ...row, evidence: parseJson(row.evidence_json, {}) }));
+  `, ...params).map((row) => {
+    const ev = extractEvidence(row.evidence_json, row.title);
+    return {
+      ...row,
+      evidence: parseJson(row.evidence_json, {}),
+      source_ref: buildSourceRef({
+        domainKind: 'plan',
+        domainId: row.id,
+        parentKind: 'plan',
+        parentId: row.id,
+        parentLabel: row.title,
+        documentId: row.source_document_id || null,
+        documentVersionId: row.source_document_version_id || null,
+        documentTitle: row.source_document_title || row.title,
+        locator: ev.locator,
+        rawExcerpt: ev.rawExcerpt,
+        fields: ev.fields
+      })
+    };
+  });
 }
 
 export function listPlanFacets(database, workspaceId) {

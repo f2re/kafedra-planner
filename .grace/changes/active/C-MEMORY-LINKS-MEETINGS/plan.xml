@@ -1,0 +1,55 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-MEMORY-LINKS-MEETINGS>
+    <IntentSummary>Implement workspace project memory, source-fragment deep linking, and unified meetings questions hub with templated export.</IntentSummary>
+    <BaselineAssertions>
+      <MustExist><Value>migrations/037_ocr_corrections.sql</Value></MustExist>
+      <MustExist><Value>packages/ai/src/task-catalogue.mjs</Value></MustExist>
+      <MustExist><Value>packages/storage/src/document-structure.mjs</Value></MustExist>
+      <MustExist><Value>packages/protocols/src/meeting-core.mjs</Value></MustExist>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustExist><Value>migrations/038_project_memory.sql</Value></MustExist>
+      <MustExist><Value>tests/project-memory-migration.test.mjs</Value></MustExist>
+      <MustExist><Value>tests/project-memory.test.mjs</Value></MustExist>
+      <MustExist><Value>tests/source-linking.test.mjs</Value></MustExist>
+      <MustExist><Value>tests/meeting-questions-export.test.mjs</Value></MustExist>
+      <MustVerify><Module>M-API</Module></MustVerify>
+      <MustVerify><Module>M-WORKER</Module></MustVerify>
+      <MustVerify><Module>M-DATABASE</Module></MustVerify>
+      <MustVerify><Module>M-BACKUP</Module></MustVerify>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors><M-API /><M-WORKER /><M-DATABASE /><M-BACKUP /></GraphAnchors>
+      <VerificationAnchors><V-M-API /><V-M-WORKER /><V-M-DATABASE /><V-M-BACKUP /></VerificationAnchors>
+      <ContextArtifacts><ContextArtifact>principles.xml</ContextArtifact><ContextArtifact>technology.xml</ContextArtifact></ContextArtifacts>
+    </DurableScope>
+    <ObservedWriteScope>
+      <Glob>.grace/changes/active/C-MEMORY-LINKS-MEETINGS/**</Glob>
+      <File>migrations/038_project_memory.sql</File>
+      <Glob>packages/ai/src/**</Glob>
+      <Glob>packages/calendar/src/**</Glob>
+      <Glob>packages/directive-archive/src/**</Glob>
+      <Glob>packages/plan-docx/src/**</Glob>
+      <Glob>packages/plans/src/**</Glob>
+      <Glob>packages/protocols/src/**</Glob>
+      <Glob>packages/storage/src/**</Glob>
+      <Glob>packages/work-management/src/**</Glob>
+      <Glob>apps/api/src/**</Glob>
+      <Glob>apps/worker/src/**</Glob>
+      <Glob>public/**</Glob>
+      <Glob>tests/**</Glob>
+      <Glob>docs/**</Glob>
+      <File>VERSION</File>
+      <File>package.json</File>
+      <File>package-lock.json</File>
+      <File>README.md</File>
+      <File>README.en.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>kafedra-flow-intake and kafedra-design</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Preserve existing work objects, source-of-truth links, calm layout, desktop/mobile parity, and minimal-click flows.</Criterion></AcceptanceCriteria><Verification><Command>Inspect design invariants and UI contracts</Command></Verification></T-001>
+      <T-002><Title>kafedra-motion</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Use static states or reduced-motion-safe transitions without blocking actions.</Criterion></AcceptanceCriteria><Verification><Command>npm run design:check</Command></Verification></T-002>
+      <T-003><Title>kafedra-data and kafedra-feature</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Implement migration 038, project memory auto-sync and AI task injection, source_ref fragment viewer, and meetings hub with XLSX/CSV/DOCX export.</Criterion></AcceptanceCriteria><Verification><Command>Targeted unit and migration tests</Command></Verification></T-003>
+      <T-004><Title>kafedra-design-audit and kafedra-tests</Title><DependsOn><T-002 /><T-003 /></DependsOn><AcceptanceCriteria><Criterion>Verify full check, docs:check, npm test, smoke, and Playwright browser flows on desktop and mobile.</Criterion></AcceptanceCriteria><Verification><Command>npm run check && npm run docs:check && npm test && npm run smoke</Command></Verification></T-004>
+    </ImplementationPlan>
+  </C-MEMORY-LINKS-MEETINGS>
+</GraceChangePlan>

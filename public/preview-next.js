@@ -31,16 +31,18 @@ function statusText(value) {
   }[value] || value || 'неизвестно';
 }
 
-export function renderPreview(document) {
+export function renderPreview(document, target = null) {
   const body = $p('#ux-inspector-body');
   if (!body || $p('#ux-inspector')?.classList.contains('hidden')) return;
   $p('#document-native-preview')?.remove();
 
   const previewUrl = document.previewUrl;
   pdfUrl = document.preview_media_type === 'application/pdf' ? previewUrl : null;
+  const targetPage = Number(target?.page || target?.focusPage || target?.locator?.page || 0) || null;
+  const frameSrc = previewUrl && targetPage ? `${previewUrl}#page=${targetPage}` : previewUrl;
   let canvas = '';
   if (previewUrl && document.preview_media_type === 'application/pdf') {
-    canvas = `<iframe id="document-preview-frame" class="document-preview-frame" src="${escapePreview(previewUrl)}" title="Предпросмотр документа"></iframe>`;
+    canvas = `<iframe id="document-preview-frame" class="document-preview-frame" src="${escapePreview(frameSrc)}" title="Предпросмотр документа"></iframe>`;
   } else if (previewUrl && String(document.preview_media_type || '').startsWith('image/')) {
     canvas = `<div class="document-preview-image-wrap"><img id="document-preview-image" src="${escapePreview(previewUrl)}" alt="Предпросмотр исходного изображения"></div>`;
   } else {

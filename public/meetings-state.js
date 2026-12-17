@@ -8,8 +8,19 @@ function initialMeetingYear() {
   }
 }
 
+function initialAllYears() {
+  try {
+    return window.localStorage.getItem('kafedra-meetings-all-years') === '1';
+  } catch {
+    return false;
+  }
+}
+
+const nowDate = new Date();
+
 export const meetingsState = {
   active: false,
+  activeTab: 'meetings',
   settings: null,
   resources: { users: [], templates: [] },
   meetings: [],
@@ -18,6 +29,24 @@ export const meetingsState = {
   sources: [],
   selectedForExtract: new Set(),
   selectedYear: initialMeetingYear(),
+  allYears: initialAllYears(),
+  meetingQuery: '',
+  meetingStatusFilter: 'all',
+  highlightQuestionId: null,
+  calendarMode: 'month',
+  calendarCursor: { year: initialMeetingYear(), month: nowDate.getMonth() },
+  calendarMeetings: [],
+  calendarQuestions: [],
+  calendarSelectedMeetingId: null,
+  calendarSelectedMeeting: null,
+  calendarLoading: false,
+  questions: [],
+  questionsTotal: 0,
+  questionYears: [],
+  exportTemplates: [],
+  questionsFilters: { year: 'all', q: '', decisionState: 'all', meetingId: '' },
+  questionsLoading: false,
+  selectedQuestions: new Set(),
   protocolImports: { year: initialMeetingYear(), items: [], summary: { total: 0, ready: 0, needs_review: 0, failed: 0, processing: 0 } },
   localProtocolUploads: []
 };
@@ -57,6 +86,34 @@ export function meetingDate(value) {
   const date = new Date(`${String(value).slice(0, 10)}T12:00:00`);
   if (Number.isNaN(date.getTime())) return String(value);
   return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+}
+
+export function meetingShortDate(value) {
+  const text = String(value || '').trim();
+  const match = text.match(/^(20\d{2})-(\d{2})-(\d{2})/u);
+  if (!match) return text || '—';
+  return `${match[3]}.${match[2]}.${match[1]}`;
+}
+
+export function openSourceFragment(payload = {}) {
+  if (payload.documentId && typeof window.kafedraSourceLinks?.openFragment === 'function') {
+    return window.kafedraSourceLinks.openFragment(payload, {
+      title: payload.title || payload.documentTitle || 'Фрагмент вопроса',
+      parentLabel: payload.parentLabel || 'Заседание кафедры'
+    });
+  }
+  if (payload.documentId && typeof window.kafedraOpenDocument === 'function') {
+    return window.kafedraOpenDocument(payload.documentId);
+  }
+  if (payload.documentId) {
+    window.open(`/api/documents/${encodeURIComponent(payload.documentId)}/content?variant=original`, '_blank', 'noopener');
+    return true;
+  }
+  if (payload.sourceKind === 'plan_item' && payload.sourceId && typeof window.kafedraOpenPlan === 'function') {
+    return window.kafedraOpenPlan(payload.sourceId);
+  }
+  showMeetingNotice('Исходный документ для этого вопроса не привязан.');
+  return false;
 }
 
 function ensureMeetingStyles() {
@@ -116,19 +173,50 @@ export function ensureMeetingsUi() {
     workspace.insertAdjacentHTML('beforeend', `
       <section class="view meetings-view" data-view-panel="meetings">
         <div class="meetings-heading">
-          <div><h2>Заседания кафедры</h2><p>Загрузите протоколы за выбранный год. Готовые заседания сохраняются сразу, а сомнения показываются отдельно.</p></div>
+          <div>
+            <h2>Заседания кафедры</h2>
+            <p>Загрузите протоколы за выбранный год, отслеживайте график и находите любой вопрос повестки.</p>
+          </div>
           <div class="meetings-heading-actions">
             <label class="meeting-year-field"><span>Год</span><input id="meeting-year-filter" type="number" min="2000" max="2100" step="1" value="${meetingsState.selectedYear}"></label>
+            <button id="meeting-all-years-toggle" class="secondary-button ${meetingsState.allYears ? 'active' : ''}" type="button" aria-pressed="${meetingsState.allYears ? 'true' : 'false'}">Все годы</button>
+            <button id="meetings-export-open-button" class="secondary-button" type="button">Выгрузить вопросы</button>
             <label class="primary-button meeting-upload-button">Загрузить протоколы<input id="protocol-import-input" type="file" accept=".docx,.odt,.pdf,.txt" multiple hidden></label>
             <button id="meeting-create-button" class="secondary-button" type="button">Новое заседание</button>
             <button id="meeting-settings-button" class="secondary-button" type="button">Настройки</button>
           </div>
         </div>
-        <div id="protocol-import-summary" class="protocol-import-summary"></div>
-        <div id="meeting-settings-summary" class="meeting-settings-summary"></div>
-        <div class="meetings-layout">
-          <section class="meetings-list-panel" aria-label="Заседания"><div id="meetings-list" class="meetings-list"><div class="empty-state">Загрузка…</div></div></section>
-          <section id="meeting-detail" class="meeting-detail-panel"><div class="empty-state">Выберите заседание слева.</div></section>
+        <div class="meetings-subtabs-bar">
+          <div class="segmented meetings-subtabs" role="tablist" aria-label="Режимы раздела Заседания">
+            <button type="button" class="segment ${meetingsState.activeTab === 'meetings' ? 'active' : ''}" role="tab" aria-selected="${meetingsState.activeTab === 'meetings' ? 'true' : 'false'}" data-meetings-tab="meetings">Заседания</button>
+            <button type="button" class="segment ${meetingsState.activeTab === 'calendar' ? 'active' : ''}" role="tab" aria-selected="${meetingsState.activeTab === 'calendar' ? 'true' : 'false'}" data-meetings-tab="calendar">Календарь</button>
+            <button type="button" class="segment ${meetingsState.activeTab === 'questions' ? 'active' : ''}" role="tab" aria-selected="${meetingsState.activeTab === 'questions' ? 'true' : 'false'}" data-meetings-tab="questions">Все вопросы <span id="meetings-questions-tab-count" class="meetings-tab-count hidden">0</span></button>
+          </div>
+        </div>
+        <div class="meetings-subpanel ${meetingsState.activeTab === 'meetings' ? '' : 'hidden'}" data-meetings-tabpanel="meetings" role="tabpanel">
+          <div id="protocol-import-summary" class="protocol-import-summary"></div>
+          <div id="meeting-settings-summary" class="meeting-settings-summary"></div>
+          <div class="meetings-layout">
+            <section class="meetings-list-panel" aria-label="Заседания">
+              <div class="meetings-list-filters">
+                <input id="meeting-search-input" type="search" placeholder="Поиск по номеру, теме, повестке…" aria-label="Поиск по заседаниям" value="${escMeeting(meetingsState.meetingQuery)}">
+                <select id="meeting-status-filter" aria-label="Фильтр статуса заседаний">
+                  <option value="all" ${meetingsState.meetingStatusFilter === 'all' ? 'selected' : ''}>Все статусы</option>
+                  <option value="confirmed" ${meetingsState.meetingStatusFilter === 'confirmed' ? 'selected' : ''}>Готовые</option>
+                  <option value="draft" ${meetingsState.meetingStatusFilter === 'draft' ? 'selected' : ''}>Повестка</option>
+                  <option value="needs_review" ${meetingsState.meetingStatusFilter === 'needs_review' ? 'selected' : ''}>Проверить</option>
+                </select>
+              </div>
+              <div id="meetings-list" class="meetings-list"><div class="empty-state">Загрузка…</div></div>
+            </section>
+            <section id="meeting-detail" class="meeting-detail-panel"><div class="empty-state">Выберите заседание слева.</div></section>
+          </div>
+        </div>
+        <div class="meetings-subpanel ${meetingsState.activeTab === 'calendar' ? '' : 'hidden'}" data-meetings-tabpanel="calendar" role="tabpanel">
+          <div id="meetings-calendar-root" class="meetings-calendar-root"><div class="empty-state">Загрузка календаря заседаний…</div></div>
+        </div>
+        <div class="meetings-subpanel ${meetingsState.activeTab === 'questions' ? '' : 'hidden'}" data-meetings-tabpanel="questions" role="tabpanel">
+          <div id="meetings-questions-root" class="meetings-questions-root"><div class="empty-state">Загрузка вопросов…</div></div>
         </div>
       </section>
     `);

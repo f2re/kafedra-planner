@@ -160,34 +160,93 @@ export function listMeetingLinks(database, workspaceId, sourceKind, sourceIds = 
   `, workspaceId, sourceKind, ...ids);
 }
 
+function parseOptionalYear(input) {
+  if (input?.allYears === true) return null;
+  const raw = input?.year;
+  if (raw == null || raw === '' || String(raw).trim().toLowerCase() === 'all') return null;
+  const year = Number(raw);
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) fail('protocol_import_year_invalid');
+  return year;
+}
+
+function parseOptionalFilterBoolean(value) {
+  if (value === true || value === 'true' || value === '1' || value === 1) return true;
+  if (value === false || value === 'false' || value === '0' || value === 0) return false;
+  return null;
+}
+
+function meetingSearchTextMap(database, meetingIds) {
+  const map = new Map();
+  if (!meetingIds.length) return map;
+  const placeholders = meetingIds.map(() => '?').join(',');
+  const agendaRows = database.all(`
+    SELECT ai.meeting_id, ai.title, ai.heard_text, ai.discussed_text, ai.decision_text,
+      d.text AS decision_row_text, d.responsible_raw
+    FROM agenda_items ai
+    LEFT JOIN decisions d ON d.agenda_item_id = ai.id
+    WHERE ai.meeting_id IN (${placeholders})
+  `, ...meetingIds);
+  for (const row of agendaRows) {
+    const parts = map.get(row.meeting_id) || [];
+    if (row.title) parts.push(row.title);
+    if (row.heard_text) parts.push(row.heard_text);
+    if (row.discussed_text) parts.push(row.discussed_text);
+    if (row.decision_text) parts.push(row.decision_text);
+    if (row.decision_row_text) parts.push(row.decision_row_text);
+    if (row.responsible_raw) parts.push(row.responsible_raw);
+    map.set(row.meeting_id, parts);
+  }
+  return map;
+}
+
 export function listMeetings(database, workspaceId, options = 200) {
   const input = typeof options === 'object' && options !== null ? options : { limit: options };
   const safeLimit = Math.min(1000, Math.max(1, Number(input.limit) || 200));
-  const year = input.year == null || input.year === '' ? null : Number(input.year);
-  if (year !== null && (!Number.isInteger(year) || year < 2000 || year > 2100)) fail('protocol_import_year_invalid');
+  const year = parseOptionalYear(input);
+  const from = clean(input.from) ? dateValue(input.from) : null;
+  const to = clean(input.to) ? dateValue(input.to) : null;
+  const status = clean(input.status);
+  const hasReviews = parseOptionalFilterBoolean(input.hasReviews);
   const params = [workspaceId];
-  let periodWhere = '';
+  const filters = [];
+
   if (year !== null) {
-    const from = `${year}-01-01`;
-    const to = `${year + 1}-01-01`;
-    periodWhere = `
-      AND (
-        (m.meeting_date >= ? AND m.meeting_date < ?)
-        OR (
-          m.meeting_date IS NULL
-          AND EXISTS (
-            SELECT 1 FROM document_versions import_version
-            WHERE import_version.id = m.source_document_version_id
-              AND import_version.upload_key LIKE ?
-          )
+    const yearFrom = `${year}-01-01`;
+    const yearTo = `${year + 1}-01-01`;
+    filters.push(`(
+      (m.meeting_date >= ? AND m.meeting_date < ?)
+      OR (
+        m.meeting_date IS NULL
+        AND EXISTS (
+          SELECT 1 FROM document_versions import_version
+          WHERE import_version.id = m.source_document_version_id
+            AND import_version.upload_key LIKE ?
         )
-      )`;
-    params.push(from, to, `protocol-year:${year}:%`);
+      )
+    )`);
+    params.push(yearFrom, yearTo, `protocol-year:${year}:%`);
   }
-  const query = clean(input.query)?.toLocaleLowerCase('ru-RU') || '';
-  if (!query) params.push(safeLimit);
+  if (from) {
+    filters.push('m.meeting_date >= ?');
+    params.push(from);
+  }
+  if (to) {
+    filters.push('m.meeting_date <= ?');
+    params.push(to);
+  }
+  if (status && status !== 'all') {
+    filters.push('m.status = ?');
+    params.push(status);
+  }
+
+  const query = clean(input.query ?? input.q)?.toLocaleLowerCase('ru-RU') || '';
+  const whereExtra = filters.length ? ` AND ${filters.join(' AND ')}` : '';
+  const needsJsFilter = Boolean(query) || hasReviews !== null;
+  if (!needsJsFilter) params.push(safeLimit);
+
   const rows = database.all(`
     SELECT m.*,
+      source_version.document_id AS source_document_id,
       (SELECT COUNT(*) FROM agenda_items ai WHERE ai.meeting_id = m.id) AS agenda_count,
       (SELECT COUNT(*) FROM meeting_documents md WHERE md.meeting_id = m.id) AS document_count,
       (SELECT COUNT(*) FROM review_items ri
@@ -195,14 +254,33 @@ export function listMeetings(database, workspaceId, options = 200) {
           AND ri.source_kind = 'document_version'
           AND ri.source_id = m.source_document_version_id) AS open_review_count
     FROM meetings m
-    WHERE m.workspace_id = ?${periodWhere}
+    LEFT JOIN document_versions source_version ON source_version.id = m.source_document_version_id
+    WHERE m.workspace_id = ?${whereExtra}
       AND NOT EXISTS (SELECT 1 FROM document_versions v JOIN documents d ON d.id = v.document_id
         WHERE v.id = m.source_document_version_id AND d.lifecycle_status <> 'active')
     ORDER BY COALESCE(m.meeting_date, '') DESC, m.created_at DESC
-    ${query ? '' : 'LIMIT ?'}
+    ${needsJsFilter ? '' : 'LIMIT ?'}
   `, ...params);
-  return query ? rows.filter((row) => [row.protocol_number, row.meeting_date, row.title]
-    .join(' ').toLocaleLowerCase('ru-RU').includes(query)).slice(0, safeLimit) : rows;
+
+  let filtered = rows;
+  if (hasReviews !== null) {
+    filtered = filtered.filter((row) => (hasReviews ? Number(row.open_review_count || 0) > 0 : Number(row.open_review_count || 0) === 0));
+  }
+  if (query) {
+    const agendaTextByMeeting = meetingSearchTextMap(database, filtered.map((row) => row.id));
+    filtered = filtered.filter((row) => {
+      const agendaParts = agendaTextByMeeting.get(row.id) || [];
+      return [
+        row.protocol_number,
+        row.meeting_date,
+        row.title,
+        row.chairperson_raw,
+        row.secretary_raw,
+        ...agendaParts
+      ].filter(Boolean).join(' ').toLocaleLowerCase('ru-RU').includes(query);
+    });
+  }
+  return filtered.slice(0, safeLimit);
 }
 
 function meetingDocuments(database, meetingId) {

@@ -2,6 +2,8 @@ const structureState = {
   documentId: null,
   data: null,
   selectedBlockId: null,
+  matchedBlockIds: [],
+  target: null,
   activePage: null,
   activeSheet: null
 };
@@ -160,17 +162,128 @@ function renderStructurePanel(data) {
   $s('#structured-evidence-panel')?.remove();
   body.insertAdjacentHTML('beforeend', `<div id="structured-evidence-panel">${renderSource(data)}${renderExtractions(data, canEdit)}</div>`);
   if (structureState.selectedBlockId) selectBlock(structureState.selectedBlockId);
+  if (structureState.matchedBlockIds?.length) applyEvidenceHighlight(structureState.matchedBlockIds, false);
 }
 
-export async function loadDocumentStructure(documentId) {
+function normalizedStructureText(value) {
+  return String(value ?? '').trim().toLocaleLowerCase('ru-RU').replaceAll('ё', 'е').replace(/\s+/g, ' ');
+}
+
+function matchTargetBlocks(target, blocks) {
+  if (!target || !Array.isArray(blocks) || !blocks.length) return [];
+  const requested = Array.isArray(target.blockIds)
+    ? target.blockIds.filter((id) => blocks.some((item) => item.id === id))
+    : [];
+  if (requested.length) return requested;
+
+  const locator = (target.locator && typeof target.locator === 'object') ? target.locator : target;
+  if (locator.blockId && blocks.some((item) => item.id === locator.blockId)) return [locator.blockId];
+
+  if (locator.sheet && locator.cell) {
+    const cell = String(locator.cell).toUpperCase();
+    const match = blocks.find((item) =>
+      String(item.locator?.sheet ?? item.metadata?.sheet ?? '') === String(locator.sheet)
+      && String(item.locator?.cell ?? item.metadata?.cell ?? '').toUpperCase() === cell
+    );
+    if (match) return [match.id];
+  }
+  if (locator.sheet && locator.row) {
+    const matches = blocks.filter((item) =>
+      String(item.locator?.sheet ?? item.metadata?.sheet ?? '') === String(locator.sheet)
+      && Number(item.locator?.row ?? item.metadata?.row ?? 0) === Number(locator.row)
+    );
+    if (matches.length) return matches.map((item) => item.id);
+  }
+  if (locator.table !== undefined && locator.table !== null && locator.row) {
+    const matches = blocks.filter((item) =>
+      String(item.locator?.table ?? item.metadata?.table ?? '') === String(locator.table)
+      && Number(item.locator?.row ?? item.metadata?.row ?? 0) === Number(locator.row)
+    );
+    if (matches.length) {
+      if (locator.column) {
+        const col = matches.filter((item) => Number(item.locator?.column ?? item.metadata?.column ?? 0) === Number(locator.column));
+        if (col.length) return col.map((item) => item.id);
+      }
+      return matches.map((item) => item.id);
+    }
+  }
+  if (locator.paragraph) {
+    const matches = blocks.filter((item) => Number(item.locator?.paragraph ?? 0) === Number(locator.paragraph));
+    if (matches.length) return matches.map((item) => item.id);
+  }
+  if (locator.page && locator.line) {
+    const match = blocks.find((item) =>
+      Number(item.locator?.page ?? item.metadata?.page ?? 0) === Number(locator.page)
+      && Number(item.locator?.line ?? item.metadata?.line ?? 0) === Number(locator.line)
+    );
+    if (match) return [match.id];
+  }
+  const startLine = Number(locator.startLine || locator.lineStart || locator.line || 0);
+  const endLine = Number(locator.endLine || locator.lineEnd || startLine || 0);
+  if (startLine > 0) {
+    const matches = blocks.filter((item) => {
+      const s = Number(item.metadata?.textLineStart || 0);
+      const e = Number(item.metadata?.textLineEnd || s);
+      if (s > 0 && s <= endLine && e >= startLine) return true;
+      const own = Number(item.locator?.line ?? item.metadata?.line ?? 0);
+      return own > 0 && own >= startLine && own <= endLine;
+    });
+    if (matches.length) return matches.map((item) => item.id);
+  }
+  const raw = normalizedStructureText(target.raw || target.rawExcerpt || locator.quote || '');
+  if (raw) {
+    const exact = blocks.find((item) => {
+      const text = normalizedStructureText(item.text);
+      return text && (text.includes(raw) || (text.length >= 6 && raw.includes(text)));
+    });
+    if (exact) return [exact.id];
+  }
+  return [];
+}
+
+function scrollBehavior() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+}
+
+function applyEvidenceHighlight(blockIds, shouldScroll = true) {
+  const idSet = new Set(blockIds || []);
+  $$s('[data-structure-block]').forEach((element) => {
+    element.classList.toggle('evidence-highlight', idSet.has(element.dataset.structureBlock));
+  });
+  if (!shouldScroll || !blockIds?.length) return;
+  const first = $s(`[data-structure-block="${CSS.escape(blockIds[0])}"]`);
+  if (first) {
+    requestAnimationFrame(() => first.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));
+  }
+}
+
+export async function loadDocumentStructure(documentId, target = null) {
   structureState.documentId = documentId;
   structureState.selectedBlockId = null;
+  structureState.target = target;
+  structureState.matchedBlockIds = [];
   const data = await structureApi(`/api/documents/${encodeURIComponent(documentId)}/structure?limit=5000`);
   if (structureState.documentId !== documentId) return;
   structureState.data = data;
-  structureState.activePage = data.summary?.pages?.[0] || null;
-  structureState.activeSheet = data.summary?.sheets?.[0] || null;
+
+  const matchedIds = target ? matchTargetBlocks(target, data.blocks || []) : [];
+  structureState.matchedBlockIds = matchedIds;
+  const primary = matchedIds.length
+    ? (data.blocks || []).find((item) => item.id === matchedIds[0])
+    : null;
+
+  const pages = data.summary?.pages || [];
+  const sheets = data.summary?.sheets || [];
+  const targetPage = Number(target?.page || target?.focusPage || primary?.locator?.page || primary?.metadata?.page || target?.locator?.page || 0) || null;
+  const targetSheet = target?.sheet || target?.focusSheet || primary?.locator?.sheet || primary?.metadata?.sheet || target?.locator?.sheet || null;
+
+  structureState.activePage = targetPage && pages.includes(targetPage) ? targetPage : (pages[0] || null);
+  structureState.activeSheet = targetSheet && sheets.includes(targetSheet) ? targetSheet : (sheets[0] || null);
+
   renderStructurePanel(data);
+  if (matchedIds.length) {
+    applyEvidenceHighlight(matchedIds, true);
+  }
 }
 
 function selectBlock(blockId) {
@@ -183,10 +296,22 @@ function selectBlock(blockId) {
 }
 
 function showEvidence(ids) {
-  const blockIds = String(ids || '').split(',').filter(Boolean);
-  $$s('[data-structure-block]').forEach((element) => element.classList.toggle('evidence-highlight', blockIds.includes(element.dataset.structureBlock)));
-  const first = blockIds.length ? $s(`[data-structure-block="${CSS.escape(blockIds[0])}"]`) : null;
-  if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const blockIds = Array.isArray(ids) ? ids.filter(Boolean) : String(ids || '').split(',').filter(Boolean);
+  structureState.matchedBlockIds = blockIds;
+  const block = blockIds.length ? structureState.data?.blocks?.find((item) => item.id === blockIds[0]) : null;
+  if (block) {
+    let rerender = false;
+    if (block.locator?.page && Number(structureState.activePage) !== Number(block.locator.page)) {
+      structureState.activePage = Number(block.locator.page);
+      rerender = true;
+    }
+    if (block.locator?.sheet && structureState.activeSheet !== block.locator.sheet) {
+      structureState.activeSheet = block.locator.sheet;
+      rerender = true;
+    }
+    if (rerender) renderStructurePanel(structureState.data);
+  }
+  applyEvidenceHighlight(blockIds, true);
 }
 
 function parseOverrideValue(field, form) {
@@ -258,5 +383,17 @@ document.addEventListener('submit', (event) => {
     }
   });
 });
+
+window.addEventListener('kafedra:focus-document-target', (event) => {
+  const detail = event.detail || {};
+  if (detail.documentId) {
+    loadDocumentStructure(detail.documentId, detail.target || null).catch(() => {});
+  }
+});
+
+window.kafedraStructureJump = {
+  loadAndFocus: (documentId, target = null) => loadDocumentStructure(documentId, target),
+  focusBlocks: showEvidence
+};
 
 ensureStructureStyles();

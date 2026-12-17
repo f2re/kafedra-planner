@@ -162,3 +162,174 @@ body.meeting-modal-open { overflow:hidden; }
 .agenda-actions .agenda-transfer { grid-column:1 / -1; min-height:34px; padding:6px 9px; }
 #meeting-transfer-form .field, #meeting-transfer-form select { min-width:0; max-width:100%; }
 @media (max-width:720px) { .agenda-actions .agenda-transfer { grid-column:1 / 3; } }
+
+/* Hub sub-tabs, cross-meeting search, calendar, all-questions & export dialog */
+.tabular-nums { font-variant-numeric:tabular-nums; }
+#meeting-all-years-toggle.active { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-strong); font-weight:650; }
+.meetings-subtabs-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+.meetings-subtabs { display:inline-flex; flex-wrap:wrap; max-width:100%; }
+.meetings-subtabs .segment { min-height:40px; padding:7px 14px; display:inline-flex; align-items:center; gap:6px; }
+.meetings-tab-count { display:inline-grid; place-items:center; min-width:20px; height:20px; padding:0 6px; border-radius:999px; font-size:11px; font-weight:700; background:rgba(118,118,128,.14); color:var(--text); font-variant-numeric:tabular-nums; }
+.meetings-subtabs .segment.active .meetings-tab-count { background:var(--accent); color:#fff; }
+.meetings-subpanel.hidden, .meetings-tab-count.hidden { display:none !important; }
+
+.meetings-list-filters { display:grid; gap:8px; padding:12px; border-bottom:1px solid var(--border); background:var(--surface-muted); }
+.meetings-list-filters input, .meetings-list-filters select { width:100%; min-height:38px; padding:7px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface-solid); color:var(--text); font-size:13px; }
+.agenda-actions .agenda-fragment { grid-column:1 / -1; min-height:34px; padding:6px 9px; font-size:12px; }
+.agenda-item-highlighted { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+
+/* Calendar Tab */
+.meetings-calendar-root { display:grid; gap:14px; }
+.meetings-calendar-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:12px 16px; border:1px solid var(--border); border-radius:var(--radius-md); background:var(--surface); box-shadow:var(--shadow-sm); }
+.meetings-calendar-nav { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.meetings-calendar-nav .icon-button, .meetings-calendar-nav .secondary-button { min-height:40px; min-width:40px; }
+.meetings-calendar-title { margin:0 0 0 6px; font-size:18px; font-weight:700; }
+.meetings-calendar-right { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.meetings-calendar-legend { display:flex; align-items:center; gap:12px; font-size:12px; color:var(--muted); }
+.meetings-calendar-legend span { display:inline-flex; align-items:center; gap:6px; }
+.cal-dot { width:9px; height:9px; border-radius:999px; display:inline-block; }
+.cal-dot.meeting { background:var(--accent); }
+.cal-dot.deadline { background:#ff9f0a; }
+.meetings-calendar-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(270px,340px); gap:14px; align-items:start; }
+.meetings-calendar-main, .meetings-calendar-detail { border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--surface); box-shadow:var(--shadow-sm); }
+.meetings-calendar-main { overflow:hidden; }
+.meetings-month-weekdays { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); border-bottom:1px solid var(--border); background:var(--surface-muted); }
+.meetings-month-weekdays > div { padding:8px 10px; font-size:11px; font-weight:700; color:var(--muted); text-align:center; text-transform:uppercase; letter-spacing:.04em; }
+.meetings-month-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
+.meetings-cal-cell { min-height:108px; padding:7px; border-right:1px solid var(--border); border-bottom:1px solid var(--border); display:grid; align-content:start; gap:5px; min-width:0; }
+.meetings-cal-cell:nth-child(7n) { border-right:0; }
+.meetings-cal-cell.outside { background:var(--surface-muted); opacity:.62; }
+.meetings-cal-cell.today .meetings-cal-day-num { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:999px; background:var(--accent); color:#fff; }
+.meetings-cal-day-num { font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; }
+.meetings-cal-events { display:grid; gap:4px; min-width:0; }
+.meetings-cal-badge { width:100%; min-height:30px; padding:4px 7px; border-radius:8px; border:1px solid transparent; text-align:left; display:grid; gap:1px; font-size:11px; transition:background .12s ease, border-color .12s ease; }
+.meetings-cal-badge span { font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.meetings-cal-badge small { font-size:10px; opacity:.88; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.meetings-cal-badge.meeting { background:var(--accent-soft); color:var(--accent-strong); border-color:rgba(10,132,255,.22); }
+.meetings-cal-badge.meeting:hover, .meetings-cal-badge.meeting.active { background:var(--accent); color:#fff; }
+.meetings-cal-badge.deadline { background:rgba(255,159,10,.12); color:#9a6700; border-color:rgba(255,159,10,.26); }
+.meetings-cal-badge.deadline:hover { background:rgba(255,159,10,.22); }
+.meetings-cal-more { font-size:10px; color:var(--muted); padding-left:2px; }
+
+.meetings-year-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; padding:14px; }
+.year-mini-month { border:1px solid var(--border); border-radius:12px; padding:10px; background:var(--surface-solid); display:grid; gap:6px; }
+.year-mini-month header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.year-mini-title { border:0; background:transparent; padding:4px 2px; font-weight:700; font-size:13px; color:var(--text); min-height:32px; text-align:left; }
+.year-mini-title:hover { color:var(--accent-strong); }
+.year-mini-count { font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.year-mini-weekdays, .year-mini-days { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; text-align:center; font-size:10px; font-variant-numeric:tabular-nums; }
+.year-mini-weekdays { color:var(--muted); font-weight:650; }
+.year-mini-day { min-height:28px; display:grid; place-items:center; border-radius:7px; border:0; background:transparent; color:var(--text); font-size:11px; padding:0; }
+.year-mini-day.outside { opacity:.25; }
+.year-mini-day.today { outline:1.5px solid var(--accent); font-weight:700; }
+.year-mini-day.has-meeting { background:var(--accent); color:#fff; font-weight:700; cursor:pointer; }
+.year-mini-day.has-deadline { background:rgba(255,159,10,.18); color:#9a6700; font-weight:650; }
+
+.meetings-calendar-detail { padding:16px; display:grid; gap:12px; }
+.calendar-detail-head h3 { margin:3px 0; font-size:18px; }
+.calendar-detail-head p { margin:0; color:var(--muted); font-size:12px; }
+.calendar-detail-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.calendar-detail-actions button { flex:1; min-height:40px; }
+.calendar-detail-agenda h4 { margin:0 0 8px; font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+.calendar-detail-agenda ol { margin:0; padding:0; list-style:none; display:grid; gap:6px; max-height:420px; overflow:auto; }
+.calendar-detail-question-btn { width:100%; display:grid; gap:3px; padding:9px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface-solid); color:var(--text); text-align:left; font-size:12px; }
+.calendar-detail-question-btn:hover { border-color:var(--accent); background:var(--accent-soft); }
+.calendar-detail-question-btn small { color:var(--muted); font-size:11px; }
+
+/* All Questions Tab */
+.meetings-questions-root { display:grid; gap:12px; }
+.questions-toolbar { display:grid; gap:10px; padding:14px 16px; border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--surface); box-shadow:var(--shadow-sm); }
+.questions-filters { display:grid; grid-template-columns:minmax(220px,2fr) 120px 180px minmax(160px,1fr) auto; gap:8px; align-items:center; }
+.questions-filters input, .questions-filters select { width:100%; min-height:40px; padding:8px 11px; border:1px solid var(--border); border-radius:10px; background:var(--surface-solid); color:var(--text); font-size:13px; }
+.questions-bulk-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding-top:8px; border-top:1px solid var(--border); }
+.questions-selection-info { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:13px; color:var(--muted); }
+.questions-selection-info strong { color:var(--text); }
+.questions-table-wrap { border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--surface); box-shadow:var(--shadow-sm); overflow:hidden; }
+.questions-table { width:100%; border-collapse:collapse; font-size:13px; }
+.questions-table th { padding:11px 12px; text-align:left; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; background:var(--surface-muted); border-bottom:1px solid var(--border); }
+.questions-table td { padding:12px; border-bottom:1px solid var(--border); vertical-align:top; }
+.questions-table tbody tr:last-child td { border-bottom:0; }
+.questions-table tbody tr:hover { background:rgba(118,118,128,.04); }
+.q-col-check { width:48px; padding:4px 6px !important; text-align:center; }
+.q-checkbox-hit { display:inline-grid; place-items:center; width:44px; height:44px; cursor:pointer; }
+.q-checkbox-hit input { width:18px; height:18px; accent-color:var(--accent); cursor:pointer; }
+.q-col-date { width:140px; display:table-cell; }
+.q-col-date strong { display:block; font-size:13px; }
+.q-col-date small { display:block; color:var(--muted); font-size:11px; margin-top:2px; }
+.q-title-line { display:flex; align-items:baseline; gap:6px; }
+.q-item-no { display:inline-block; padding:1px 6px; border-radius:6px; background:var(--surface-muted); font-size:11px; font-weight:700; color:var(--muted); font-variant-numeric:tabular-nums; }
+.q-source-label { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
+.q-snippet { margin-top:5px; font-size:12px; color:var(--muted); line-height:1.4; }
+.q-snippet b { color:var(--text); font-weight:600; }
+.q-decision-text { line-height:1.45; white-space:pre-wrap; }
+.q-decision-meta { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:6px; font-size:11px; color:var(--muted); }
+.q-decision-meta b { color:var(--text); }
+.q-status-badge { display:inline-flex; align-items:center; padding:4px 9px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; }
+.q-status-badge.decided { color:#18794e; background:rgba(48,209,88,.14); }
+.q-status-badge.undecided { color:var(--muted); background:var(--surface-muted); }
+.q-status-badge.review { color:#9a6700; background:rgba(255,159,10,.16); }
+.q-row-actions { display:grid; gap:6px; justify-items:start; }
+.q-row-actions button { min-height:36px; font-size:12px; white-space:nowrap; }
+
+/* Export Dialog */
+.meetings-export-dialog { width:min(680px,calc(100vw - 24px)); max-height:90vh; padding:0; border:1px solid var(--border); border-radius:20px; background:var(--surface-raised, #fff); color:var(--text); box-shadow:var(--shadow-lg); overflow:auto; }
+.meetings-export-dialog::backdrop { background:rgba(0,0,0,.22); backdrop-filter:blur(6px); }
+.export-dialog-head { position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid var(--border); background:var(--surface-raised, #fff); }
+.export-dialog-head span { font-size:11px; color:var(--muted); }
+.export-dialog-head h3 { margin:2px 0 0; font-size:18px; }
+.export-dialog-head .icon-button { min-width:44px; min-height:44px; }
+.export-dialog-body { display:grid; gap:14px; padding:18px 20px; }
+.export-scope-banner { display:grid; gap:3px; padding:11px 14px; border-radius:12px; background:var(--accent-soft); }
+.export-scope-banner strong { font-size:14px; }
+.export-scope-banner span { font-size:12px; color:var(--muted); }
+.export-scope-choice { display:flex; flex-wrap:wrap; gap:12px 18px; font-size:13px; }
+.export-scope-choice label { display:inline-flex; align-items:center; gap:7px; min-height:36px; cursor:pointer; }
+.export-primary-formats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.export-format-btn { min-height:44px; font-weight:650; }
+.export-options-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.export-columns-fieldset { margin:0; padding:12px 14px; border:1px solid var(--border); border-radius:12px; }
+.export-columns-fieldset legend { padding:0 6px; font-size:12px; font-weight:650; color:var(--muted); }
+.export-columns-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 12px; }
+.export-col-check { display:flex; align-items:center; gap:8px; min-height:36px; font-size:13px; cursor:pointer; }
+.export-col-check input { width:17px; height:17px; accent-color:var(--accent); }
+.export-dialog-status { min-height:20px; font-size:13px; color:var(--muted); }
+.export-dialog-status.success { color:#18794e; font-weight:600; }
+.export-dialog-status.error { color:#c33; font-weight:600; }
+.export-dialog-footer { display:flex; justify-content:flex-end; }
+.export-dialog-footer button { min-height:44px; }
+
+@media (max-width:960px) {
+  .meetings-calendar-layout { grid-template-columns:1fr; }
+  .questions-filters { grid-template-columns:1fr 1fr; }
+  .questions-filters input { grid-column:1 / -1; }
+}
+@media (max-width:720px) {
+  .meetings-subtabs-bar { overflow-x:auto; }
+  .meetings-subtabs .segment { min-height:44px; }
+  .meetings-heading-actions button, .meetings-heading-actions label { min-height:44px; }
+  .agenda-actions .agenda-fragment { grid-column:1 / -1; min-height:44px; }
+  .meetings-month-grid { grid-template-columns:1fr; }
+  .meetings-month-weekdays { display:none; }
+  .meetings-cal-cell { min-height:auto; border-right:0; }
+  .questions-filters { grid-template-columns:1fr; }
+  .questions-table-wrap { border:0; background:transparent; box-shadow:none; }
+  .questions-table thead { display:none; }
+  .questions-table, .questions-table tbody, .questions-table tr, .questions-table td { display:block; width:100%; }
+  .questions-table tbody { display:grid; gap:10px; }
+  .questions-table tr { padding:12px; border:1px solid var(--border); border-radius:14px; background:var(--surface); box-shadow:var(--shadow-sm); }
+  .questions-table td { padding:6px 0; border-bottom:0; }
+  .questions-table td::before { content:attr(data-label); display:block; font-size:10px; font-weight:700; text-transform:uppercase; color:var(--muted); margin-bottom:2px; }
+  .questions-table td.q-col-check { text-align:left; width:auto; padding:0 !important; }
+  .questions-table td.q-col-check::before { display:none; }
+  .q-row-actions { grid-template-columns:1fr 1fr; width:100%; }
+  .q-row-actions button { min-height:44px; width:100%; }
+  .export-primary-formats, .export-options-grid, .export-columns-grid { grid-template-columns:1fr; }
+  .meetings-export-dialog { margin-top:auto; margin-bottom:0; width:100%; max-width:100%; border-radius:20px 20px 0 0; }
+}
+@media (prefers-color-scheme:dark) {
+  .meetings-export-dialog, .export-dialog-head { background:#1c1c1e; }
+  .year-mini-month, .calendar-detail-question-btn { background:rgba(44,44,46,.72); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .meetings-cal-badge, .meeting-card, .accent-button { transition:none !important; }
+}

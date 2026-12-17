@@ -1,7 +1,8 @@
 const workState = {
   filters: {}, data: null, documents: [], people: [], periodic: [], currentPersonId: null,
   searchSequence: 0, searchController: null, openSequence: 0, session: 0,
-  peopleReady: false, peopleRequest: null, lastOpen: null
+  peopleReady: false, peopleRequest: null, lastOpen: null,
+  sourceRefs: new Map()
 };
 const q = (selector, root = document) => root.querySelector(selector);
 const qa = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -326,10 +327,17 @@ async function showDirective(id, options = {}) {
   if (!options.isCurrent()) return;
   workState.documents = [];
   const responsibilities = Object.fromEntries(responsibilityPairs);
+  if (item.source_ref) workState.sourceRefs.set(`directive:${item.id}`, { ref: item.source_ref, title: item.title, directiveId: item.id });
+  for (const assignment of (item.assignments || [])) {
+    if (assignment.source_ref) {
+      workState.sourceRefs.set(`assignment:${assignment.id}`, { ref: assignment.source_ref, title: assignment.title, directiveId: item.id });
+    }
+  }
   const inspector = q('#ux-inspector'); const body = q('#ux-inspector-body');
   if (!inspector || !body) throw new Error('Карточка ещё загружается. Повторите открытие.');
-  body.innerHTML = `<div class="work-inspector-grid"><section class="inspector-section"><div class="eyebrow">${esc(item.directive_kind)}</div><h2>${esc(item.title)}</h2><p>№ ${esc(item.document_number || 'не указан')} · ${esc(item.issued_at || 'дата не указана')}</p><p>${esc(item.issuer_raw || '')}</p><button class="secondary-button" type="button" data-inspector-document="${esc(item.source_document_id)}">Открыть оригинал</button>
-    <button class="secondary-button" type="button" data-work-open-directive="${esc(item.id)}">К распоряжению</button></section>
+  const dirDocId = item.source_ref?.documentId || item.source_document_id;
+  body.innerHTML = `<div class="work-inspector-grid"><section class="inspector-section"><div class="eyebrow">${esc(item.directive_kind)}</div><h2>${esc(item.title)}</h2><p>№ ${esc(item.document_number || 'не указан')} · ${esc(item.issued_at || 'дата не указана')}</p><p>${esc(item.issuer_raw || '')}</p><div class="assignment-actions">${dirDocId ? `<button class="secondary-button source-fragment-link-btn" type="button" data-work-fragment-directive="${esc(item.id)}">Фрагмент в документе</button><button class="secondary-button" type="button" data-inspector-document="${esc(dirDocId)}">Открыть оригинал</button>` : ''}
+    <button class="secondary-button" type="button" data-work-open-directive="${esc(item.id)}">К распоряжению</button></div></section>
   <section class="inspector-section"><h3>Поручения</h3>${item.assignments.map((a)=>assignmentHtml(a, responsibilities[a.id], options)).join('') || '<div class="empty-state">Поручений не найдено.</div>'}</section></div>`;
   inspector.classList.remove('hidden'); q('#sheet-backdrop')?.classList.remove('hidden');
   loadWorkDocuments();
@@ -379,7 +387,22 @@ function assignmentHtml(a, responsibility, options = {}) {
     observers: a.executors.filter((item) => item.role === 'observer')
   });
   const docs = ['<option value="">Выберите отчётный документ</option>', ...workState.documents.map((d)=>`<option value="${esc(d.id)}">${esc(d.title)}</option>`)].join('');
-  return `<article class="work-assignment" data-assignment-id="${esc(a.id)}" data-directive-id="${esc(a.directive_id || '')}"><header><strong>${esc(a.title)}</strong><span>${esc(a.due_date || 'без срока')}</span></header><div class="work-executors">Ответственный: ${esc(names.primary)}${names.co ? ` · соисполнители: ${esc(names.co)}` : ''} · состояние: ${esc(assignmentStatusLabel(a.status))}</div><p>${esc(a.instruction_text)}</p>${options.assignmentId === a.id && options.message ? `<p class="assignment-notice" role="status">${esc(options.message)}</p>` : ''}${responsibilityEditor(a, responsibility)}${assignmentProgressPanel(a)}<section class="assignment-evidence-panel"><h4>Подтверждающие материалы — необязательно</h4><p>Материал не меняет состояние задачи.</p><form class="work-report-form" data-report-form><select name="documentId">${docs}</select><button class="secondary-button" type="submit">Приложить отчёт</button><span data-assignment-material-error role="alert"></span></form>${assignmentEvidenceHistory(a)}</section></article>`;
+  const sourceDocId = a.source_ref?.documentId || a.source_document_id;
+  const locLabel = a.source_ref?.locatorLabel || '';
+  if (!a.source_ref && sourceDocId) {
+    workState.sourceRefs.set(`assignment:${a.id}`, {
+      ref: {
+        domainKind: 'assignment', domainId: a.id, parentKind: 'directive', parentId: a.directive_id,
+        documentId: sourceDocId, locator: a.evidence?.locator || {}, rawExcerpt: a.instruction_text || a.title
+      },
+      title: a.title,
+      directiveId: a.directive_id
+    });
+  }
+  const sourceAction = sourceDocId
+    ? `<div class="assignment-actions"><button class="secondary-button source-fragment-link-btn" type="button" data-work-fragment-assignment="${esc(a.id)}">Фрагмент в документе${locLabel ? ` · ${esc(locLabel)}` : ''}</button></div>`
+    : '';
+  return `<article class="work-assignment" data-assignment-id="${esc(a.id)}" data-directive-id="${esc(a.directive_id || '')}"><header><strong>${esc(a.title)}</strong><span>${esc(a.due_date || 'без срока')}</span></header><div class="work-executors">Ответственный: ${esc(names.primary)}${names.co ? ` · соисполнители: ${esc(names.co)}` : ''} · состояние: ${esc(assignmentStatusLabel(a.status))}</div><p>${esc(a.instruction_text)}</p>${sourceAction}${options.assignmentId === a.id && options.message ? `<p class="assignment-notice" role="status">${esc(options.message)}</p>` : ''}${responsibilityEditor(a, responsibility)}${assignmentProgressPanel(a)}<section class="assignment-evidence-panel"><h4>Подтверждающие материалы — необязательно</h4><p>Материал не меняет состояние задачи.</p><form class="work-report-form" data-report-form><select name="documentId">${docs}</select><button class="secondary-button" type="submit">Приложить отчёт</button><span data-assignment-material-error role="alert"></span></form>${assignmentEvidenceHistory(a)}</section></article>`;
 }
 
 async function showAssignment(id, options = {}) {
@@ -429,6 +452,28 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('[data-work-people-retry]')) loadWorkPeople(true);
   if (event.target.closest('[data-work-documents-retry]')) loadWorkDocuments();
   if (event.target.closest('[data-work-open-retry]') && workState.lastOpen) openWorkCard(workState.lastOpen.kind, workState.lastOpen.id);
+  const fragDir = event.target.closest('[data-work-fragment-directive]');
+  if (fragDir && window.kafedraSourceLinks) {
+    event.preventDefault();
+    const entry = workState.sourceRefs.get(`directive:${fragDir.dataset.workFragmentDirective}`);
+    if (entry?.ref?.documentId) {
+      return window.kafedraSourceLinks.openFragment(entry.ref, {
+        title: entry.title,
+        returnCallback: () => showDirective(entry.directiveId)
+      });
+    }
+  }
+  const fragAssign = event.target.closest('[data-work-fragment-assignment]');
+  if (fragAssign && window.kafedraSourceLinks) {
+    event.preventDefault();
+    const entry = workState.sourceRefs.get(`assignment:${fragAssign.dataset.workFragmentAssignment}`);
+    if (entry?.ref?.documentId) {
+      return window.kafedraSourceLinks.openFragment(entry.ref, {
+        title: entry.title,
+        returnCallback: entry.directiveId ? () => showDirective(entry.directiveId) : null
+      });
+    }
+  }
   const directive = event.target.closest('[data-work-open-directive]');
   if (directive && window.kafedraOpenDirectiveArchive) {
     q('#ux-inspector-close')?.click();

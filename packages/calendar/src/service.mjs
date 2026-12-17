@@ -1,4 +1,5 @@
 import { newId } from '../../core/src/ids.mjs';
+import { resolveCalendarItemSourceRef } from '../../storage/src/source-links.mjs';
 import { visibleSourceSql } from '../../work-management/src/visibility.mjs';
 
 function asIsoDateTime(value, fallbackHour = 9) {
@@ -37,30 +38,67 @@ function snapshot(item) {
   };
 }
 
-function sourceDocumentExpression() {
+function sourceDocumentExpression(alias = 'ci') {
   return `CASE
-    WHEN ci.source_kind = 'meeting' THEN (
+    WHEN ${alias}.source_kind = 'meeting' THEN (
       SELECT dv.document_id
       FROM meetings m
       JOIN document_versions dv ON dv.id = m.source_document_version_id
-      WHERE m.id = ci.source_id
+      WHERE m.id = ${alias}.source_id
     )
-    WHEN ci.source_kind = 'decision' THEN (
+    WHEN ${alias}.source_kind = 'decision' THEN (
       SELECT dv.document_id
       FROM decisions d
       JOIN agenda_items ai ON ai.id = d.agenda_item_id
       JOIN meetings m ON m.id = ai.meeting_id
       JOIN document_versions dv ON dv.id = m.source_document_version_id
-      WHERE d.id = ci.source_id
+      WHERE d.id = ${alias}.source_id
     )
-    WHEN ci.source_kind = 'assignment' THEN (
+    WHEN ${alias}.source_kind = 'agenda_item' THEN (
       SELECT dv.document_id
-      FROM assignments a
-      JOIN directives d ON d.id = a.directive_id
-      JOIN document_versions dv ON dv.id = d.source_document_version_id
-      WHERE a.id = ci.source_id
+      FROM agenda_items ai
+      JOIN meetings m ON m.id = ai.meeting_id
+      JOIN document_versions dv ON dv.id = m.source_document_version_id
+      WHERE ai.id = ${alias}.source_id
     )
-    ELSE NULL
+    WHEN ${alias}.source_kind = 'assignment' THEN COALESCE(
+      (
+        SELECT dv.document_id
+        FROM assignments a
+        JOIN directives d ON d.id = a.directive_id
+        JOIN document_versions dv ON dv.id = d.source_document_version_id
+        WHERE a.id = ${alias}.source_id
+      ),
+      (
+        SELECT dv.document_id
+        FROM plan_item_assignments pia
+        JOIN plan_items pi ON pi.id = pia.plan_item_id
+        JOIN plans p ON p.id = pi.plan_id
+        JOIN document_versions dv ON dv.id = p.source_document_version_id
+        WHERE pia.assignment_id = ${alias}.source_id
+      )
+    )
+    WHEN ${alias}.source_kind = 'plan_item' THEN COALESCE(
+      (
+        SELECT dv.document_id
+        FROM plan_items pi
+        JOIN plans p ON p.id = pi.plan_id
+        JOIN document_versions dv ON dv.id = p.source_document_version_id
+        WHERE pi.id = ${alias}.source_id
+      ),
+      ${alias}.origin_document_id
+    )
+    WHEN ${alias}.source_kind = 'directive' THEN (
+      SELECT dv.document_id
+      FROM directives d
+      JOIN document_versions dv ON dv.id = d.source_document_version_id
+      WHERE d.id = ${alias}.source_id
+    )
+    WHEN ${alias}.source_kind = 'document' THEN ${alias}.source_id
+    WHEN ${alias}.source_kind = 'document_version' THEN (
+      SELECT dv.document_id FROM document_versions dv WHERE dv.id = ${alias}.source_id
+    )
+    ELSE ${alias}.origin_document_id
   END`;
 }
 
@@ -73,9 +111,9 @@ function audit(database, workspaceId, action, itemId, details, now) {
 }
 
 export function getCalendarItem(database, workspaceId, itemId) {
-  return database.get(`
+  const row = database.get(`
     SELECT ci.*,
-      ${sourceDocumentExpression()} AS source_document_id,
+      ${sourceDocumentExpression('ci')} AS source_document_id,
       (
         SELECT id FROM calendar_item_revisions r
         WHERE r.calendar_item_id = ci.id AND r.undone_at IS NULL
@@ -84,6 +122,11 @@ export function getCalendarItem(database, workspaceId, itemId) {
     FROM calendar_items ci
     WHERE ci.id = ? AND ci.workspace_id = ?
   `, itemId, workspaceId);
+  if (!row) return null;
+  return {
+    ...row,
+    source_ref: resolveCalendarItemSourceRef(database, workspaceId, row)
+  };
 }
 
 // Historical reads remain available. A stale editor cannot write to an inactive source.
@@ -126,13 +169,17 @@ export function listCalendarItems(database, workspaceId, {
   }
   params.push(limit);
   return database.all(`
-    SELECT * FROM calendar_items r
+    SELECT r.*, ${sourceDocumentExpression('r')} AS source_document_id
+    FROM calendar_items r
     WHERE ${clauses.join(' AND ')}
     ORDER BY starts_at ASC,
       CASE importance WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'normal' THEN 2 ELSE 1 END DESC,
       created_at ASC
     LIMIT ?
-  `, ...params);
+  `, ...params).map((row) => ({
+    ...row,
+    source_ref: resolveCalendarItemSourceRef(database, workspaceId, row)
+  }));
 }
 
 export function createCalendarItem(database, workspaceId, body, now = new Date().toISOString()) {
@@ -250,14 +297,18 @@ export function listTasks(database, workspaceId, { limit = 500, categories = [] 
   }
   params.push(limit);
   return database.all(`
-    SELECT * FROM calendar_items r
+    SELECT r.*, ${sourceDocumentExpression('r')} AS source_document_id
+    FROM calendar_items r
     WHERE ${clauses.join(' AND ')}
     ORDER BY
       CASE WHEN status = 'completed' THEN 1 ELSE 0 END,
       starts_at ASC,
       CASE importance WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'normal' THEN 2 ELSE 1 END DESC
     LIMIT ?
-  `, ...params);
+  `, ...params).map((row) => ({
+    ...row,
+    source_ref: resolveCalendarItemSourceRef(database, workspaceId, row)
+  }));
 }
 
 function notificationAudience(database, item) {

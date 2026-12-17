@@ -1,5 +1,6 @@
 import { isValidLlmEndpoint, localCompletion } from './local-completion.mjs';
 import { extractJsonObject } from './llama-client.mjs';
+import { injectProjectMemory } from './project-memory.mjs';
 
 const twins = new Map(Array.from('ABCEHKMOPTXYaceopxy0', (char, i) => [char, 'АВСЕНКМОРТХУасеорхуо'[i]]));
 const word = /[А-Яа-яЁёA-Za-z0-9�□]+(?:[?|][А-Яа-яЁёA-Za-z0-9�□]+)*/gu;
@@ -73,7 +74,8 @@ const instruction = [
 
 // Only the server supplies the source words and their offsets. The model
 // cannot target arbitrary text, replace a paragraph, or save a decision.
-export async function suggestOcrCorrections({ rows, config, signal, fetchImpl }) {
+export async function suggestOcrCorrections({ rows, config, signal, fetchImpl, projectMemory = config?.projectMemory || null }) {
+  const systemPrompt = injectProjectMemory(instruction, projectMemory);
   const refs = new Map();
   const lines = [];
   for (const { line, text, candidates } of rows) {
@@ -95,10 +97,10 @@ export async function suggestOcrCorrections({ rows, config, signal, fetchImpl })
     modelStatus = 'unavailable';
     const prompt = JSON.stringify(lines);
     const limit = Math.min(16_384, (config.llmContextSize || 8192) - 1024);
-    if (isValidLlmEndpoint(config.llmEndpoint) && Buffer.byteLength(instruction + prompt) <= limit) {
+    if (isValidLlmEndpoint(config.llmEndpoint) && Buffer.byteLength(systemPrompt + prompt) <= limit) {
       try {
         const content = await localCompletion({ config, signal, fetchImpl, json: true, maxTokens: 640,
-          messages: [{ role: 'system', content: instruction }, { role: 'user', content: prompt }] });
+          messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: prompt }] });
         const answer = extractJsonObject(content);
         modelStatus = 'invalid';
         if (Array.isArray(answer?.edits) && answer.edits.length <= 64) {

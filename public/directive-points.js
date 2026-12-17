@@ -113,6 +113,9 @@ export function mountDirectivePoints(root, item, { api, escape, date, reload, op
       }
     }
     if (!isHidden && point.canControl) actions.push(button('edit', 'Изменить пункт', 'secondary-button'));
+    if (point.source_ref?.documentId || item.source_document_id) {
+      actions.push(button('fragment', 'Фрагмент в документе', 'quiet-button source-fragment-link-btn'));
+    }
     row.innerHTML = `
       <div class="directive-assignment-head">
         <h4>${point.source_item_no ? `${escape(point.source_item_no)}. ` : ''}${escape(point.title)}</h4>
@@ -309,6 +312,30 @@ export function mountDirectivePoints(root, item, { api, escape, date, reload, op
       if (!action || pending.has(point.id) || !current()) return;
       if (action === 'apply' && row.querySelector('form')) return;
       if (action === 'edit') edit(point, row);
+      else if (action === 'fragment') {
+        const docId = point.source_ref?.documentId || item.source_document_id;
+        if (docId && window.kafedraSourceLinks?.openFragment) {
+          const sourceRef = point.source_ref || {
+            domainKind: 'directive_point',
+            domainId: point.id,
+            parentKind: 'directive',
+            parentId: item.id,
+            parentLabel: item.document_number ? `Распоряжение № ${item.document_number}` : item.title,
+            documentId: docId,
+            documentTitle: item.title,
+            locator: point.evidence?.locator || {},
+            rawExcerpt: point.instruction_text || point.title
+          };
+          window.kafedraSourceLinks.openFragment(sourceRef, {
+            title: point.title,
+            itemTitle: point.title,
+            returnCallback: () => {
+              document.querySelector('#ux-inspector-close')?.click();
+              row.focus?.({ preventScroll: true });
+            }
+          });
+        }
+      }
       else if (action === 'cancel') closeEditor(row);
       else if (action === 'retry') analyzePoints([point]);
       else if (action === 'refresh') reload().catch(error => { row.querySelector('[data-point-feedback]').textContent = error.message; });

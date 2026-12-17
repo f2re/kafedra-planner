@@ -4,6 +4,7 @@ import { enqueueJob } from '../../storage/src/jobs.mjs';
 import { loadLlmSettings } from '../../ai/src/llm-config-store.mjs';
 import { isValidLlmEndpoint } from '../../ai/src/local-completion.mjs';
 import { chunkSelectionCandidates, selectionHash, suggestPlanSelectionWithLlama } from '../../ai/src/plan-selection-task.mjs';
+import { selectMemoryForTask } from '../../ai/src/project-memory.mjs';
 import { assertPlanAccess } from './access.mjs';
 import { syncMissingDateReview } from './corrections.mjs';
 import { normalizeName, parseJson } from './shared.mjs';
@@ -136,7 +137,12 @@ export function enqueuePlanRelevance(db, { workspaceId, planId, config = {}, inp
       } else save(db, item, null, { method: 'disabled' });
     }
     if (enabled) {
-      const { chunks, skipped } = chunkSelectionCandidates(candidates, { department: targetOf(plan) }, settings);
+      const projectMemory = selectMemoryForTask(db, workspaceId, {
+        taskId: 'plan-department-selection-v1',
+        query: targetOf(plan),
+        text: plan.title || ''
+      });
+      const { chunks, skipped } = chunkSelectionCandidates(candidates, { department: targetOf(plan) }, settings, projectMemory);
       for (const id of skipped) save(db, remaining.get(id), null, { method: 'failed' });
       for (const chunk of chunks) {
         const ids = chunk.map(item => item.planItemId);
@@ -162,8 +168,15 @@ export async function processPlanRelevanceJob(db, job, config, { fetchImpl = fet
   const settings = modelSettings(config);
   const byId = new Map(batch.map(item => [item.id, revision(item)]));
   const candidates = batch.map(item => candidate(plan, item));
+  const projectMemory = settings.llmEnabled && isValidLlmEndpoint(settings.llmEndpoint)
+    ? selectMemoryForTask(db, workspaceId, {
+        taskId: 'plan-department-selection-v1',
+        query: targetOf(plan),
+        text: batch.map(item => item.title).join('\n').slice(0, 800)
+      })
+    : null;
   const response = settings.llmEnabled && isValidLlmEndpoint(settings.llmEndpoint)
-    ? await suggestPlanSelectionWithLlama({ candidates, department: targetOf(plan), config: settings, fetchImpl })
+    ? await suggestPlanSelectionWithLlama({ candidates, department: targetOf(plan), config: settings, fetchImpl, projectMemory })
     : { status: 'disabled' };
   const results = new Map((response.items || []).map(item => [item.planItemId, item]));
   db.transaction(() => {

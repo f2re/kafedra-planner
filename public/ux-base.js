@@ -241,6 +241,7 @@ function openInspector(title, eyebrow, body, actions = '') {
 
 function closeInspector() {
   stopDocumentUpdates();
+  window.kafedraSourceLinks?.clearInspectorHistory?.();
   $('#ux-inspector').classList.add('hidden');
   $('#ux-inspector-actions').replaceChildren();
   document.body.classList.remove('inspector-open');
@@ -297,6 +298,7 @@ async function openCalendarInspector(itemId) {
     ${isTask ? `<button type="button" class="secondary-button" data-inspector-complete="${escapeHtml(item.id)}">${item.status === 'completed' ? 'Вернуть в работу' : 'Завершить'}</button>` : ''}
     <button type="button" class="primary-button" data-inspector-edit="${escapeHtml(item.id)}">Изменить</button>
   `);
+  window.kafedraSourceLinks?.renderCalendarInspectorProvenance?.(item);
 }
 
 function openEventEditor(item) {
@@ -335,11 +337,11 @@ function formatBytes(value) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
 }
 
-async function openDocumentInspector(documentId) {
+async function openDocumentInspector(documentId, target = null) {
   const request = ++uxState.documentRequest;
   const document = await api(`/api/documents/${encodeURIComponent(documentId)}`);
   if (request !== uxState.documentRequest) return;
-  uxState.inspected = { kind: 'document', document };
+  uxState.inspected = { kind: 'document', document, target };
   const extractions = (document.templateExtractions || []).map((extraction) => `
     <section class="inspector-section extraction-card">
       <div class="inspector-section-head"><h3>${escapeHtml(extraction.template_name)}</h3><span>${Math.round((extraction.confidence || 0) * 100)}%</span></div>
@@ -355,11 +357,14 @@ async function openDocumentInspector(documentId) {
     </section>
   `).join('');
   const openReviews = (document.reviews || []).filter((item) => item.status === 'open');
+  const focusLabel = target ? (window.kafedraSourceLinks?.formatLocatorLabel?.(target.locator || target) || '') : '';
+  const hasBack = Boolean(target?.hasBack || target?.returnCallback || target?.showBack);
   openInspector(document.title, 'Документ', `
     <div class="document-inspector-summary">
       <span class="status ${escapeHtml(document.processing_status)}">${escapeHtml(statusLabel(document.processing_status))}</span>
       <strong>${escapeHtml(document.original_name)}</strong>
       <small>${escapeHtml(document.detected_format)} · ${escapeHtml(formatBytes(document.size_bytes))}</small>
+      ${focusLabel ? `<span class="source-locator-pill">Переход к месту: ${escapeHtml(focusLabel)}</span>` : ''}
     </div>
     <dl class="inspector-facts">
       <div><dt>Тип</dt><dd>${escapeHtml(window.kafedraLifecycle.documentTypeLabel(document.document_type))}</dd></div>
@@ -373,11 +378,12 @@ async function openDocumentInspector(documentId) {
     ${meetings}
     ${openReviews.length ? `<section class="inspector-section"><h3>Требует внимания</h3>${openReviews.map((item) => `<p>${escapeHtml(item.title)}: ${escapeHtml(item.proposed_action)}</p>`).join('')}</section>` : ''}
   `, `
+    ${hasBack ? '<button type="button" class="secondary-button" data-inspector-back>← Назад</button>' : ''}
     ${window.kafedraLifecycle.controls('document', document)}
     ${document.lifecycle_status === 'active' && ['processed', 'needs_review'].includes(document.processing_status) ? `<button type="button" class="primary-button" data-inspector-template="${escapeHtml(document.id)}">Создать шаблон</button>` : ''}
   `);
-  renderPreview(document);
-  loadDocumentStructure(document.id).catch(error => {
+  renderPreview(document, target);
+  loadDocumentStructure(document.id, target).catch(error => {
     if (uxState.inspected?.document?.id === document.id) showUndo(error.message, null);
   });
   uxState.stopAnalysis = watchDocumentAnalysis($('#document-analysis'), document, {
@@ -677,8 +683,26 @@ document.addEventListener('click', async (event) => {
   if (edit) return openEventEditor(uxState.inspected?.item || await api(`/api/calendar/${encodeURIComponent(edit.dataset.inspectorEdit)}`));
   const complete = event.target.closest('[data-inspector-complete]');
   if (complete) return toggleInspectedTask(complete.dataset.inspectorComplete);
+  const backButton = event.target.closest('[data-inspector-back]');
+  if (backButton) {
+    event.preventDefault();
+    if (!window.kafedraSourceLinks?.popInspectorBack?.()) closeInspector();
+    return;
+  }
   const sourceDocument = event.target.closest('[data-inspector-document]');
-  if (sourceDocument) return openDocumentInspector(sourceDocument.dataset.inspectorDocument).catch(error => showUndo(error.message, null));
+  if (sourceDocument) {
+    const inspectedItem = uxState.inspected?.kind === 'calendar' ? uxState.inspected.item : null;
+    if (inspectedItem?.id && inspectedItem.source_ref) {
+      window.kafedraSourceLinks?.pushInspectorBack?.({
+        restore: () => openCalendarInspector(inspectedItem.id)
+      });
+      return openDocumentInspector(sourceDocument.dataset.inspectorDocument, {
+        ...(inspectedItem.source_ref || {}),
+        hasBack: true
+      }).catch(error => showUndo(error.message, null));
+    }
+    return openDocumentInspector(sourceDocument.dataset.inspectorDocument).catch(error => showUndo(error.message, null));
+  }
   if (event.target.closest('[data-inspector-template]')) closeInspector();
 
   if (event.target.closest('#ux-inspector-close')) closeInspector();
@@ -749,6 +773,10 @@ document.addEventListener('drop', (event) => {
   $$('.drag-target').forEach((element) => element.classList.remove('drag-target'));
   moveCalendarItem(itemId, target.dataset.calendarDate).catch((error) => showUndo(error.message, null));
 });
+
+window.kafedraOpenCalendarItem = openCalendarInspector;
+window.kafedraOpenDocument = openDocumentInspector;
+window.kafedraOpenDocumentWithTarget = openDocumentInspector;
 
 ensureUx();
 refreshCalendar();

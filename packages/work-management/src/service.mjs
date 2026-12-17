@@ -5,6 +5,7 @@ import { conflictingDirective, directiveByHash } from '../../directive-archive/s
 import { reindexDirective } from '../../directive-archive/src/service.mjs';
 import { newId } from '../../core/src/ids.mjs';
 import { addSearchFragment } from '../../storage/src/search.mjs';
+import { buildSourceRef, extractEvidence, resolveAssignmentSourceRef } from '../../storage/src/source-links.mjs';
 
 function parseJson(value, fallback) {
   try { return JSON.parse(value); } catch { return fallback; }
@@ -87,16 +88,25 @@ function assignmentEvidence(database, assignmentId) {
 function assignmentRow(database, workspaceId, assignmentId) {
   const row = database.get(`
     SELECT a.*, d.document_number, d.issued_at, d.directive_kind,
-      d.title AS directive_title, dv.document_id AS source_document_id
+      d.title AS directive_title,
+      COALESCE(dv.document_id, pdv.document_id) AS source_document_id,
+      COALESCE(d.source_document_version_id, p.source_document_version_id) AS source_document_version_id,
+      p.id AS plan_id, p.title AS plan_title, pi.id AS plan_item_id
     FROM assignments a
     LEFT JOIN directives d ON d.id = a.directive_id
     LEFT JOIN document_versions dv ON dv.id = d.source_document_version_id
+    LEFT JOIN plan_item_assignments pia ON pia.assignment_id = a.id
+    LEFT JOIN plan_items pi ON pi.id = pia.plan_item_id
+    LEFT JOIN plans p ON p.id = pi.plan_id
+    LEFT JOIN document_versions pdv ON pdv.id = p.source_document_version_id
     WHERE a.workspace_id = ? AND a.id = ?
   `, workspaceId, assignmentId);
   if (!row) return null;
+  const sourceRef = resolveAssignmentSourceRef(database, workspaceId, row);
   return {
     ...row,
     evidence: parseJson(row.evidence_json, {}),
+    source_ref: sourceRef,
     executors: assignmentExecutors(database, row.id),
     reports: assignmentEvidence(database, row.id),
     updates: database.all(`
@@ -106,6 +116,10 @@ function assignmentRow(database, workspaceId, assignmentId) {
       WHERE au.assignment_id = ? ORDER BY au.created_at DESC
     `, row.id)
   };
+}
+
+export function getAssignment(database, workspaceId, assignmentId) {
+  return assignmentRow(database, workspaceId, assignmentId);
 }
 
 export function listPeople(database, workspaceId) {
@@ -348,7 +362,7 @@ export function listDirectives(database, workspaceId, filters = {}) {
   const clauses = directiveWhere({ ...filters, workspaceId }, params);
   params.push(Math.min(1000, Math.max(1, Number(filters.limit || 200))));
   return database.all(`
-    SELECT d.*, dv.document_id AS source_document_id,
+    SELECT d.*, dv.document_id AS source_document_id, doc.title AS source_document_title,
       (SELECT COUNT(*) FROM assignments a WHERE a.directive_id = d.id AND ${visibleAssignmentSql}) AS assignment_count,
       (SELECT COUNT(*) FROM assignments a WHERE a.directive_id = d.id AND ${visibleAssignmentSql} AND a.status NOT IN ('completed','cancelled')) AS open_assignment_count
     FROM directives d
@@ -357,19 +371,53 @@ export function listDirectives(database, workspaceId, filters = {}) {
     WHERE ${clauses.join(' AND ')}
     ORDER BY COALESCE(d.issued_at, '0000-00-00') DESC, d.created_at DESC
     LIMIT ?
-  `, ...params);
+  `, ...params).map((row) => {
+    const ev = extractEvidence(row.evidence_json, row.title);
+    return {
+      ...row,
+      source_ref: buildSourceRef({
+        domainKind: 'directive',
+        domainId: row.id,
+        parentKind: 'directive',
+        parentId: row.id,
+        parentLabel: row.document_number ? `Распоряжение № ${row.document_number}` : row.title,
+        documentId: row.source_document_id,
+        documentVersionId: row.source_document_version_id,
+        documentTitle: row.source_document_title || row.title,
+        locator: ev.locator,
+        rawExcerpt: ev.rawExcerpt || row.title,
+        fields: ev.fields
+      })
+    };
+  });
 }
 
 export function getDirective(database, workspaceId, directiveId) {
   const directive = database.get(`
-    SELECT d.*, dv.document_id AS source_document_id, dv.original_name
-    FROM directives d JOIN document_versions dv ON dv.id = d.source_document_version_id
+    SELECT d.*, dv.document_id AS source_document_id, dv.original_name, doc.title AS source_document_title
+    FROM directives d
+    JOIN document_versions dv ON dv.id = d.source_document_version_id
+    LEFT JOIN documents doc ON doc.id = dv.document_id
     WHERE d.workspace_id = ? AND d.id = ?
   `, workspaceId, directiveId);
   if (!directive) return null;
+  const ev = extractEvidence(directive.evidence_json, directive.title);
   return {
     ...directive,
     evidence: parseJson(directive.evidence_json, {}),
+    source_ref: buildSourceRef({
+      domainKind: 'directive',
+      domainId: directive.id,
+      parentKind: 'directive',
+      parentId: directive.id,
+      parentLabel: directive.document_number ? `Распоряжение № ${directive.document_number}` : directive.title,
+      documentId: directive.source_document_id,
+      documentVersionId: directive.source_document_version_id,
+      documentTitle: directive.source_document_title || directive.title,
+      locator: ev.locator,
+      rawExcerpt: ev.rawExcerpt || directive.title,
+      fields: ev.fields
+    }),
     assignments: database.all(`
       SELECT id FROM assignments WHERE directive_id = ? ORDER BY CAST(source_item_no AS REAL), created_at
     `, directiveId).map((row) => assignmentRow(database, workspaceId, row.id))
@@ -511,6 +559,7 @@ export function searchWork(database, workspaceId, filters = {}) {
     sourceKind: 'directive', id: item.id, title: item.title, subtype: item.directive_kind,
     documentNumber: item.document_number, eventDate: item.issued_at, direction: item.direction,
     status: item.status, executor: null, sourceDocumentId: item.source_document_id,
+    sourceRef: item.source_ref || null, source_ref: item.source_ref || null,
     openCount: item.open_assignment_count
   }));
   const assignments = listAssignments(database, workspaceId, { ...filters, limit: filters.limit || 500 }).map((item) => ({
@@ -518,6 +567,7 @@ export function searchWork(database, workspaceId, filters = {}) {
     documentNumber: item.document_number, eventDate: item.due_date, direction: item.direction,
     status: item.status, executor: item.executors.map((executor) => executor.display_name || executor.executor_raw).join(', '),
     sourceDocumentId: item.source_document_id, directiveId: item.directive_id,
+    sourceRef: item.source_ref || null, source_ref: item.source_ref || null,
     reportCount: item.reports.length
   }));
   const items = [...directives, ...assignments].sort((a, b) =>

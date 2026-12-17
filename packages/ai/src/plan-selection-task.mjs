@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { parsePlanDateWindow } from '../../plans/src/date.mjs';
+import { injectProjectMemory } from './project-memory.mjs';
 
 const MAX_RESPONSE_BYTES = 65_536;
 const RELEVANCE = ['recommended', 'review', 'other'];
@@ -48,26 +49,30 @@ export function selectionTaskInput(candidates, { department, month, fields = [] 
     segments: candidate.segments.map(({ id, text }) => ({ id, text })) })) };
 }
 
-export function prepareSelectionTask(candidates, options, config = {}) {
+export function prepareSelectionTask(candidates, options, config = {}, projectMemory = config?.projectMemory || null) {
   const user = JSON.stringify(selectionTaskInput(candidates, options));
+  const systemPrompt = injectProjectMemory(SELECTION_TASK.system, projectMemory);
+  const memoryHash = typeof projectMemory === 'string'
+    ? selectionHash(projectMemory)
+    : (projectMemory?.memoryHash || '');
   const maxTokens = Math.min(positive(config.llmMaxTokens, SELECTION_TASK.maxTokens), SELECTION_TASK.maxTokens);
   const budget = Math.min(14_000, positive(config.llmContextSize, 8192) - maxTokens - 512);
-  if (!candidates.length || candidates.length > SELECTION_TASK.maxRows || Buffer.byteLength(SELECTION_TASK.system + user) > budget) {
+  if (!candidates.length || candidates.length > SELECTION_TASK.maxRows || Buffer.byteLength(systemPrompt + user) > budget) {
     throw new Error('llm_context_too_small');
   }
   return { body: { model: config.llmModel || 'local-model', temperature: 0, stream: false, max_tokens: maxTokens,
     chat_template_kwargs: { enable_thinking: false }, response_format: { type: 'json_object', schema: SELECTION_TASK.schema },
-    messages: [{ role: 'system', content: SELECTION_TASK.system }, { role: 'user', content: user }] },
-  inputSha256: selectionHash(user) };
+    messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: user }] },
+  inputSha256: memoryHash ? selectionHash(`${user}:${memoryHash}`) : selectionHash(user) };
 }
 
-export function chunkSelectionCandidates(candidates, options, config = {}) {
+export function chunkSelectionCandidates(candidates, options, config = {}, projectMemory = config?.projectMemory || null) {
   const chunks = [], skipped = [];
   let current = [];
   for (const candidate of candidates) {
-    try { prepareSelectionTask([candidate], options, config); }
+    try { prepareSelectionTask([candidate], options, config, projectMemory); }
     catch { skipped.push(candidate.planItemId); continue; }
-    try { prepareSelectionTask([...current, candidate], options, config); }
+    try { prepareSelectionTask([...current, candidate], options, config, projectMemory); }
     catch { if (current.length) chunks.push(current); current = []; }
     current.push(candidate);
   }
@@ -167,13 +172,13 @@ async function boundedJson(response) {
   } finally { reader.releaseLock(); }
 }
 
-export async function suggestPlanSelectionWithLlama({ candidates, department, month, fields = [], config = {}, fetchImpl = fetch, signal }) {
+export async function suggestPlanSelectionWithLlama({ candidates, department, month, fields = [], config = {}, fetchImpl = fetch, signal, projectMemory = config?.projectMemory || null }) {
   const base = { promptVersion: SELECTION_TASK.version };
   if (!config.llmEnabled || !config.llmEndpoint) return { ...base, status: 'disabled', items: [] };
   const endpoint = endpointFor(config.llmEndpoint);
   if (!endpoint) return { ...base, status: 'failed', error: 'llm_invalid_endpoint', items: [] };
   try {
-    const task = prepareSelectionTask(candidates, { department, month, fields }, config);
+    const task = prepareSelectionTask(candidates, { department, month, fields }, config, projectMemory);
     base.inputSha256 = task.inputSha256;
     const timeout = AbortSignal.timeout(positive(config.llmTimeoutMs, 45_000));
     const abort = signal ? AbortSignal.any([signal, timeout]) : timeout;

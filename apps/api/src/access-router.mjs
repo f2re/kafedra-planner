@@ -5,7 +5,7 @@ import { detectFormat } from '../../../packages/document-intake/src/formats.mjs'
 import { storeIncomingStream } from '../../../packages/document-intake/src/blob-store.mjs';
 import { registerDocument, listDocuments, getDocument } from '../../../packages/storage/src/documents.mjs';
 import { getDocumentFile } from '../../../packages/storage/src/document-files.mjs';
-import { getDocumentStructure, setExtractionValueOverride } from '../../../packages/storage/src/document-structure.mjs';
+import { getDocumentFragment, getDocumentStructure, setExtractionValueOverride } from '../../../packages/storage/src/document-structure.mjs';
 import { search } from '../../../packages/storage/src/search.mjs';
 import { listTemplates, getTemplateSource, previewTemplate, createTemplate } from '../../../packages/templates/src/service.mjs';
 import { getTemplateDraft, saveTemplateDraft, deleteTemplateDraft } from '../../../packages/templates/src/drafts.mjs';
@@ -145,6 +145,25 @@ function filterWork(database, workspaceId, context, payload, limit) {
   };
 }
 
+function fragmentTarget(url) {
+  let locator = {};
+  const rawLocator = url.searchParams.get('locator');
+  if (rawLocator) {
+    try {
+      const parsed = JSON.parse(rawLocator);
+      if (parsed && typeof parsed === 'object') locator = parsed;
+    } catch {
+      throw new AppError('invalid_locator', 'Параметр locator должен быть корректным JSON.', 400);
+    }
+  }
+  const target = { locator };
+  for (const key of ['blockId', 'sheet', 'cell', 'table', 'row', 'column', 'paragraph', 'page', 'line', 'lineStart', 'lineEnd', 'startLine', 'endLine', 'raw', 'rawExcerpt']) {
+    const value = url.searchParams.get(key);
+    if (value !== null && value !== '') target[key] = value;
+  }
+  return target;
+}
+
 function templateError(error) {
   const code = String(error?.message || error);
   if (code === 'template_name_required') return new AppError(code, 'Назовите шаблон.', 400);
@@ -251,6 +270,14 @@ export function createAccessRouter({ database, config, logger }) {
         disposition: variant === 'preview' || file.mediaType === 'application/pdf'
           || String(file.mediaType || '').startsWith('image/') ? 'inline' : 'attachment'
       });
+    }
+    const documentFragmentMatch = path.match(/^\/api\/documents\/([^/]+)\/fragment$/);
+    if (method === 'GET' && documentFragmentMatch) {
+      const documentId = decodeURIComponent(documentFragmentMatch[1]);
+      documentAccess(database, workspace.id, context, documentId, 'read');
+      const fragment = getDocumentFragment(database, workspace.id, documentId, fragmentTarget(url));
+      if (!fragment) throw new AppError('document_not_found', 'Документ не найден.', 404);
+      return sendJson(response, 200, fragment);
     }
     const documentStructureMatch = path.match(/^\/api\/documents\/([^/]+)\/structure$/);
     if (method === 'GET' && documentStructureMatch) {

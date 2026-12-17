@@ -1,14 +1,14 @@
 # Kafedra Planner
 
-[Русский](README.md) · [English](README.en.md) · [Releases](https://github.com/f2re/kafedra-planner/releases) · [Release notes](docs/releases/0.4.15.md)
+[Русский](README.md) · [English](README.en.md) · [Releases](https://github.com/f2re/kafedra-planner/releases) · [Release notes](docs/releases/0.4.16.md)
 
 Kafedra Planner helps academic departments manage documents, plans, assignments and meetings. It runs offline on Debian and Astra Linux. Docker and a language model are optional.
 
-> Current milestone: **`0.4.15`** · SQLite schema **37**
+> Current milestone: **`0.4.16`** · SQLite schema **38**
 
 ## Install or update
 
-1. Open [GitHub Releases](https://github.com/f2re/kafedra-planner/releases) and find the assets for **v0.4.15**. If the installer is missing, wait for publication. GitHub’s **Source code** archives cannot install the application.
+1. Open [GitHub Releases](https://github.com/f2re/kafedra-planner/releases) and find the assets for **v0.4.16**. If the installer is missing, wait for publication. GitHub’s **Source code** archives cannot install the application.
 2. Put **two files** from that release in the same folder — `install-kafedra-planner.sh` and one matching `kafedra-planner-…tar.gz` archive. Keep the original filenames.
 
    | System | Look for these strings in the archive name |
@@ -27,7 +27,7 @@ Kafedra Planner helps academic departments manage documents, plans, assignments 
 
 The installer verifies the archive against its embedded SHA-256 digest, extracts the files and installs missing components offline. The separate `.sha256` file is optional. Project Control packages are for a separate deployment method.
 
-**Upgrading from v0.4.7** uses the same command. The installer backs up your data and applies SQLite migrations 32–37 automatically. No intermediate releases or manual SQL are required. An existing loopback binding stays local. Rollback restores assistant settings as well.
+**Upgrading from v0.4.7** uses the same command. The installer backs up your data and applies SQLite migrations 32–38 automatically. No intermediate releases or manual SQL are required. An existing loopback binding stays local. Rollback restores assistant settings as well.
 
 [Installation](docs/GITHUB_RELEASES.md) · [Offline deployment](docs/OFFLINE_INSTALL.md) · [Backup and restore](docs/BACKUP_RESTORE.md)
 

@@ -1,5 +1,6 @@
 import { AppError } from '../../core/src/errors.mjs';
 import { localCompletion } from './local-completion.mjs';
+import { injectProjectMemory } from './project-memory.mjs';
 
 const SYSTEM = 'Ты — собеседник. Отвечай на языке пользователя. У тебя нет доступа к документам кафедры, инструментам и сети. Если не знаешь ответа, так и скажи.';
 
@@ -23,14 +24,15 @@ function readMessages(body) {
 }
 
 // Chat has no archive lookup, tool calls, prompt overrides or shared response cache.
-export async function chatWithAssistant({ body, config, signal, fetchImpl }) {
+export async function chatWithAssistant({ body, config, signal, fetchImpl, projectMemory = config?.projectMemory || null }) {
   const messages = readMessages(body);
+  const systemPrompt = injectProjectMemory(SYSTEM, projectMemory);
   const context = config.llmContextSize || 8192;
   const maxTokens = Math.min(1536, config.llmMaxTokens || 1536, Math.floor(context / 3));
   // Conservative UTF-8 budget, retaining whole turns and never cutting the latest message.
   const cost = message => Buffer.byteLength(message.content) + 16;
   let start = messages.length - 1;
-  let remaining = context - maxTokens - 128 - Buffer.byteLength(SYSTEM) - cost(messages[start]);
+  let remaining = context - maxTokens - 128 - Buffer.byteLength(systemPrompt) - cost(messages[start]);
   if (remaining < 0) {
     throw new AppError('chat_context_limit', 'Сообщение слишком длинное для этой модели. Сократите текст.');
   }
@@ -43,7 +45,7 @@ export async function chatWithAssistant({ body, config, signal, fetchImpl }) {
   try {
     const reply = await localCompletion({
       config, signal, fetchImpl, maxTokens,
-      messages: [{ role: 'system', content: SYSTEM }, ...messages.slice(start)]
+      messages: [{ role: 'system', content: systemPrompt }, ...messages.slice(start)]
     });
     return { status: 'completed', reply, contextReduced: start > 0 };
   } catch (error) {

@@ -304,7 +304,10 @@ async function renderEditor(focusEditor = false) {
     <form id="plan-source-form" data-source-row-id="${esc(row.id)}" data-source-plan-id="${esc(planId)}">
       <div class="plan-source-editor-head">
         <div><span>${esc(sourceLabel(row))}</span><h5>Проверить и сохранить</h5></div>
-        <button type="button" class="icon-button" data-source-editor-close aria-label="Закрыть">×</button>
+        <div class="plan-source-editor-head-actions">
+          ${sourceRowState.plan?.source_document_id ? `<button type="button" class="secondary-button source-fragment-link-btn" data-source-row-fragment="${esc(row.id)}">Фрагмент в документе</button>` : ''}
+          <button type="button" class="icon-button" data-source-editor-close aria-label="Закрыть">×</button>
+        </div>
       </div>
       ${!row.items?.length && row.suggestion?.llm ? '<p class="plans-evidence-note">ИИ предложил разбор. Проверьте формулировки и сроки по исходной строке перед сохранением.</p>' : ''}
       <details class="plan-source-original"><summary>Что написано в документе</summary><div>${rawCells(row)}</div></details>
@@ -365,7 +368,7 @@ function updateEditorState(message = null) {
   const draft = sourceRowState.drafts.get(key);
   form.setAttribute('aria-busy', String(busy));
   $$s('input,select,textarea,button', form).forEach(control => {
-    if (!control.matches('[data-source-editor-close]')) control.disabled = busy;
+    if (!control.matches('[data-source-editor-close], [data-source-row-fragment]')) control.disabled = busy;
   });
   $s('[data-source-draft-reset]', form).disabled = busy || !draft;
   $s('button[type="submit"]', form).disabled = planSaving(form.dataset.sourcePlanId);
@@ -484,6 +487,31 @@ document.addEventListener('click', (event) => {
       sourceRowState.payload = payload;
       renderWorkbench();
     }).catch(error => showNotice(error.message)).finally(() => { refresh.disabled = false; });
+    return;
+  }
+  const rowFragment = event.target.closest('[data-source-row-fragment]');
+  if (rowFragment && window.kafedraSourceLinks?.openFragment) {
+    const rowId = rowFragment.dataset.sourceRowFragment;
+    const row = sourceRowState.payload?.items?.find((item) => item.id === rowId);
+    const plan = sourceRowState.plan;
+    if (row && plan?.source_document_id) {
+      const sourceRef = row.source_ref || {
+        domainKind: 'plan_source_row',
+        domainId: row.id,
+        parentKind: 'plan',
+        parentId: plan.id,
+        parentLabel: plan.title,
+        documentId: plan.source_document_id,
+        documentTitle: plan.source_document_title || plan.title,
+        locator: row.locator || {},
+        rawExcerpt: row.rawText || ''
+      };
+      window.kafedraSourceLinks.openFragment(sourceRef, {
+        title: row.items?.[0]?.title || row.suggestion?.title || sourceLabel(row),
+        itemTitle: row.rawText || '',
+        returnCallback: () => { $s('#ux-inspector-close')?.click(); }
+      });
+    }
     return;
   }
   const rowButton = event.target.closest('[data-plan-source-row]');

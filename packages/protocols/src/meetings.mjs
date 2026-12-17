@@ -34,3 +34,14 @@ export {
 export { transferAgendaItem } from './meeting-transfer.mjs';
 export { listProtocolImports, normalizeProtocolImportYear, protocolImportYear } from './protocol-imports.mjs';
 export { generateMeetingDocument } from './meeting-documents-flexible.mjs';
+export {
+  BUILTIN_QUESTION_EXPORT_TEMPLATES,
+  listMeetingQuestionYears,
+  listMeetingQuestions,
+  listQuestionExportTemplates
+} from './meeting-questions.mjs';
+export {
+  DEFAULT_QUESTION_EXPORT_COLUMN_KEYS,
+  QUESTION_EXPORT_COLUMNS,
+  exportMeetingQuestions
+} from './meeting-questions-export.mjs';

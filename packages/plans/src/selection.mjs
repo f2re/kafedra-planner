@@ -3,6 +3,7 @@ import { newId } from '../../core/src/ids.mjs';
 import { requireAuthenticated } from '../../auth/src/policy.mjs';
 import { loadLlmSettings } from '../../ai/src/llm-config-store.mjs';
 import { SELECTION_TASK, selectionHash, chunkSelectionCandidates, suggestPlanSelectionWithLlama } from '../../ai/src/plan-selection-task.mjs';
+import { selectMemoryForTask } from '../../ai/src/project-memory.mjs';
 import { addMonthlyPlanItems, assertMonthlyPlanRevision, getMonthlyPlan, listPlanEvents,
   normalizeMonthlyPlanMonth, updateMonthlyPlanItem } from './monthly.mjs';
 import { defaultEventTemplateDefinition, getEventTemplateVersion } from './event-templates.mjs';
@@ -131,14 +132,23 @@ async function buildSelection(database, workspaceId, normalized, context, config
   const proposals = new Map(candidates.map((candidate) => [candidate.planItemId, deterministicSelection(candidate, parameters.department)]));
   const settings = { ...config, ...loadLlmSettings(config.dataDir, config) };
   const options = { department: parameters.department, month: parameters.month, fields: definition.fields };
-  const inputSha256 = selectionHash(JSON.stringify({ parameters, definition, sources: candidates.map(selectionSourceSnapshot) }));
+  const projectMemory = selectMemoryForTask(database, workspaceId, {
+    taskId: 'plan-department-selection-v1',
+    query: parameters.department,
+    direction: parameters.activityKind || '',
+    text: candidates.map((c) => c.source.title).join('\n').slice(0, 800)
+  });
+  const inputSha256 = selectionHash(JSON.stringify({
+    parameters, definition, sources: candidates.map(selectionSourceSnapshot),
+    memoryHash: projectMemory?.memoryHash || ''
+  }));
   let model = null;
   if (settings.llmEnabled && settings.llmEndpoint && candidates.length) {
     if (modelBusy) warnings.push('Модель занята. Предварительный отбор выполнен по данным источников.');
     else {
       modelBusy = true;
       try {
-        const { chunks, skipped } = chunkSelectionCandidates(candidates, options, settings);
+        const { chunks, skipped } = chunkSelectionCandidates(candidates, options, settings, projectMemory);
         if (skipped.length) warnings.push(`Не поместилось в контекст модели: ${skipped.length}. Для этих мероприятий сохранён отбор по источникам.`);
         const deadline = Date.now() + Math.min(45_000, Math.max(1000, settings.llmTimeoutMs || 45_000));
         for (const chunk of chunks) {
@@ -146,7 +156,7 @@ async function buildSelection(database, workspaceId, normalized, context, config
           const remaining = deadline - Date.now();
           if (remaining < 1) { warnings.push('Время работы модели истекло. Остальные мероприятия доступны для ручного выбора.'); break; }
           const response = await suggestPlanSelectionWithLlama({ candidates: chunk, ...options,
-            config: { ...settings, llmTimeoutMs: remaining }, fetchImpl, signal });
+            config: { ...settings, llmTimeoutMs: remaining }, fetchImpl, signal, projectMemory });
           ensureNotAborted(signal);
           for (const item of response.items || []) proposals.set(item.planItemId, item);
           if (response.items?.length) model = response.model || settings.llmModel || null;

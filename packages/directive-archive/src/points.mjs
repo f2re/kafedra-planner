@@ -6,6 +6,7 @@ import { updateAssignmentResponsibility } from '../../work-management/src/respon
 import { suggestDirectivePoint } from '../../ai/src/directive-point.mjs';
 import { loadLlmSettings } from '../../ai/src/llm-config-store.mjs';
 import { assignmentTitle } from '../../work-management/src/extractor.mjs';
+import { resolveDirectivePointSourceRef } from '../../storage/src/source-links.mjs';
 import { reindexDirective, reindexInstruction } from './search-index.mjs';
 
 const fields = ['relevance', 'dueDate', 'executorPersonId', 'controllerPersonId', 'instructionText'];
@@ -35,9 +36,17 @@ function pointRights(db, ws, context, scope, id) {
 }
 
 export function directivePoints(db, ws, directiveId, id = null) {
+  const directiveHeader = db.get(`
+    SELECT d.id, d.document_number, d.title, d.evidence_json, d.source_document_version_id,
+      dv.document_id AS source_document_id, doc.title AS source_document_title
+    FROM directives d
+    JOIN document_versions dv ON dv.id = d.source_document_version_id
+    LEFT JOIN documents doc ON doc.id = dv.document_id
+    WHERE d.workspace_id = ? AND d.id = ?
+  `, ws, directiveId);
   return db.all(`
-    SELECT a.id, a.source_item_no, a.title, a.instruction_text, a.due_date, a.status,
-      a.directive_relevance, a.report_required, a.updated_at, a.direction, d.issued_at,
+    SELECT a.id, a.source_item_no, a.title, a.instruction_text, a.due_date, a.starts_at, a.status,
+      a.directive_relevance, a.report_required, a.updated_at, a.direction, a.evidence_json, d.issued_at,
       e.person_id AS executorPersonId, COALESCE(ep.display_name, e.executor_raw) AS executorName,
       c.person_id AS controllerPersonId, COALESCE(cp.display_name, c.executor_raw) AS controllerName,
       (SELECT COUNT(*) FROM assignment_evidence ae WHERE ae.assignment_id = a.id) AS report_count
@@ -49,7 +58,9 @@ export function directivePoints(db, ws, directiveId, id = null) {
     WHERE a.workspace_id = ? AND a.directive_id = ? ${id ? 'AND a.id = ?' : ''}
     ORDER BY CASE WHEN a.source_item_no GLOB '[0-9]*' THEN CAST(a.source_item_no AS INTEGER) ELSE 999999 END, a.created_at, a.rowid
   `, ws, directiveId, ...(id ? [id] : [])).map((row) => ({
-    ...row, revision: createHash('sha256').update(JSON.stringify(row)).digest('hex')
+    ...row,
+    revision: createHash('sha256').update(JSON.stringify(row)).digest('hex'),
+    source_ref: resolveDirectivePointSourceRef(db, ws, { ...row, directive_id: directiveId }, directiveHeader)
   }));
 }
 

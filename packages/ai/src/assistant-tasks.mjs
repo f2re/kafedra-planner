@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { injectProjectMemory } from './project-memory.mjs';
 
 export const ASSISTANT_VERSION = 'assistant-tools-v1';
 const MAX_RESPONSE_BYTES = 65_536;
@@ -652,7 +653,7 @@ export function createAssistantEngine({ config = {}, fetchImpl = fetch, maxCache
     }
   }
 
-  async function process({ task, text, query, candidates, signal, customSystemPrompt, customUserPrompt } = {}) {
+  async function process({ task, text, query, candidates, signal, customSystemPrompt, customUserPrompt, projectMemory = null } = {}) {
     const started = Date.now();
     const taskConfig = ASSISTANT_TASKS[task];
     if (!taskConfig) {
@@ -674,11 +675,15 @@ export function createAssistantEngine({ config = {}, fetchImpl = fetch, maxCache
     const userContent = customUserPrompt && typeof customUserPrompt === 'string'
       ? customUserPrompt
       : JSON.stringify(inputPayload);
-    const systemContent = customSystemPrompt && typeof customSystemPrompt === 'string'
+    const baseSystemContent = customSystemPrompt && typeof customSystemPrompt === 'string'
       ? customSystemPrompt
       : taskConfig.system;
+    const systemContent = injectProjectMemory(baseSystemContent, projectMemory);
+    const memoryHash = typeof projectMemory === 'string'
+      ? createHash('sha256').update(projectMemory).digest('hex')
+      : (projectMemory?.memoryHash || '');
 
-    const cacheKey = getCacheKey(task, { inputPayload, customSystemPrompt, customUserPrompt });
+    const cacheKey = getCacheKey(task, { inputPayload, customSystemPrompt, customUserPrompt, memoryHash });
     const cached = cache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < ttlMs) {
       return {
@@ -788,6 +793,7 @@ export function createAssistantEngine({ config = {}, fetchImpl = fetch, maxCache
     signal,
     customSystemPrompt,
     customUserPrompt,
+    projectMemory = null,
     onStage = () => {},
     onThinking = () => {},
     onToken = () => {},
@@ -820,9 +826,10 @@ export function createAssistantEngine({ config = {}, fetchImpl = fetch, maxCache
     const userContent = customUserPrompt && typeof customUserPrompt === 'string'
       ? customUserPrompt
       : JSON.stringify(inputPayload);
-    const systemContent = customSystemPrompt && typeof customSystemPrompt === 'string'
+    const baseSystemContent = customSystemPrompt && typeof customSystemPrompt === 'string'
       ? customSystemPrompt
       : taskConfig.system;
+    const systemContent = injectProjectMemory(baseSystemContent, projectMemory);
 
     onStage('context', '2. Подготовка контекста и проверка документов архива...');
 
@@ -867,7 +874,7 @@ export function createAssistantEngine({ config = {}, fetchImpl = fetch, maxCache
       if (!response.ok) {
         // Fallback to non-streaming process if server rejected streaming
         const fallbackRes = await process({
-          task, text, query, candidates, signal, customSystemPrompt, customUserPrompt
+          task, text, query, candidates, signal, customSystemPrompt, customUserPrompt, projectMemory
         });
         if (fallbackRes.status !== 'completed') {
           onError(fallbackRes);

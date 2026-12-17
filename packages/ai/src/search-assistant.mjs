@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { loadLlmSettings } from './llm-config-store.mjs';
+import { selectMemoryForTask } from './project-memory.mjs';
 import { prepareSearchTask, validateSearchExpansion } from './search-tasks.mjs';
 
 export const SEARCH_ASSISTANT_VERSION = 'search-evidence-v1';
@@ -87,7 +88,7 @@ function endpointFor(config) {
 }
 
 /** Ephemeral, read-only assistance. A restart discards suggestions, never business records. */
-export function createSearchAssistant({ config = {}, fetchImpl = fetch, now = Date.now,
+export function createSearchAssistant({ config = {}, database = null, fetchImpl = fetch, now = Date.now,
   timeoutMs, ttlMs = 120_000,
   cooldownMs = 60_000, maxEntries = 64, maxQueued = 8 } = {}) {
   const entries = new Map();
@@ -144,7 +145,17 @@ export function createSearchAssistant({ config = {}, fetchImpl = fetch, now = Da
     const endpoint = endpointFor(cfg);
     if (!cfg.llmEnabled || !endpoint) throw new Error('unavailable');
     resetEndpointIfChanged(endpoint);
-    const task = prepareSearchTask(id, input, cfg);
+    const db = entry.database || database;
+    const wsId = entry.workspaceId || (Array.isArray(entry.rawScope) ? entry.rawScope[0] : null);
+    const projectMemory = db && wsId
+      ? selectMemoryForTask(db, wsId, {
+          taskId: id,
+          query: entry.query,
+          direction: entry.filters?.direction || '',
+          maxChars: 1400
+        })
+      : null;
+    const task = prepareSearchTask(id, input, cfg, projectMemory);
     const body = task.body;
     if (structured) body.response_format = { type: 'json_object', schema: task.schema };
     const headers = { 'content-type': 'application/json' };
@@ -257,7 +268,7 @@ export function createSearchAssistant({ config = {}, fetchImpl = fetch, now = Da
       const cfg = activeConfig();
       return Boolean(cfg.llmEnabled && endpointFor(cfg));
     },
-    request({ scope, query = '', filters = {}, items = [], retrieve = null }, { start = false, cancel = false, generation = '' } = {}) {
+    request({ scope, query = '', filters = {}, items = [], retrieve = null, database: reqDb = null, workspaceId = null }, { start = false, cancel = false, generation = '' } = {}) {
       const cfg = activeConfig();
       const endpoint = endpointFor(cfg);
       resetEndpointIfChanged(endpoint);
@@ -282,7 +293,12 @@ export function createSearchAssistant({ config = {}, fetchImpl = fetch, now = Da
       const safeFilters = Object.fromEntries(Object.entries(filters).sort(([a], [b]) => a.localeCompare(b))
         .filter(([name]) => ['sourceKind', 'kind', 'number', 'from', 'to', 'direction', 'person', 'role', 'status', 'period', 'report'].includes(name))
         .map(([name, value]) => [name, String(value || '').slice(0, 120)]));
-      const key = digest([scopeKey, SEARCH_ASSISTANT_VERSION, endpoint, cfg.llmModel, safeQuery, safeFilters, candidates]);
+      const activeDb = reqDb || database;
+      const activeWsId = workspaceId || (Array.isArray(scope) ? scope[0] : null);
+      const memoryHash = activeDb && activeWsId
+        ? (selectMemoryForTask(activeDb, activeWsId, { taskId: 'search-expand', query: safeQuery, direction: safeFilters.direction || '', maxChars: 1400 })?.memoryHash || '')
+        : '';
+      const key = digest([scopeKey, SEARCH_ASSISTANT_VERSION, endpoint, cfg.llmModel, safeQuery, safeFilters, candidates, memoryHash]);
       if (start) {
         cancelScope(scopeKey, key);
         latest.set(scopeKey, key);
@@ -304,7 +320,8 @@ export function createSearchAssistant({ config = {}, fetchImpl = fetch, now = Da
         if (!evict) return { status: 'busy', suggestions: [] };
         entries.delete(evict.key);
       }
-      const entry = { key, scope: scopeKey, query: safeQuery, filters: safeFilters, candidates, config: cfg,
+      const entry = { key, scope: scopeKey, rawScope: scope, database: activeDb, workspaceId: activeWsId,
+        query: safeQuery, filters: safeFilters, candidates, config: cfg,
         status: 'queued', suggestions: [], expiresAt: now() + ttlMs, controller: null, generation,
         retrieve, queries: [], tasks: [], material: null, partial: false };
       entries.set(key, entry);

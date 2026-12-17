@@ -1,6 +1,7 @@
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { checkPluginForSave, draftPlugin, runPlugin } from '../../../packages/ai/src/assistant-plugins.mjs';
 import { changePlugin, pluginLibrary } from '../../../packages/ai/src/plugin-library.mjs';
+import { selectMemoryForTask } from '../../../packages/ai/src/project-memory.mjs';
 import { readJson, sendJson } from './http-utils.mjs';
 
 const path = '/api/assistant/plugins';
@@ -31,7 +32,13 @@ export function createAssistantPluginsRouter({ database, config, engine, fetchIm
     const cancel = () => controller.abort();
     response.once('close', cancel);
     try {
-      const options = { config: engine.config || config, fetchImpl, signal: controller.signal };
+      const workspace = workspaceOf(database, request);
+      const projectMemory = selectMemoryForTask(database, workspace.id, {
+        taskId: draft ? 'plugin-draft-v1' : 'plugin-run',
+        query: String(body?.request || ''),
+        text: String(body?.text || '').slice(0, 600)
+      });
+      const options = { config: engine.config || config, fetchImpl, signal: controller.signal, projectMemory };
       const output = draft ? { draft: await draftPlugin(body, options) } : { reply: await runPlugin(body, options) };
       if (!response.destroyed) sendJson(response, 200, output);
     } catch (error) {

@@ -1,4 +1,5 @@
 import { AppError } from '../../../packages/core/src/errors.mjs';
+import { canReadSearchResult, resolveObjectAccess } from '../../../packages/access-control/src/service.mjs';
 import {
   addAgendaItem,
   analyzeMeetingTemplate,
@@ -7,14 +8,18 @@ import {
   createMeeting,
   deleteAgendaItem,
   enrichMeetingDocumentTemplateMetadata,
+  exportMeetingQuestions,
   generateMeetingDocument,
   getMeeting,
   getMeetingSettings,
   listAgendaSources,
+  listMeetingQuestionYears,
+  listMeetingQuestions,
   listMeetingTemplateCatalog,
   listMeetings,
   listMeetingLinks,
   listProtocolImports,
+  listQuestionExportTemplates,
   meetingSettingsResources,
   meetingTemplateImpact,
   moveAgendaItem,
@@ -102,7 +107,9 @@ function mappedError(cause) {
     meeting_document_kind_invalid: ['Можно сформировать только протокол или выписку.', 400],
     meeting_document_items_required: ['Отметьте хотя бы один вопрос для выписки.', 400],
     meeting_document_item_invalid: ['Один из выбранных вопросов не относится к этому заседанию.', 400],
-    meeting_agenda_empty: ['Добавьте хотя бы один вопрос повестки.', 409]
+    meeting_agenda_empty: ['Добавьте хотя бы один вопрос повестки.', 409],
+    export_format_invalid: ['Поддерживаются форматы XLSX, CSV и DOCX.', 400],
+    meeting_template_file_missing: ['Файл шаблона DOCX не найден на диске.', 404]
   };
   const [message, status] = messages[code] || ['Не удалось выполнить операцию с заседанием.', 500];
   return new AppError(code, message, status);
@@ -116,11 +123,62 @@ function meetingWithTemplateMetadata(database, meeting) {
   };
 }
 
+function canReadMeeting(database, workspaceId, context, meeting) {
+  if (!context?.enabled) return true;
+  if (!context?.authenticated) return false;
+  if (context.role === 'admin') return true;
+  if (meeting?.source_document_id) {
+    return resolveObjectAccess(database, workspaceId, context, 'document', meeting.source_document_id, 'read').allowed;
+  }
+  const meetingId = meeting?.meeting_id || meeting?.id;
+  if (meetingId && canReadSearchResult(database, workspaceId, context, { source_kind: 'meeting', source_id: meetingId })) {
+    return true;
+  }
+  return Boolean(context.personId && [
+    meeting?.created_by_person_id,
+    meeting?.chairperson_person_id,
+    meeting?.secretary_person_id
+  ].includes(context.personId));
+}
+
+function accessibleExportTemplates(database, workspaceId, context) {
+  return listQuestionExportTemplates(database, workspaceId).filter((template) => {
+    if (template.kind !== 'custom' || !context?.enabled) return true;
+    if (!template.documentId) return false;
+    return resolveObjectAccess(database, workspaceId, context, 'document', template.documentId, 'read').allowed;
+  });
+}
+
+function safeDispositionFileName(value) {
+  const fallback = String(value || 'export')
+    .replace(/[\u0000-\u001f"\\/;]+/g, '_')
+    .slice(0, 180) || 'export';
+  return {
+    ascii: fallback.replace(/[^\x20-\x7e]/g, '_'),
+    encoded: encodeURIComponent(fallback).replaceAll("'", '%27')
+  };
+}
+
+function sendBinaryDownload(response, { buffer, mediaType, fileName }) {
+  const name = safeDispositionFileName(fileName);
+  response.writeHead(200, {
+    'content-type': mediaType,
+    'content-length': String(buffer.length),
+    'cache-control': 'private, no-store',
+    'content-disposition': `attachment; filename="${name.ascii}"; filename*=UTF-8''${name.encoded}`,
+    'x-content-type-options': 'nosniff'
+  });
+  response.end(buffer);
+}
+
 export function createMeetingsRouter({ database, config }) {
   return async function routeMeetings(request, response, url) {
     const method = request.method || 'GET';
     const path = url.pathname;
-    const meetingMatch = path.match(/^\/api\/meetings\/([^/]+)$/u);
+    const isQuestionsPath = path === '/api/meetings/questions'
+      || path === '/api/meetings/export-templates'
+      || path === '/api/meetings/questions/export';
+    const meetingMatch = isQuestionsPath ? null : path.match(/^\/api\/meetings\/([^/]+)$/u);
     const agendaCollectionMatch = path.match(/^\/api\/meetings\/([^/]+)\/agenda$/u);
     const agendaItemMatch = path.match(/^\/api\/meetings\/([^/]+)\/agenda\/([^/]+)$/u);
     const agendaMoveMatch = path.match(/^\/api\/meetings\/([^/]+)\/agenda\/([^/]+)\/move$/u);
@@ -137,6 +195,7 @@ export function createMeetingsRouter({ database, config }) {
       || path === '/api/meeting-template-library'
       || path === '/api/protocol-imports'
       || path === '/api/meetings'
+      || isQuestionsPath
       || meetingMatch || agendaCollectionMatch || agendaItemMatch || agendaMoveMatch || agendaTransferMatch || documentsMatch
       || templateAnalysisMatch || templateProfilesMatch || templateAiAnalysisMatch || libraryActionMatch;
     if (!recognized) return false;
@@ -255,12 +314,69 @@ export function createMeetingsRouter({ database, config }) {
           url.searchParams.get('limit') || 500
         ));
       }
+      if (method === 'GET' && path === '/api/meetings/questions') {
+        const canRead = (row) => canReadMeeting(database, workspace.id, request.auth, row);
+        const questions = listMeetingQuestions(database, workspace.id, {
+          year: url.searchParams.get('year'),
+          q: url.searchParams.get('q') || '',
+          decisionState: url.searchParams.get('decisionState') || 'all',
+          meetingId: url.searchParams.get('meetingId') || '',
+          from: url.searchParams.get('from') || '',
+          to: url.searchParams.get('to') || '',
+          limit: url.searchParams.get('limit') || 2000,
+          canRead
+        });
+        const years = listMeetingQuestionYears(database, workspace.id, canRead);
+        const templates = accessibleExportTemplates(database, workspace.id, request.auth);
+        return sendJson(response, 200, {
+          questions,
+          total: questions.length,
+          years,
+          templates
+        });
+      }
+      if (method === 'GET' && path === '/api/meetings/export-templates') {
+        return sendJson(response, 200, {
+          templates: accessibleExportTemplates(database, workspace.id, request.auth)
+        });
+      }
+      if (method === 'POST' && path === '/api/meetings/questions/export') {
+        const body = await readJson(request);
+        const rawTemplateId = String(body?.templateId || '').trim();
+        const templateVersionId = String(body?.templateVersionId || '').trim()
+          || (rawTemplateId.startsWith('custom:') ? rawTemplateId.slice('custom:'.length) : '');
+        if (templateVersionId && request.auth?.enabled) {
+          const templateDoc = database.get(`
+            SELECT d.id AS document_id
+            FROM document_versions dv
+            JOIN documents d ON d.id = dv.document_id
+            WHERE d.workspace_id = ? AND dv.id = ?
+          `, workspace.id, templateVersionId);
+          if (templateDoc && !resolveObjectAccess(database, workspace.id, request.auth, 'document', templateDoc.document_id, 'read').allowed) {
+            throw new AppError('object_access_forbidden', 'Нет доступа к выбранному шаблону.', 403);
+          }
+        }
+        const canRead = (row) => canReadMeeting(database, workspace.id, request.auth, row);
+        const exported = await exportMeetingQuestions(database, workspace.id, {
+          ...body,
+          actorPersonId,
+          canRead,
+          accessibleQuestionIds: canRead
+        });
+        sendBinaryDownload(response, exported);
+        return true;
+      }
       if (method === 'GET' && path === '/api/meetings') {
-        return sendJson(response, 200, { items: listMeetings(database, workspace.id, {
+        const items = listMeetings(database, workspace.id, {
           year: url.searchParams.get('year'),
           query: url.searchParams.get('q'),
+          status: url.searchParams.get('status'),
+          hasReviews: url.searchParams.get('hasReviews'),
+          from: url.searchParams.get('from'),
+          to: url.searchParams.get('to'),
           limit: url.searchParams.get('limit') || 200
-        }) });
+        }).filter((row) => canReadMeeting(database, workspace.id, request.auth, row));
+        return sendJson(response, 200, { items });
       }
       if (method === 'POST' && path === '/api/meetings') {
         const body = await readJson(request);
@@ -271,6 +387,9 @@ export function createMeetingsRouter({ database, config }) {
         if (method === 'GET') {
           const meeting = meetingWithTemplateMetadata(database, getMeeting(database, workspace.id, meetingId));
           if (!meeting) throw mappedError(Object.assign(new Error('meeting_not_found'), { code: 'meeting_not_found' }));
+          if (!canReadMeeting(database, workspace.id, request.auth, meeting)) {
+            throw new AppError('object_access_forbidden', 'Нет доступа к этому заседанию.', 403);
+          }
           return sendJson(response, 200, meeting);
         }
         if (method === 'PATCH') {

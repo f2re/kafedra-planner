@@ -119,11 +119,12 @@ UI-b6b4b623d4	public/plan-source-rows-next.js:157:72	renderWorkbench	Обнов�
 UI-d575fad54c	public/plan-source-rows-next.js:159:7	renderWorkbench	Требуют проверки{dynamic}	C01	запланировано
 UI-efbce13e03	public/plan-source-rows-next.js:160:7	renderWorkbench	Все строки · {dynamic}	C01	запланировано
 UI-b00adae43e	public/plan-source-rows-next.js:247:80	taskCard	Убрать	C02	запланировано
-UI-93d54a45d3	public/plan-source-rows-next.js:307:9	renderEditor	Закрыть	C01	запланировано
-UI-d94cf40947	public/plan-source-rows-next.js:313:7	renderEditor	Разделить на ещё одну задачу	C01	запланировано
-UI-0957d8181f	public/plan-source-rows-next.js:316:40	renderEditor	Отменить правки	C01	запланировано
-UI-45b6160c9b	public/plan-source-rows-next.js:316:131	renderEditor	Сохранить задачи	C01	запланировано
-UI-48d8b5ff51	public/plan-source-rows-next.js:470:164	loadForCurrentPlan	Повторить	C01	запланировано
+UI-0014c06a04	public/plan-source-rows-next.js:308:56	renderEditor	Фрагмент в документе	C01	запланировано
+UI-b8c498b497	public/plan-source-rows-next.js:309:11	renderEditor	Закрыть	C01	запланировано
+UI-32990473f1	public/plan-source-rows-next.js:316:7	renderEditor	Разделить на ещё одну задачу	C01	запланировано
+UI-80bf173375	public/plan-source-rows-next.js:319:40	renderEditor	Отменить правки	C01	запланировано
+UI-91c571e190	public/plan-source-rows-next.js:319:131	renderEditor	Сохранить задачи	C01	запланировано
+UI-55ccf51d5a	public/plan-source-rows-next.js:473:164	loadForCurrentPlan	Повторить	C01	запланировано
 UI-6c8fc1af80	public/plans-lifecycle-desktop.js:98:5	segmentMarkup	Текущие	C01	запланировано
 UI-fcc41beb52	public/plans-lifecycle-desktop.js:99:5	segmentMarkup	Архив	C02	запланировано
 UI-77146cc17e	public/plans-lifecycle-desktop.js:100:5	segmentMarkup	Корзина	C02	запланировано
@@ -137,21 +138,23 @@ UI-123631a084	public/plans-next.js:237:34	renderPlanList / callback@236	{dynamic
 UI-68478bf8ad	public/plans-next.js:299:37	renderPlanDetail	Сделать образцом	C01	запланировано
 UI-c8b34d499e	public/plans-next.js:300:27	renderPlanDetail	Сформировать новый	C01	запланировано
 UI-92dd33a26f	public/plans-next.js:320:37	renderPlanDetail / callback@313	Исправить	C01	запланировано
-UI-4057fb6057	public/plans-next.js:321:60	renderPlanDetail / callback@313	Это не для нас	C01	запланировано
-UI-b83dc9049c	public/plans-next.js:322:58	renderPlanDetail / callback@313	Открыть задачу	C01	запланировано
-UI-f385f4288b	public/plans-next.js:371:127	openItemEditor	×	C01	запланировано
-UI-ee85b9198f	public/plans-next.js:387:40	openItemEditor	Отмена	C01	запланировано
-UI-eb8d454493	public/plans-next.js:387:119	openItemEditor	Сохранить	C01	запланировано
-UI-2029f04ee1	public/plans-next.js:428:58	renderPlanUploads / callback@426	Открыть план	C01	запланировано
-UI-b65041c598	public/plans-next.js:430:28	renderPlanUploads / callback@426	Управление файлом	C01	запланировано
-UI-f19e2dfaf4	public/plans-next.js:431:70	renderPlanUploads / callback@426	Убрать из списка	C01	запланировано
-UI-21bc8dd621	public/plans-next.js:432:92	renderPlanUploads / callback@426	{dynamic}	C01	запланировано
-UI-e64e929b3c	public/plans-next.js:535:132	openTemplateReview	×	C01	запланировано
-UI-a3eeeb26c8	public/plans-next.js:545:40	openTemplateReview	Отмена	C01	запланировано
-UI-178012fe28	public/plans-next.js:545:119	openTemplateReview	Сохранить образец	C01	запланировано
-UI-770d0cf171	public/plans-next.js:616:7	renderGenerationRows / callback@609	Удалить строку	C02	запланировано
-UI-d1cfb68036	public/plans-next.js:629:135	openGeneration	×	C01	запланировано
-UI-b20e9377ef	public/plans-next.js:638:68	openGeneration	Добавить строку	C01	запланировано
-UI-1f481fe467	public/plans-next.js:642:40	openGeneration	Отмена	C01	запланировано
-UI-21f9c1979d	public/plans-next.js:642:119	openGeneration	Сформировать DOCX	C01	запланировано
-UI-dbb39089be	public/plans-next.js:735:5	patchPlanCalendarInspector	Открыть план	C01	запланировано
+UI-ad84afca19	public/plans-next.js:321:46	renderPlanDetail / callback@313	Фрагмент	C01	запланировано
+UI-9259020ee8	public/plans-next.js:322:60	renderPlanDetail / callback@313	Это не для нас	C01	запланировано
+UI-106b11edd9	public/plans-next.js:323:58	renderPlanDetail / callback@313	Открыть задачу	C01	запланировано
+UI-0affd11fa0	public/plans-next.js:372:127	openItemEditor	×	C01	запланировано
+UI-7362ab62a2	public/plans-next.js:388:40	openItemEditor	Отмена	C01	запланировано
+UI-fb06a84f51	public/plans-next.js:388:119	openItemEditor	Сохранить	C01	запланировано
+UI-96a3ae6573	public/plans-next.js:429:58	renderPlanUploads / callback@427	Открыть план	C01	запланировано
+UI-de0022c4fd	public/plans-next.js:431:28	renderPlanUploads / callback@427	Управление файлом	C01	запланировано
+UI-6d7667d3ba	public/plans-next.js:432:70	renderPlanUploads / callback@427	Убрать из списка	C01	запланировано
+UI-a236f4e492	public/plans-next.js:433:92	renderPlanUploads / callback@427	{dynamic}	C01	запланировано
+UI-b30a2f5f3b	public/plans-next.js:536:132	openTemplateReview	×	C01	запланировано
+UI-671bf457d8	public/plans-next.js:546:40	openTemplateReview	Отмена	C01	запланировано
+UI-4262255ba1	public/plans-next.js:546:119	openTemplateReview	Сохранить образец	C01	запланировано
+UI-ef6b95f2b4	public/plans-next.js:617:7	renderGenerationRows / callback@610	Удалить строку	C02	запланировано
+UI-4e782b28ad	public/plans-next.js:630:135	openGeneration	×	C01	запланировано
+UI-4508c0f541	public/plans-next.js:639:68	openGeneration	Добавить строку	C01	запланировано
+UI-f726e77fdf	public/plans-next.js:643:40	openGeneration	Отмена	C01	запланировано
+UI-d5a7a3332f	public/plans-next.js:643:119	openGeneration	Сформировать DOCX	C01	запланировано
+UI-6d8431bc20	public/plans-next.js:738:16	patchPlanCalendarInspector	Фрагмент в документе	C01	запланировано
+UI-e0b0adf230	public/plans-next.js:739:5	patchPlanCalendarInspector	Открыть план	C01	запланировано

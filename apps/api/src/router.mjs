@@ -30,7 +30,7 @@ import { listReviewItems, resolveReviewItem } from '../../../packages/storage/sr
 import { getOverview } from '../../../packages/storage/src/overview.mjs';
 import { systemHealth } from '../../../packages/storage/src/system.mjs';
 import { search } from '../../../packages/storage/src/search.mjs';
-import { getDocumentStructure, setExtractionValueOverride } from '../../../packages/storage/src/document-structure.mjs';
+import { getDocumentFragment, getDocumentStructure, setExtractionValueOverride } from '../../../packages/storage/src/document-structure.mjs';
 import {
   listPeople, createPerson, listDirectives, getDirective, listAssignments,
   addAssignmentProgress, attachAssignmentReport, createPeriodicTask,
@@ -98,6 +98,25 @@ function scienceFilters(url) {
     classification: url.searchParams.get('classification') || '',
     limit: integerParam(url.searchParams.get('limit'), 300, 1000)
   };
+}
+
+function fragmentTarget(url) {
+  let locator = {};
+  const rawLocator = url.searchParams.get('locator');
+  if (rawLocator) {
+    try {
+      const parsed = JSON.parse(rawLocator);
+      if (parsed && typeof parsed === 'object') locator = parsed;
+    } catch {
+      throw new AppError('invalid_locator', 'Параметр locator должен быть корректным JSON.', 400);
+    }
+  }
+  const target = { locator };
+  for (const key of ['blockId', 'sheet', 'cell', 'table', 'row', 'column', 'paragraph', 'page', 'line', 'lineStart', 'lineEnd', 'startLine', 'endLine', 'raw', 'rawExcerpt']) {
+    const value = url.searchParams.get(key);
+    if (value !== null && value !== '') target[key] = value;
+  }
+  return target;
 }
 
 function templateError(error) {
@@ -235,6 +254,18 @@ export function createRouter({ database, config, logger }) {
           ? 'inline'
           : 'attachment'
       });
+    }
+
+    const documentFragmentMatch = path.match(/^\/api\/documents\/([^/]+)\/fragment$/);
+    if (method === 'GET' && documentFragmentMatch) {
+      const fragment = getDocumentFragment(
+        database,
+        workspace.id,
+        decodeURIComponent(documentFragmentMatch[1]),
+        fragmentTarget(url)
+      );
+      if (!fragment) throw new AppError('document_not_found', 'Документ не найден.', 404);
+      return sendJson(response, 200, fragment);
     }
 
     const documentStructureMatch = path.match(/^\/api\/documents\/([^/]+)\/structure$/);

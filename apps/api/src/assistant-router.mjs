@@ -3,6 +3,7 @@ import { newId } from '../../../packages/core/src/ids.mjs';
 import { createAssistantEngine } from '../../../packages/ai/src/assistant-tasks.mjs';
 import { chatWithAssistant } from '../../../packages/ai/src/assistant-chat.mjs';
 import { isLocalEndpoint } from '../../../packages/ai/src/local-completion.mjs';
+import { selectMemoryForTask } from '../../../packages/ai/src/project-memory.mjs';
 import { createAssistantPluginsRouter } from './assistant-plugins.mjs';
 import {
   loadLlmSettings,
@@ -97,7 +98,12 @@ async function resolveSingleReviewSuggestion(database, engine, workspaceId, revi
   const aiRes = await engine.process({
     task: 'field-extract',
     text: sourceText,
-    query: targetField
+    query: targetField,
+    projectMemory: selectMemoryForTask(database, workspaceId, {
+      taskId: 'field-extract',
+      query: targetField,
+      text: sourceText.slice(0, 600)
+    })
   });
 
   let val = aiRes.result?.value || '';
@@ -176,6 +182,15 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       engine.updateConfig(latest);
     }
     return engine.config || effectiveConfig;
+  }
+
+  function memoryFor(request, taskId, { query = '', text = '', direction = '' } = {}) {
+    try {
+      const workspace = workspaceOf(database, request);
+      return selectMemoryForTask(database, workspace.id, { taskId, query, text, direction });
+    } catch {
+      return null;
+    }
   }
 
   function pruneTasks() {
@@ -291,8 +306,13 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       const cancel = () => controller.abort();
       response.once('close', cancel);
       try {
+        const latestMessage = Array.isArray(body?.messages) ? body.messages.at(-1)?.content || '' : '';
         const result = await chatWithAssistant({
-          body, config: syncEngineConfig(), fetchImpl, signal: controller.signal
+          body,
+          config: syncEngineConfig(),
+          fetchImpl,
+          signal: controller.signal,
+          projectMemory: memoryFor(request, 'chat', { query: latestMessage })
         });
         if (!response.destroyed) sendJson(response, 200, result);
       } finally {
@@ -444,6 +464,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       const customUserPrompt = body.customUserPrompt ? String(body.customUserPrompt).slice(0, 12000) : undefined;
 
       const candidates = await resolveCandidates(task, query, text, request);
+      const projectMemory = memoryFor(request, task, { query, text });
 
       const result = await engine.process({
         task,
@@ -451,7 +472,8 @@ export function createAssistantRouter({ database, config, logger, engine: custom
         query,
         candidates,
         customSystemPrompt,
-        customUserPrompt
+        customUserPrompt,
+        projectMemory
       });
 
       if (logger && result.status !== 'completed' && result.status !== 'disabled') {
@@ -473,6 +495,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       const customUserPrompt = body.customUserPrompt ? String(body.customUserPrompt).slice(0, 12000) : undefined;
 
       const candidates = await resolveCandidates(task, query, text, request);
+      const projectMemory = memoryFor(request, task, { query, text });
 
       response.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -499,6 +522,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
           candidates,
           customSystemPrompt,
           customUserPrompt,
+          projectMemory,
           signal: abortController.signal,
           onStage: (stage, message) => {
             sendEvent('stage', { stage, message });
@@ -531,6 +555,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
           candidates,
           customSystemPrompt,
           customUserPrompt,
+          projectMemory,
           signal: abortController.signal
         });
         const raw = res.rawResponse || JSON.stringify(res.result || {});
@@ -570,6 +595,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       activeTasks.set(taskId, entry);
 
       // Start asynchronous execution without blocking response
+      const projectMemory = memoryFor(request, task, { query, text });
       (async () => {
         try {
           const candidates = await resolveCandidates(task, query, text, request);
@@ -580,6 +606,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
             candidates,
             customSystemPrompt,
             customUserPrompt,
+            projectMemory,
             signal: abortController.signal
           });
           entry.result = res.result || null;
@@ -627,7 +654,8 @@ export function createAssistantRouter({ database, config, logger, engine: custom
         const aiRes = await engine.process({
           task: 'search-refine',
           text: query,
-          query
+          query,
+          projectMemory: memoryFor(request, 'search-refine', { query })
         });
         if (aiRes.status === 'completed' && aiRes.result) {
           sendJson(response, 200, {
@@ -753,7 +781,8 @@ export function createAssistantRouter({ database, config, logger, engine: custom
           const aiRes = await engine.process({
             task: 'field-extract',
             text: sample,
-            query: 'шапка протокола: номер, дата (YYYY-MM-DD), председатель, секретарь, присутствовали'
+            query: 'шапка протокола: номер, дата (YYYY-MM-DD), председатель, секретарь, присутствовали',
+            projectMemory: memoryFor(request, 'field-extract', { text: sample.slice(0, 600) })
           });
           const val = aiRes.result?.value || '';
           const quote = aiRes.result?.sourceQuote || '';
@@ -832,7 +861,12 @@ export function createAssistantRouter({ database, config, logger, engine: custom
           const aiRes = await engine.process({
             task: 'suggest-agenda',
             text: contextLines,
-            query: body.prompt || `Сформируй повестку заседания кафедры на ${month} месяц ${year} года`
+            query: body.prompt || `Сформируй повестку заседания кафедры на ${month} месяц ${year} года`,
+            projectMemory: selectMemoryForTask(database, workspace.id, {
+              taskId: 'suggest-agenda',
+              query: body.prompt || '',
+              text: contextLines.slice(0, 800)
+            })
           });
           if (aiRes.status === 'completed' && aiRes.result?.topics?.length) {
             sendJson(response, 200, {
@@ -1023,7 +1057,11 @@ export function createAssistantRouter({ database, config, logger, engine: custom
           const aiRes = await engine.process({
             task: 'template-analyze',
             text: documentText,
-            customSystemPrompt: body.customSystemPrompt
+            customSystemPrompt: body.customSystemPrompt,
+            projectMemory: selectMemoryForTask(database, workspace.id, {
+              taskId: 'template-analyze',
+              text: documentText.slice(0, 800)
+            })
           });
           if (aiRes.status === 'completed' && aiRes.result?.fields?.length) {
             sendJson(response, 200, {

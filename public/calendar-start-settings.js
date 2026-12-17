@@ -77,6 +77,11 @@ function ensureDialog() {
       </label>
       <p class="helper full">«Автоматически» учитывает ваши явные переключения. Выбранные «Месяц», «Неделя» или «Задачи» всегда имеют приоритет над обучаемым выбором.</p>
       <p id="calendar-start-settings-status" class="helper full" role="status" aria-live="polite"></p>
+      <div class="field full" style="border-top:1px solid var(--border,rgba(0,0,0,.08));padding-top:12px;">
+        <span>Память и идентификация проекта (ИИ)</span>
+        <p class="helper" style="margin:4px 0 8px;">Направления деятельности, правила и корректировки, которые ассистент учитывает в каждой задаче.</p>
+        <button type="button" class="secondary-button" data-open-project-memory>Открыть память проекта</button>
+      </div>
       <div class="sheet-actions full">
         <button type="button" class="secondary-button" data-close-sheet>Закрыть</button>
         <button type="submit" class="primary-button">Сохранить</button>
@@ -115,13 +120,23 @@ function ensureSettingsEntry() {
   }
   if (!context?.authenticated) return;
   const menu = document.querySelector('.auth-user-menu');
-  if (!menu || menu.querySelector('[data-auth-action="settings"]')) return;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.dataset.authAction = 'settings';
-  button.textContent = 'Настройки';
-  const password = menu.querySelector('[data-auth-action="password"]');
-  menu.insertBefore(button, password || menu.firstChild);
+  if (!menu) return;
+  if (!menu.querySelector('[data-auth-action="settings"]')) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.authAction = 'settings';
+    button.textContent = 'Настройки';
+    const password = menu.querySelector('[data-auth-action="password"]');
+    menu.insertBefore(button, password || menu.firstChild);
+  }
+  if (!menu.querySelector('[data-auth-action="project-memory"]')) {
+    const memButton = document.createElement('button');
+    memButton.type = 'button';
+    memButton.dataset.authAction = 'project-memory';
+    memButton.textContent = 'Память проекта (ИИ)';
+    const settingsBtn = menu.querySelector('[data-auth-action="settings"]');
+    menu.insertBefore(memButton, settingsBtn ? settingsBtn.nextSibling : menu.firstChild);
+  }
 }
 
 function openSettings() {
@@ -167,6 +182,12 @@ initialize().catch(() => resolveReady('auto'));
 
 document.addEventListener('click', (event) => {
   if (event.target.closest('#calendar-settings-button, [data-auth-action="settings"]')) openSettings();
+  if (event.target.closest('[data-open-project-memory], [data-auth-action="project-memory"]')) {
+    document.querySelector('#calendar-start-settings-sheet')?.classList.add('hidden');
+    document.querySelector('#sheet-backdrop')?.classList.add('hidden');
+    document.querySelector('.auth-user-menu')?.classList.add('hidden');
+    window.kafedraProjectMemory?.open?.();
+  }
 });
 
 document.addEventListener('submit', async (event) => {

@@ -50,9 +50,22 @@ function meetingCard(meeting) {
 export function renderMeetingList() {
   const target = $m('#meetings-list');
   if (!target) return;
-  target.innerHTML = meetingsState.meetings.length
-    ? meetingsState.meetings.map(meetingCard).join('')
-    : `<div class="empty-state">За ${escMeeting(meetingsState.selectedYear)} год заседаний пока нет. Загрузите сразу все протоколы или создайте заседание вручную.</div>`;
+  if (meetingsState.meetings.length) {
+    target.innerHTML = meetingsState.meetings.map(meetingCard).join('');
+    return;
+  }
+  const hasFilter = Boolean(meetingsState.meetingQuery.trim() || meetingsState.meetingStatusFilter !== 'all');
+  if (hasFilter) {
+    target.innerHTML = `<div class="empty-state">
+      <p>По текущему поиску или фильтру заседания не найдены.</p>
+      <button type="button" class="secondary-button" data-reset-meeting-filters>Сбросить фильтры</button>
+    </div>`;
+    return;
+  }
+  const scopeText = meetingsState.allYears
+    ? 'Заседаний пока нет.'
+    : `За ${escMeeting(meetingsState.selectedYear)} год заседаний пока нет.`;
+  target.innerHTML = `<div class="empty-state">${scopeText} Загрузите протоколы или создайте заседание вручную.</div>`;
 }
 
 function agendaHasReview(item) {
@@ -80,7 +93,9 @@ function agendaPreview(item) {
 function agendaItemHtml(item, index, total) {
   const checked = meetingsState.selectedForExtract.has(item.id) ? 'checked' : '';
   const review = agendaHasReview(item);
-  return `<article class="agenda-item ${review ? 'needs-review' : ''}" data-agenda-item="${escMeeting(item.id)}">
+  const highlighted = meetingsState.highlightQuestionId === item.id;
+  const hasSourceFragment = Boolean(meetingsState.meeting?.source_document_id || item.source_kind);
+  return `<article class="agenda-item ${review ? 'needs-review' : ''} ${highlighted ? 'agenda-item-highlighted' : ''}" data-agenda-item="${escMeeting(item.id)}">
     <label class="agenda-select" title="Включить вопрос в выписку"><input type="checkbox" data-extract-item="${escMeeting(item.id)}" ${checked}><span>${Number(item.item_no)}</span></label>
     <div class="agenda-copy">
       ${item.source_label ? `<small class="agenda-source">Из источника: ${escMeeting(item.source_label)}</small>` : '<small class="agenda-source">Добавлен вручную</small>'}
@@ -91,6 +106,7 @@ function agendaItemHtml(item, index, total) {
     <div class="agenda-actions">
       <button type="button" class="icon-button" data-agenda-move="up" ${index === 0 ? 'disabled' : ''} aria-label="Поднять вопрос">↑</button>
       <button type="button" class="icon-button" data-agenda-move="down" ${index === total - 1 ? 'disabled' : ''} aria-label="Опустить вопрос">↓</button>
+      ${hasSourceFragment ? `<button type="button" class="secondary-button agenda-fragment" data-open-agenda-fragment="${escMeeting(item.id)}">Фрагмент в документе</button>` : ''}
       <button type="button" class="secondary-button agenda-transfer" data-agenda-transfer>Перенести</button>
       <button type="button" class="secondary-button agenda-edit" data-agenda-edit>${review ? 'Исправить' : 'Изменить'}</button>
     </div>
@@ -157,4 +173,16 @@ export function renderMeetingDetail() {
     </div>
     <div class="meeting-documents">${(meeting.documents || []).length ? meeting.documents.map(documentHtml).join('') : '<span class="meeting-documents-empty">Сформированных документов пока нет.</span>'}</div>
   `;
+
+  if (meetingsState.highlightQuestionId) {
+    const highlightedEl = target.querySelector(`[data-agenda-item="${CSS.escape(meetingsState.highlightQuestionId)}"]`);
+    if (highlightedEl) {
+      requestAnimationFrame(() => highlightedEl.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    }
+    clearTimeout(renderMeetingDetail.highlightTimer);
+    renderMeetingDetail.highlightTimer = setTimeout(() => {
+      meetingsState.highlightQuestionId = null;
+      highlightedEl?.classList.remove('agenda-item-highlighted');
+    }, 2600);
+  }
 }

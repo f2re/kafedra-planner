@@ -107,7 +107,7 @@ export function routeForSearchResult(database, workspace, item) {
 }
 
 export function createSearchRouter({ database, config = {} }) {
-  const assistant = createSearchAssistant({ config });
+  const assistant = createSearchAssistant({ config, database });
   return async function routeSearch(request, response, url) {
     if (request.method === 'POST' && url.pathname === '/api/search/reindex') {
       const workspace = workspaceId(database, request);
@@ -169,7 +169,7 @@ export function createSearchRouter({ database, config = {} }) {
     const items = material.items;
     // Query expansion and reranking run AFTER this response. Neither is a prerequisite for search.
     const advice = ['start', 'poll'].includes(assistMode)
-      ? assistant.request({ scope, query: selectedFilters.q, filters: selectedFilters, items, retrieve },
+      ? assistant.request({ scope, workspaceId: workspace, query: selectedFilters.q, filters: selectedFilters, items, retrieve },
         { start: assistMode === 'start', generation })
       : { status: assistant.enabled ? 'idle' : 'disabled', suggestions: [] };
     return sendJson(response, 200, {

@@ -9,6 +9,7 @@ import {
   processNotificationDeliveryJob
 } from '../../../packages/notifications/src/service.mjs';
 import { sweepDocumentAnalysis } from '../../../packages/ai/src/document-analysis.mjs';
+import { syncProjectMemoryIfStale } from '../../../packages/ai/src/project-memory.mjs';
 import { dispatchJob } from './processor.mjs';
 import { applyProtocolRecognitionForJob } from './protocol-recognition-job.mjs';
 import {
@@ -26,6 +27,7 @@ let nextNotificationSweep = 0;
 let pendingLlm = null;
 let analysisCursor = 0;
 let nextAnalysisSweep = 0;
+let nextMemorySweep = 0;
 const optionalKinds = ['enrich_plan', 'enrich_document', 'classify_plan'];
 
 function finishOptionalJob(job, error = null) {
@@ -81,6 +83,18 @@ while (!stopping) {
       analysisCursor = 0;
     }
     nextAnalysisSweep = Date.now() + (analysisCursor ? 2_000 : 30_000);
+  }
+
+  if (Date.now() >= nextMemorySweep) {
+    const memoryIntervalMs = Math.max(10_000, config.memorySweepMs || 60_000);
+    nextMemorySweep = Date.now() + memoryIntervalMs;
+    try {
+      for (const ws of database.all('SELECT id FROM workspaces')) {
+        syncProjectMemoryIfStale(database, ws.id, { maxAgeMs: memoryIntervalMs });
+      }
+    } catch (error) {
+      logger.warn('project memory sweep failed', { error: String(error?.message || error) });
+    }
   }
   const job = acquireJob(database, workerId, config.workerLeaseSeconds, new Date(), {
     exclusiveKinds: optionalKinds,

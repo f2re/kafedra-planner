@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { parsePlanDateWindow } from '../../plans/src/date.mjs';
+import { injectProjectMemory } from './project-memory.mjs';
 
 const MAX_RESPONSE_BYTES = 65_536;
 const ACTIVITY_KINDS = ['methodological', 'teaching', 'science', 'organizational', 'everyday'];
@@ -50,14 +51,18 @@ export function planTaskInput(rows, period = {}) {
   };
 }
 
-export function preparePlanTask(rows, period, config = {}) {
+export function preparePlanTask(rows, period, config = {}, projectMemory = config?.projectMemory || null) {
   const input = planTaskInput(rows, period);
   const user = JSON.stringify(input);
+  const systemPrompt = injectProjectMemory(PLAN_TASK.system, projectMemory);
+  const memoryHash = typeof projectMemory === 'string'
+    ? planInputHash(projectMemory)
+    : (projectMemory?.memoryHash || '');
   const maxTokens = Math.min(positive(config.llmMaxTokens, PLAN_TASK.maxTokens), PLAN_TASK.maxTokens);
   // UTF-8 bytes are a conservative ceiling, not an assumed Qwen token count.
   // Oversized rows are reported separately; no part of a source is silently cut.
   const inputBudget = Math.min(14000, positive(config.llmContextSize, 8192) - maxTokens - 512);
-  if (!rows.length || rows.length > PLAN_TASK.maxRows || Buffer.byteLength(PLAN_TASK.system + user) > inputBudget) {
+  if (!rows.length || rows.length > PLAN_TASK.maxRows || Buffer.byteLength(systemPrompt + user) > inputBudget) {
     throw new Error('llm_context_too_small');
   }
   return {
@@ -65,24 +70,26 @@ export function preparePlanTask(rows, period, config = {}) {
       model: config.llmModel || 'local-model', temperature: 0, stream: false, max_tokens: maxTokens,
       chat_template_kwargs: { enable_thinking: false },
       response_format: { type: 'json_object', schema: PLAN_TASK.schema },
-      messages: [{ role: 'system', content: PLAN_TASK.system }, { role: 'user', content: user }]
+      messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: user }]
     },
     metadata: {
-      task: PLAN_TASK.version, systemSha256: planInputHash(PLAN_TASK.system),
-      inputSha256: planInputHash(user), rowKeys: rows.map((row) => row.sourceRowKey)
+      task: PLAN_TASK.version, systemSha256: planInputHash(systemPrompt),
+      inputSha256: memoryHash ? planInputHash(`${user}:${memoryHash}`) : planInputHash(user),
+      ...(memoryHash ? { memoryHash } : {}),
+      rowKeys: rows.map((row) => row.sourceRowKey)
     }
   };
 }
 
-export function chunkPlanRows(rows, period, config = {}) {
+export function chunkPlanRows(rows, period, config = {}, projectMemory = config?.projectMemory || null) {
   const chunks = [];
   const skipped = [];
   let current = [];
   const flush = () => { if (current.length) chunks.push(current); current = []; };
   for (const row of rows) {
-    try { preparePlanTask([row], period, config); }
+    try { preparePlanTask([row], period, config, projectMemory); }
     catch { skipped.push({ sourceRowKey: row.sourceRowKey, reason: 'llm_context_too_small' }); continue; }
-    try { preparePlanTask([...current, row], period, config); }
+    try { preparePlanTask([...current, row], period, config, projectMemory); }
     catch { flush(); }
     current.push(row);
   }
@@ -185,18 +192,22 @@ function errorCode(error) {
     ? value : 'llm_request_failed';
 }
 
-export async function proposePlanWithLlama({ rows, period = {}, config = {}, fetchImpl = fetch }) {
+export async function proposePlanWithLlama({ rows, period = {}, config = {}, fetchImpl = fetch, projectMemory = config?.projectMemory || null }) {
   const started = Date.now();
+  const memoryHash = typeof projectMemory === 'string'
+    ? planInputHash(projectMemory)
+    : (projectMemory?.memoryHash || '');
+  const rawInput = JSON.stringify(planTaskInput(rows, period));
   const base = {
     promptVersion: PLAN_TASK.version,
-    inputSha256: planInputHash(JSON.stringify(planTaskInput(rows, period)))
+    inputSha256: memoryHash ? planInputHash(`${rawInput}:${memoryHash}`) : planInputHash(rawInput)
   };
   if (!config.llmEnabled || !config.llmEndpoint) return { ...base, status: 'disabled' };
   const endpoint = endpointFor(config.llmEndpoint);
   if (!endpoint) return { ...base, status: 'failed', error: 'llm_invalid_endpoint' };
   let metadata;
   try {
-    const task = preparePlanTask(rows, period, config);
+    const task = preparePlanTask(rows, period, config, projectMemory);
     metadata = task.metadata;
     const signal = AbortSignal.timeout(positive(config.llmTimeoutMs, 45_000));
     const headers = { 'content-type': 'application/json' };

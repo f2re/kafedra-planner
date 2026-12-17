@@ -1,0 +1,32 @@
+<GraceChangeSpec graceVersion="4.0" status="approved">
+  <C-MEMORY-LINKS-MEETINGS>
+    <Summary>Add workspace project memory for AI tasks, calendar-to-document fragment deep links, and unified department meetings hub with templated exports.</Summary>
+    <Problem>AI tasks lack persistent department identity and admin corrections; calendar/task/directive/meeting links open whole documents instead of exact tasks; meetings lack a cross-year question hub and fast tabular/templated export.</Problem>
+    <Goals>
+      <Goal>Maintain deterministic activity-updated project memory in SQLite with protected admin overrides and task-aware prompt loading across all AI tasks.</Goal>
+      <Goal>Provide exact fragment-level provenance viewing from calendar, tasks, directives, plans, and meetings with 1-click transition to the highlighted location in the full document and back navigation.</Goal>
+      <Goal>Provide a unified meetings hub with list, calendar, and searchable agenda-question views plus minimal-click XLSX, CSV, and templated DOCX export.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>Preserve applied migrations (append 038_project_memory.sql), immutable source versions/locators, offline-first operation without mandatory LLM, and existing ACL boundaries.</Constraint>
+      <Constraint>Admin edits to project memory are never overwritten by automatic activity sync; department-agents.json determinism remains intact when memory is absent.</Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>Training model weights, external network dependencies, or replacing source documents as second editable truths.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>Migration 038 upgrades cleanly from 037, passes repeated migration, quick_check, foreign_key_check, backup/restore, and forced-failure rollback.</Criterion>
+      <Criterion>Project memory updates from department activity, preserves admin rules/corrections, and is analyzed and injected into AI tasks with cache invalidation.</Criterion>
+      <Criterion>Calendar, assignment, directive, plan, and meeting items resolve source_ref and open targeted fragments via GET /api/documents/:id/fragment before full document inspection.</Criterion>
+      <Criterion>Meetings view supports all-years search, calendar view, cross-meeting questions table, and XLSX/CSV/templated-DOCX export honoring ACL.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-API /><M-WORKER /><M-DATABASE /><M-BACKUP /></AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>npm run check</ExpectedCommand>
+      <ExpectedCommand>npm run docs:check</ExpectedCommand>
+      <ExpectedCommand>npm test</ExpectedCommand>
+      <ExpectedCommand>npm run smoke</ExpectedCommand>
+      <ExpectedEvidence>Unit, migration/recovery, API/ACL, and targeted desktop/mobile Playwright checks.</ExpectedEvidence>
+    </VerificationIntent>
+  </C-MEMORY-LINKS-MEETINGS>
+</GraceChangeSpec>

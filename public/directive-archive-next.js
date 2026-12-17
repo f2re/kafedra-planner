@@ -373,6 +373,7 @@ function renderDirectiveDetail(item, options = {}) {
         ${item.canEdit && item.canManage ? '<button type="button" class="secondary-button" data-directive-edit>Изменить</button>' : ''}
         ${editableText ? `<button type="button" class="secondary-button" data-correct-ocr="${dEscape(item.source_document_id)}">Исправить текст</button>` : ''}
         ${window.kafedraLifecycle.controls('directive', item)}
+        ${item.source_document_id ? `<button type="button" class="secondary-button source-fragment-link-btn" data-directive-open-doc="${dEscape(item.source_document_id)}">В документе</button>` : ''}
         <a class="primary-button directive-file-link" href="${dEscape(item.source_content_url)}" target="_blank" rel="noopener">Исходник</a>
       </div>
     </div>
@@ -717,6 +718,14 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('#directive-add')) return openAddDirective();
   if (event.target.closest('[data-directive-edit]')) return openEditDirective();
   if (event.target.closest('[data-directive-add-material]')) return openAddMaterial();
+  const openDoc = event.target.closest('[data-directive-open-doc]');
+  if (openDoc && window.kafedraSourceLinks?.openFullDocument) {
+    const selected = directiveArchiveState.selected;
+    return window.kafedraSourceLinks.openFullDocument(openDoc.dataset.directiveOpenDoc, {
+      locator: selected?.evidence?.locator || {},
+      rawExcerpt: selected?.title || ''
+    });
+  }
   if (event.target.closest('[data-directive-modal-close]') || event.target === $d('#directive-modal-backdrop')) return closeDirectiveModal();
   const remove = event.target.closest('[data-directive-material-remove]');
   if (remove) return removeDirectiveMaterial(remove.dataset.directiveMaterialRemove).catch((error) => dNotice(error.message));

@@ -173,9 +173,34 @@ function renderStandaloneAssignment(assignment, documents, message = '') {
     </article>
   </div>`;
 
-  actions.innerHTML = source.planId
-    ? `<button type="button" class="secondary-button" data-open-plan-source="${escapeStandalone(source.planId)}">Открыть исходный план</button>`
-    : '';
+  const sourceDocId = assignment.source_ref?.documentId || assignment.source_document_id;
+  const actionButtons = [];
+  if (sourceDocId) {
+    actionButtons.push('<button type="button" class="secondary-button source-fragment-link-btn" data-standalone-open-fragment>Фрагмент в документе</button>');
+  }
+  if (source.planId) {
+    actionButtons.push(`<button type="button" class="secondary-button" data-open-plan-source="${escapeStandalone(source.planId)}">Открыть исходный план</button>`);
+  }
+  actions.innerHTML = actionButtons.join('');
+
+  if (sourceDocId && window.kafedraSourceLinks?.renderInlineProvenance) {
+    const sourceRef = assignment.source_ref || {
+      domainKind: 'assignment',
+      domainId: assignment.id,
+      parentKind: source.planId ? 'plan' : 'assignment',
+      parentId: source.planId || assignment.id,
+      parentLabel: assignment.plan_title || 'Задача из плана',
+      documentId: sourceDocId,
+      locator: assignment.evidence?.locator || {},
+      rawExcerpt: assignment.instruction_text || assignment.title
+    };
+    const summaryEl = $sa('.standalone-assignment-summary', body);
+    window.kafedraSourceLinks.renderInlineProvenance(summaryEl, sourceRef, {
+      title: assignment.title,
+      itemTitle: assignment.title,
+      returnCallback: () => openStandaloneAssignment(assignment.id, '', { isCurrent: () => true })
+    });
+  }
   inspector.classList.remove('hidden');
   $sa('#sheet-backdrop')?.classList.remove('hidden');
 }
@@ -356,6 +381,28 @@ async function saveStandaloneEvidence(form) {
 
 document.addEventListener('click', (event) => {
   if (event.target.closest('[data-standalone-documents-retry]')) loadStandaloneDocuments();
+  if (event.target.closest('[data-standalone-open-fragment]') && standaloneAssignmentState.assignment) {
+    const a = standaloneAssignmentState.assignment;
+    const source = planSource(a);
+    const sourceDocId = a.source_ref?.documentId || a.source_document_id;
+    if (sourceDocId && window.kafedraSourceLinks?.openFragment) {
+      const sourceRef = a.source_ref || {
+        domainKind: 'assignment',
+        domainId: a.id,
+        parentKind: source.planId ? 'plan' : 'assignment',
+        parentId: source.planId || a.id,
+        parentLabel: a.plan_title || 'Задача из плана',
+        documentId: sourceDocId,
+        locator: a.evidence?.locator || {},
+        rawExcerpt: a.instruction_text || a.title
+      };
+      window.kafedraSourceLinks.openFragment(sourceRef, {
+        title: a.title,
+        itemTitle: a.title,
+        returnCallback: () => openStandaloneAssignment(a.id, '', { isCurrent: () => true })
+      });
+    }
+  }
 }, true);
 
 document.addEventListener('submit', (event) => {

@@ -1,6 +1,7 @@
 // Assistant Sheet UI Controller · Kafedra Planner
 import { createAssistantChat } from './assistant-chat.js';
 import { createAssistantPlugins } from './assistant-plugins.js';
+import { loadSummary as loadProjectMemorySummary, open as openProjectMemoryDialog } from './project-memory.js';
 
 const DRAFT_KEY = 'kafedra.assistant.draft';
 const HISTORY_KEY = 'kafedra.assistant.history';
@@ -177,6 +178,12 @@ export function createAssistantSheet() {
       link.href = '/assistant-sheet.css';
       document.head.append(link);
     }
+    if (!document.querySelector('link[href*="project-memory.css"]')) {
+      const pmLink = document.createElement('link');
+      pmLink.rel = 'stylesheet';
+      pmLink.href = '/project-memory.css';
+      document.head.append(pmLink);
+    }
 
     backdropEl = document.createElement('div');
     backdropEl.id = 'assistant-backdrop';
@@ -195,6 +202,7 @@ export function createAssistantSheet() {
         <div class="assistant-title-group">
           <h2 class="assistant-title">Ассистент кафедры</h2>
           <button id="assistant-status-badge" class="assistant-status-badge" type="button" title="Проверить статус / Настройки LLM">Проверка...</button>
+          <button id="assistant-memory-pill" class="assistant-memory-pill" type="button" title="Память и идентификация проекта">Память проекта</button>
         </div>
         <div class="assistant-header-actions">
           <button id="assistant-settings-toggle" class="icon-button" type="button" aria-label="Настройки LLM" title="Настройки LLM-сервера">⚙</button>
@@ -236,6 +244,13 @@ export function createAssistantSheet() {
           <button id="assistant-settings-test-btn" class="secondary-button" type="button">Проверить связь</button>
           <button id="assistant-settings-reindex-btn" class="secondary-button" type="button" title="Переиндексировать документы, протоколы и решения для ИИ">🔄 Индексация базы</button>
           <button id="assistant-settings-save-btn" class="primary-button" type="button">Сохранить</button>
+        </div>
+        <div class="assistant-memory-bar">
+          <div class="assistant-memory-info">
+            <strong>Память и идентификация проекта</strong>
+            <span id="assistant-memory-summary">Контекст подразделения загружается автоматически</span>
+          </div>
+          <button id="assistant-memory-open-btn" class="secondary-button" type="button">Настроить память</button>
         </div>
         <div id="assistant-settings-feedback" class="assistant-settings-feedback hidden"></div>
       </div>
@@ -328,6 +343,13 @@ export function createAssistantSheet() {
 
     statusBadgeEl.addEventListener('click', toggleSettings);
     settingsToggleBtn.addEventListener('click', toggleSettings);
+
+    const memoryPillBtn = sheetEl.querySelector('#assistant-memory-pill');
+    const memoryOpenBtn = sheetEl.querySelector('#assistant-memory-open-btn');
+    const openMemory = () => (window.kafedraProjectMemory?.open || openProjectMemoryDialog)();
+    memoryPillBtn?.addEventListener('click', openMemory);
+    memoryOpenBtn?.addEventListener('click', openMemory);
+    window.addEventListener('kafedra-project-memory-updated', (event) => updateMemoryIndicator(event.detail));
 
     const testBtn = sheetEl.querySelector('#assistant-settings-test-btn');
     const saveBtn = sheetEl.querySelector('#assistant-settings-save-btn');
@@ -436,12 +458,32 @@ export function createAssistantSheet() {
     }
   }
 
+  function updateMemoryIndicator(data) {
+    if (!sheetEl || !data) return;
+    const rev = Number(data.memoryRevision || 0);
+    const activeCount = Array.isArray(data.entries)
+      ? data.entries.filter((entry) => entry.status === 'active').length
+      : 0;
+    const name = data.profile?.projectName || '';
+    const pill = sheetEl.querySelector('#assistant-memory-pill');
+    const summaryEl = sheetEl.querySelector('#assistant-memory-summary');
+    if (pill) {
+      pill.textContent = `Память · v${rev}`;
+      pill.title = name ? `${name} · активных записей: ${activeCount}` : 'Память и идентификация проекта';
+    }
+    if (summaryEl) {
+      const label = name ? `${name} · ` : '';
+      summaryEl.textContent = `${label}версия v${rev}, активных записей: ${activeCount}`;
+    }
+  }
+
   function toggleSettings() {
     ensureElements();
     const isHidden = settingsPanelEl.classList.contains('hidden');
     settingsPanelEl.classList.toggle('hidden', !isHidden);
     if (isHidden) {
       loadSettingsToForm();
+      (window.kafedraProjectMemory?.loadSummary || loadProjectMemorySummary)({ quiet: true });
     }
   }
 
@@ -3483,6 +3525,7 @@ export function createAssistantSheet() {
     backdropEl.classList.remove('hidden');
     sheetEl.classList.remove('hidden');
     checkStatus();
+    (window.kafedraProjectMemory?.loadSummary || loadProjectMemorySummary)({ quiet: true });
 
     if (options.contextTitle) {
       contextBannerEl.classList.remove('hidden');

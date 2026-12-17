@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { injectProjectMemory } from './project-memory.mjs';
 
 const exactObject = (value, keys) => value && typeof value === 'object' && !Array.isArray(value)
   && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
@@ -61,22 +62,31 @@ export function validateSearchExpansion(content, input) {
   return [...new Set(queries)];
 }
 
-export function prepareSearchTask(id, input, config = {}) {
+export function prepareSearchTask(id, input, config = {}, projectMemory = config?.projectMemory || null) {
   const task = SEARCH_TASKS[id];
   if (!task) throw new Error('unknown_search_task');
+  const systemPrompt = injectProjectMemory(task.system, projectMemory);
+  const memoryHash = typeof projectMemory === 'string'
+    ? hash(projectMemory)
+    : (projectMemory?.memoryHash || '');
   const data = { ...input };
   if (Array.isArray(data.candidates)) data.candidates = [...data.candidates];
   const maxTokens = Math.min(config.llmMaxTokens || task.maxTokens, task.maxTokens);
   // Conservative byte budget also bounds tokenization of unusual document content.
   const inputBudget = Math.max(256, Math.min(14_000, (config.llmContextSize || 8192) - maxTokens - 512));
-  while (data.candidates?.length && Buffer.byteLength(task.system + JSON.stringify(data)) > inputBudget) data.candidates.pop();
-  if (Buffer.byteLength(task.system + JSON.stringify(data)) > inputBudget) throw new Error('context_too_small');
+  while (data.candidates?.length && Buffer.byteLength(systemPrompt + JSON.stringify(data)) > inputBudget) data.candidates.pop();
+  if (Buffer.byteLength(systemPrompt + JSON.stringify(data)) > inputBudget) throw new Error('context_too_small');
   const user = JSON.stringify(data);
   return {
     body: { model: config.llmModel || 'local-model', temperature: 0, max_tokens: maxTokens, stream: false,
       chat_template_kwargs: { enable_thinking: false },
-      messages: [{ role: 'system', content: task.system }, { role: 'user', content: user }] },
+      messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: user }] },
     schema: task.schema, candidates: data.candidates || [],
-    metadata: { task: task.version, systemSha256: hash(task.system), inputSha256: hash(user) }
+    metadata: {
+      task: task.version,
+      systemSha256: hash(systemPrompt),
+      inputSha256: memoryHash ? hash(`${user}:${memoryHash}`) : hash(user),
+      ...(memoryHash ? { memoryHash } : {})
+    }
   };
 }
