@@ -8,6 +8,7 @@ import {
   saveMeetingTemplateProfile
 } from './meeting-template-profile.mjs';
 import { analyzeTemplateWithLlama } from '../../ai/src/llama-client.mjs';
+import { loadLlmSettings } from '../../ai/src/llm-config-store.mjs';
 import {
   activePerson, assertDocxTemplate, fail, positiveInteger, required, writeAudit
 } from './meeting-common.mjs';
@@ -94,9 +95,10 @@ export async function uploadMeetingTemplate(database, config, workspaceId, strea
   });
 
   let initialProfile = null;
-  if (!analysis.legacyReady && config?.llmEnabled && config?.llmEndpoint) {
+  const llmConfig = config?.dataDir ? { ...config, ...loadLlmSettings(config.dataDir, config) } : config;
+  if (!analysis.legacyReady && llmConfig?.llmEnabled && llmConfig?.llmEndpoint) {
     try {
-      const aiResult = await analyzeTemplateWithLlama({ config, analysis });
+      const aiResult = await analyzeTemplateWithLlama({ config: llmConfig, analysis });
       if (aiResult?.status === 'completed' && Array.isArray(aiResult.bindings) && aiResult.bindings.length >= 2) {
         initialProfile = await saveMeetingTemplateProfile(database, config, workspaceId, versionId, kind, {
           structureSha256: analysis.structureSha256,

@@ -53,16 +53,16 @@ async function fixture(t) {
   return { db, config, workspace, ingest, acquire, process, read, retry, ready };
 }
 
-test('local backfill collects the entire active set after enablement without exporting the archive', async (t) => {
+test('backfill collects the entire active set after enablement across local and remote endpoints', async (t) => {
   const { db, config, workspace, ingest, read, acquire, process } = await fixture(t);
-  const remote = { ...config, llmEndpoint: 'https://external.example' };
+  const invalid = { ...config, llmEndpoint: 'file:///tmp/model' };
   const docs = [];
-  for (let i = 0; i < 27; i++) docs.push(await ingest(sentence + i, 'auto', remote));
+  for (let i = 0; i < 27; i++) docs.push(await ingest(sentence + i, 'auto', invalid));
   const [archived, generated, noText] = docs;
   db.run("UPDATE documents SET lifecycle_status = 'archived' WHERE id = ?", archived.documentId);
   db.run("UPDATE document_versions SET structure_status = 'generated' WHERE id = ?", generated.versionId);
   db.run("UPDATE document_versions SET extracted_text = '' WHERE id = ?", noText.versionId);
-  assert.equal(sweepDocumentAnalysis(db, remote), 0);
+  assert.equal(sweepDocumentAnalysis(db, invalid), 0);
   assert.equal(acquire(), null);
   const first = sweepDocumentAnalysis(db, config);
   assert.ok(first > 0);
@@ -142,14 +142,17 @@ test('restart reclaims the expired slot and fences late replies, archives and ch
   assert.equal(read(doc), null);
   db.run("UPDATE documents SET lifecycle_status = 'active' WHERE id = ?", doc.documentId);
   sweepDocumentAnalysis(db, config);
-  saveLlmSettings(config.dataDir, { llmEndpoint: 'https://external.example' }, config);
-  await process(acquire(), () => assert.fail('remote endpoint'));
-  assert.equal(db.get('SELECT COUNT(*) n FROM llm_extraction_runs').n, 0);
-  saveLlmSettings(config.dataDir, { llmEndpoint: 'http://localhost:8888/v1' }, config);
+  saveLlmSettings(config.dataDir, { llmEndpoint: 'https://external.example/v1', llmModel: 'remote-model' }, config);
   sweepDocumentAnalysis(db, config);
   let endpoint;
-  await process(acquire(), async (url) => { endpoint = url; return response({ items: [quote] }); });
-  assert.equal(endpoint, 'http://localhost:8888/v1/chat/completions');
+  let model;
+  await process(acquire(), async (url, options) => {
+    endpoint = url;
+    model = JSON.parse(options.body).model;
+    return response({ items: [quote] });
+  });
+  assert.equal(endpoint, 'https://external.example/v1/chat/completions');
+  assert.equal(model, 'remote-model');
   assert.equal(read(doc).status, 'completed');
 });
 

@@ -362,7 +362,9 @@ export async function analyzeTemplateWithLlama({ config, analysis, fetchImpl = f
   try {
     const signal = AbortSignal.timeout(config.llmTimeoutMs || 45_000);
     const send = () => fetchImpl(`${endpoint}/v1/chat/completions`, {
-      method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' },
+      method: 'POST', redirect: 'error', headers: {
+        'content-type': 'application/json', ...(config.llmApiKey ? { authorization: `Bearer ${config.llmApiKey}` } : {})
+      },
       body: JSON.stringify(body), signal
     });
     let response = await send();

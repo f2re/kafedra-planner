@@ -31,9 +31,7 @@ export function createAssistantChat(container, fetchAssistant) {
 
   function updateStatus(data) {
     const previous = availability;
-    availability = !data.enabled ? 'Включите локальную модель в настройках ассистента.'
-      : data.local === false ? 'Чат работает только с локальной моделью. Удалённая модель доступна в разделе «Инструменты».'
-      : '';
+    availability = !data.enabled ? 'Включите модель ИИ в настройках ассистента.' : '';
     if (!pending && (!status.textContent || status.textContent === previous)) status.textContent = availability;
   }
 
@@ -99,7 +97,7 @@ export function createAssistantChat(container, fetchAssistant) {
       const data = await response.json();
       if (controller.signal.aborted) return;
       if (data.status === 'disabled') {
-        availability = data.message || 'Включите локальную модель в настройках ассистента.';
+        availability = data.message || 'Включите модель ИИ в настройках ассистента.';
         cancel(availability);
         return;
       }

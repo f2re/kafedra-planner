@@ -2,7 +2,7 @@ import { AppError } from '../../core/src/errors.mjs';
 import { newId } from '../../core/src/ids.mjs';
 import { enqueueJob } from '../../storage/src/jobs.mjs';
 import { loadLlmSettings } from '../../ai/src/llm-config-store.mjs';
-import { isLocalEndpoint } from '../../ai/src/local-completion.mjs';
+import { isValidLlmEndpoint } from '../../ai/src/local-completion.mjs';
 import { chunkSelectionCandidates, selectionHash, suggestPlanSelectionWithLlama } from '../../ai/src/plan-selection-task.mjs';
 import { assertPlanAccess } from './access.mjs';
 import { syncMissingDateReview } from './corrections.mjs';
@@ -120,7 +120,7 @@ export function enqueuePlanRelevance(db, { workspaceId, planId, config = {}, inp
     planId, department, generation);
     plan.relevance_department = department;
     const settings = modelSettings(config);
-    const enabled = settings.llmEnabled && isLocalEndpoint(settings.llmEndpoint);
+    const enabled = settings.llmEnabled && isValidLlmEndpoint(settings.llmEndpoint);
     const candidates = [], remaining = new Map();
     let visibilityChanged = false;
     for (const item of entries(db, planId)) {
@@ -162,7 +162,7 @@ export async function processPlanRelevanceJob(db, job, config, { fetchImpl = fet
   const settings = modelSettings(config);
   const byId = new Map(batch.map(item => [item.id, revision(item)]));
   const candidates = batch.map(item => candidate(plan, item));
-  const response = settings.llmEnabled && isLocalEndpoint(settings.llmEndpoint)
+  const response = settings.llmEnabled && isValidLlmEndpoint(settings.llmEndpoint)
     ? await suggestPlanSelectionWithLlama({ candidates, department: targetOf(plan), config: settings, fetchImpl })
     : { status: 'disabled' };
   const results = new Map((response.items || []).map(item => [item.planItemId, item]));

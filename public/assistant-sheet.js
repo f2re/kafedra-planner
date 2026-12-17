@@ -574,13 +574,24 @@ export function createAssistantSheet() {
       });
       const data = await resp.json();
       if (data.ok) {
-        feedback.className = 'assistant-settings-feedback success';
-        feedback.textContent = '✓ Настройки успешно сохранены';
+        if (data.saved?.model) {
+          sheetEl.querySelector('#assistant-setting-model').value = data.saved.model;
+        }
+        if (data.connection?.models?.length) {
+          updateModelsList(data.connection.models, data.saved?.model || data.connection.selectedModel);
+        }
         checkStatus();
-        setTimeout(() => {
-          feedback.classList.add('hidden');
-          settingsPanelEl.classList.add('hidden');
-        }, 1200);
+        if (data.connection?.status === 'model_not_in_list') {
+          feedback.className = 'assistant-settings-feedback error';
+          feedback.textContent = `⚠ Настройки сохранены, но модель «${data.saved?.model}» не найдена на сервере (${data.connection.models.join(', ')}). Выберите модель из списка.`;
+        } else {
+          feedback.className = 'assistant-settings-feedback success';
+          feedback.textContent = '✓ Настройки успешно сохранены';
+          setTimeout(() => {
+            feedback.classList.add('hidden');
+            settingsPanelEl.classList.add('hidden');
+          }, 1200);
+        }
       } else {
         feedback.className = 'assistant-settings-feedback error';
         feedback.textContent = `✗ Ошибка сохранения: ${data.error || 'неизвестная ошибка'}`;
@@ -692,11 +703,15 @@ export function createAssistantSheet() {
         const data = await resp.json();
         chat.updateStatus(data);
         plugins.updateStatus(data);
-        if (data.enabled && (data.status === 'ready' || data.status === 'model_not_in_list')) {
+        if (data.enabled && data.status === 'ready') {
           const lat = data.latencyMs ? ` (${data.latencyMs} мс)` : '';
           statusBadgeEl.textContent = `● В сети${lat}`;
           statusBadgeEl.className = 'assistant-status-badge ready';
-          statusBadgeEl.title = `Сервер: ${data.endpoint || 'локальный'}\nМодель: ${data.model}${data.suggestedModel && data.suggestedModel !== data.model ? `\nДоступна: ${data.suggestedModel}` : ''}`;
+          statusBadgeEl.title = `Сервер: ${data.endpoint || 'локальный'}\nМодель: ${data.model}`;
+        } else if (data.enabled && data.status === 'model_not_in_list') {
+          statusBadgeEl.textContent = '● Выберите модель';
+          statusBadgeEl.className = 'assistant-status-badge timeout';
+          statusBadgeEl.title = `Сервер: ${data.endpoint || 'локальный'}\nСохранённая модель «${data.model}» не найдена. Доступна: ${data.suggestedModel || 'не указана'}`;
         } else if (data.enabled && data.status === 'unavailable') {
           statusBadgeEl.textContent = '● ИИ недоступен';
           statusBadgeEl.className = 'assistant-status-badge unavailable';

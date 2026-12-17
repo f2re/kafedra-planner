@@ -1,13 +1,20 @@
 import { AppError } from '../../core/src/errors.mjs';
 import { readResponse } from './llama-client.mjs';
 
-// A remote URL configured for interactive tools is not consent to export the archive.
+export function isValidLlmEndpoint(endpoint) {
+  try {
+    const url = new URL(String(endpoint || '').trim());
+    return ['http:', 'https:'].includes(url.protocol)
+      && Boolean(url.hostname)
+      && !url.username && !url.password && !url.search && !url.hash;
+  } catch { return false; }
+}
+
 export function isLocalEndpoint(endpoint) {
   try {
-    const url = new URL(endpoint);
-    return ['http:', 'https:'].includes(url.protocol)
-      && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-      && !url.username && !url.password && !url.search && !url.hash;
+    const url = new URL(String(endpoint || '').trim());
+    return isValidLlmEndpoint(endpoint)
+      && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   } catch { return false; }
 }
 
@@ -33,10 +40,10 @@ function visibleAnswer(choice) {
 
 export async function localCompletion({ config = {}, messages, signal, fetchImpl = fetch, json = false, maxTokens }) {
   if (!config.llmEnabled || !config.llmEndpoint) {
-    throw new AppError('local_llm_disabled', 'Включите локальную модель в настройках ассистента.', 409);
+    throw new AppError('local_llm_disabled', 'Включите модель ИИ в настройках ассистента.', 409);
   }
-  if (!isLocalEndpoint(config.llmEndpoint)) {
-    throw new AppError('local_llm_remote', 'Для этой функции выберите модель на этом компьютере.', 409);
+  if (!isValidLlmEndpoint(config.llmEndpoint)) {
+    throw new AppError('local_llm_disabled', 'Проверьте адрес сервера ИИ в настройках ассистента.', 409);
   }
   const endpoint = new URL(config.llmEndpoint).href.replace(/\/+$/u, '').replace(/\/v1$/u, '');
   const timeout = AbortSignal.timeout(config.llmTimeoutMs || 45_000);
@@ -78,5 +85,5 @@ export async function localCompletion({ config = {}, messages, signal, fetchImpl
       throw new AppError('local_llm_invalid_response', 'Модель вернула неполный ответ. Попробуйте сократить запрос.', 422);
     }
   }
-  throw new AppError('local_llm_failed', 'Не удалось получить полный ответ. Проверьте локальную модель и повторите запрос.', 502);
+  throw new AppError('local_llm_failed', 'Не удалось получить полный ответ. Проверьте модель ИИ и повторите запрос.', 502);
 }

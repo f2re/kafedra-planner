@@ -43,9 +43,9 @@ test('Равносильные противоречащие решения и н
   assert.equal(absent.executorPersonId, null);
 });
 
-test('Отключение модели, внешний адрес и недостаточный контекст не отправляют данные и не мешают подсказкам', async () => {
+test('Отключение модели, некорректный адрес и недостаточный контекст не отправляют данные, а удалённая модель работает', async () => {
   let calls = 0;
-  for (const settings of [{ ...config, llmEnabled: false }, { ...config, llmEndpoint: 'https://remote.example/api' },
+  for (const settings of [{ ...config, llmEnabled: false }, { ...config, llmEndpoint: 'file:///tmp/model' },
     { ...config, llmContextSize: 600 }]) {
     const result = await suggestDirectivePoint({ point, people, examples: [similar], config: settings,
       fetchImpl: () => { calls++; } });
@@ -53,6 +53,20 @@ test('Отключение модели, внешний адрес и недос
     assert.equal(result.executorPersonId, 'p1');
   }
   assert.equal(calls, 0);
+  let remoteUrl;
+  let remoteModel;
+  const remote = await suggestDirectivePoint({
+    point, people, examples: [similar],
+    config: { ...config, llmEndpoint: 'https://remote.example/api/v1', llmModel: 'qwen-remote' },
+    fetchImpl: async (url, opts) => {
+      remoteUrl = url;
+      remoteModel = JSON.parse(opts.body).model;
+      return reply({ relevance: 'ours', executor: 1, controller: null, days: 7 });
+    }
+  });
+  assert.equal(remoteUrl, 'https://remote.example/api/v1/chat/completions');
+  assert.equal(remoteModel, 'qwen-remote');
+  assert.equal(remote.modelStatus, 'used');
 });
 
 test('Локальная модель видит текущий текст и структурные признаки решений, исходные записи остаются неизменными', async () => {

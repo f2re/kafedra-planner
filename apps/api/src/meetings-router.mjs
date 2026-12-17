@@ -32,6 +32,7 @@ import {
   uploadMeetingTemplate
 } from '../../../packages/protocols/src/meetings.mjs';
 import { analyzeTemplateWithLlama } from '../../../packages/ai/src/llama-client.mjs';
+import { loadLlmSettings } from '../../../packages/ai/src/llm-config-store.mjs';
 import { readJson, sendJson } from './http-utils.mjs';
 
 function workspaceOf(database, request) {
@@ -222,7 +223,8 @@ export function createMeetingsRouter({ database, config }) {
         const versionId = decodeURIComponent(templateAiAnalysisMatch[1]);
         const kind = String(url.searchParams.get('kind') || '');
         const analysis = await analyzeMeetingTemplate(database, workspace.id, versionId, kind);
-        const aiResult = await analyzeTemplateWithLlama({ config, analysis });
+        const llmConfig = config?.dataDir ? { ...config, ...loadLlmSettings(config.dataDir, config) } : config;
+        const aiResult = await analyzeTemplateWithLlama({ config: llmConfig, analysis });
         return sendJson(response, 200, aiResult);
       }
       if (templateProfilesMatch && method === 'POST') {

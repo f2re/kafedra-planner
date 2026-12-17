@@ -76,15 +76,24 @@ test('chat reduces history by whole pairs and rejects a latest message that cann
   assert.equal(calls.length, 1);
 });
 
-test('disabled and remote settings never send conversation content', async t => {
+test('disabled and invalid settings never send conversation content, remote endpoints use configured model', async t => {
   let calls = 0;
-  for (const settings of [{ llmEnabled: false }, { llmEndpoint: 'https://remote.invalid' }]) {
+  for (const settings of [{ llmEnabled: false }, { llmEndpoint: '' }, { llmEndpoint: 'file:///tmp/model' }]) {
     const send = await chatServer(t, async () => { calls++; return answer('no'); }, settings);
     const { data } = await send({ messages: [user('private')] });
     assert.equal(data.status, 'disabled');
-    assert.match(data.error, /^local_llm_(disabled|remote)$/u);
+    assert.equal(data.error, 'local_llm_disabled');
   }
   assert.equal(calls, 0);
+  const remoteCalls = [];
+  const sendRemote = await chatServer(t, async (url, request) => {
+    remoteCalls.push({ url, body: JSON.parse(request.body) });
+    return answer('Ответ удалённой модели.');
+  }, { llmEndpoint: 'https://llm.example.org:8443/v1', llmModel: 'qwen-32b' });
+  const remoteResult = await sendRemote({ messages: [user('Привет')] });
+  assert.deepEqual(remoteResult.data, { status: 'completed', reply: 'Ответ удалённой модели.', contextReduced: false });
+  assert.equal(remoteCalls[0].url, 'https://llm.example.org:8443/v1/chat/completions');
+  assert.equal(remoteCalls[0].body.model, 'qwen-32b');
 });
 
 test('stale tab cannot replay a chat turn or plugin action for a different account', async () => {

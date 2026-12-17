@@ -101,15 +101,15 @@ export function createAssistantPlugins(container, fetchAssistant) {
         ? 'Введите код вручную и запустите без ИИ. У программы нет доступа к файлам и сети.'
         : 'ИИ напишет код. Программа работает без модели, доступа к файлам и сети.')
       : (aiUnavailable
-        ? 'Для запуска команды подключите локальную модель в настройках ассистента.'
-        : 'Локальная модель будет обрабатывать текст по инструкции при каждом запуске.');
+        ? 'Для запуска команды подключите модель ИИ в настройках ассистента.'
+        : 'Модель ИИ будет обрабатывать текст по инструкции при каждом запуске.');
     get('run-hint').textContent = program
       ? 'Текст необязателен. Программа получает только его и работает без ИИ.'
-      : (aiBlocked ? get('kind-hint').textContent : 'Текст получит локальная модель. Пример и ответ в библиотеку не попадут.');
+      : (aiBlocked ? get('kind-hint').textContent : 'Текст получит модель ИИ. Пример и ответ в библиотеку не попадут.');
     get('manual').className = aiUnavailable ? 'primary-button' : 'quiet-button';
     get('suggest').className = fields || aiUnavailable ? 'secondary-button' : 'primary-button';
     request.placeholder = aiBlocked
-      ? 'Для подсказок включите локальную модель в настройках ассистента.'
+      ? 'Для подсказок включите модель ИИ в настройках ассистента.'
       : program
         ? (fields ? 'Например, добавь подсчёт слов' : 'Например, найди повторяющиеся строки и посчитай, сколько раз они встречаются')
         : (fields ? 'Например, добавь даты из исходного текста' : 'Например, выдели из письма сроки и ответственных с точными цитатами');
@@ -290,7 +290,7 @@ export function createAssistantPlugins(container, fetchAssistant) {
   reset();
   return {
     updateStatus(data) {
-      aiBlocked = !data.enabled || data.local === false;
+      aiBlocked = !data.enabled;
       aiUnavailable = aiBlocked || !['ready', 'model_not_in_list'].includes(data.status);
       updateSuggestions();
     },

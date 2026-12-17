@@ -4,7 +4,7 @@ import { newId } from '../../core/src/ids.mjs';
 import { enqueueJob } from '../../storage/src/jobs.mjs';
 import { DOCUMENT_TASK } from './document-task.mjs';
 import { loadLlmSettings } from './llm-config-store.mjs';
-import { isLocalEndpoint } from './local-completion.mjs';
+import { isValidLlmEndpoint } from './local-completion.mjs';
 import { effectiveDocumentText } from '../../storage/src/ocr-corrections.mjs';
 
 const keyPrefix = DOCUMENT_TASK.version + ':';
@@ -37,7 +37,7 @@ export function analysisSource(database, workspaceId, versionId, { history = fal
 
 export function activeDocumentModel(config = {}) {
   const settings = { ...config, ...loadLlmSettings(config.dataDir, config) };
-  return settings.llmEnabled && isLocalEndpoint(settings.llmEndpoint) ? settings : null;
+  return settings.llmEnabled && isValidLlmEndpoint(settings.llmEndpoint) ? settings : null;
 }
 
 function analysisJob(database, versionId) {
@@ -140,7 +140,7 @@ export function retryDocumentAnalysis(database, workspaceId, versionId, config) 
       throw new AppError('document_analysis_unavailable', 'Нет доступного текста для разбора.', 409);
     }
     const model = activeDocumentModel(config);
-    if (!model) throw new AppError('local_llm_disabled', 'Для разбора включите локальную модель на этом компьютере.', 409);
+    if (!model) throw new AppError('local_llm_disabled', 'Для разбора включите модель ИИ в настройках ассистента.', 409);
     schedule(database, workspaceId, versionId, { model, retry: true });
     return documentAnalysis(database, workspaceId, versionId);
   });

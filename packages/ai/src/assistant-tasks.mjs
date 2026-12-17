@@ -623,9 +623,11 @@ export function createAssistantEngine({ config = {}, fetchImpl = fetch, maxCache
   let enabled = Boolean(currentConfig?.llmEnabled && endpoint);
 
   function updateConfig(newConfig) {
+    const previousModel = currentConfig?.llmModel;
+    const previousEnabled = currentConfig?.llmEnabled;
     currentConfig = { ...currentConfig, ...newConfig };
     const newEndpoint = endpointFor(currentConfig);
-    if (newEndpoint !== endpoint) {
+    if (newEndpoint !== endpoint || currentConfig?.llmModel !== previousModel || currentConfig?.llmEnabled !== previousEnabled) {
       cache.clear();
     }
     endpoint = newEndpoint;
@@ -634,7 +636,7 @@ export function createAssistantEngine({ config = {}, fetchImpl = fetch, maxCache
   }
 
   function getCacheKey(taskType, input) {
-    const str = `${taskType}:${JSON.stringify(input)}`;
+    const str = `${taskType}:${endpoint || ''}:${currentConfig?.llmModel || 'local-model'}:${JSON.stringify(input)}`;
     return createHash('sha256').update(str).digest('hex');
   }
 

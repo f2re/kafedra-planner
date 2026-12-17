@@ -1,6 +1,6 @@
 import { searchStem, words } from '../../search/src/intent.mjs';
 import { extractJsonObject } from './llama-client.mjs';
-import { isLocalEndpoint, localCompletion } from './local-completion.mjs';
+import { isValidLlmEndpoint, localCompletion } from './local-completion.mjs';
 
 const relevanceValues = ['ours', 'not_ours', 'unimportant'];
 const dayMs = 86_400_000;
@@ -132,7 +132,7 @@ function validate(answer, { prompt, references, named }) {
 
 async function consultModel(data, config, signal, fetchImpl) {
   if (!config.llmEnabled || !config.llmEndpoint) return { modelStatus: 'disabled' };
-  if (!isLocalEndpoint(config.llmEndpoint)) return { modelStatus: 'unavailable' };
+  if (!isValidLlmEndpoint(config.llmEndpoint)) return { modelStatus: 'unavailable' };
   const user = JSON.stringify(data.prompt);
   const maxTokens = 192;
   if (Buffer.byteLength(instruction + user) > Math.min(14_000, (config.llmContextSize || 8192) - maxTokens - 512)) {

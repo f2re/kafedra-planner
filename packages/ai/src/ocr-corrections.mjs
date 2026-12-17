@@ -1,4 +1,4 @@
-import { isLocalEndpoint, localCompletion } from './local-completion.mjs';
+import { isValidLlmEndpoint, localCompletion } from './local-completion.mjs';
 import { extractJsonObject } from './llama-client.mjs';
 
 const twins = new Map(Array.from('ABCEHKMOPTXYaceopxy0', (char, i) => [char, 'АВСЕНКМОРТХУасеорхуо'[i]]));
@@ -95,7 +95,7 @@ export async function suggestOcrCorrections({ rows, config, signal, fetchImpl })
     modelStatus = 'unavailable';
     const prompt = JSON.stringify(lines);
     const limit = Math.min(16_384, (config.llmContextSize || 8192) - 1024);
-    if (isLocalEndpoint(config.llmEndpoint) && Buffer.byteLength(instruction + prompt) <= limit) {
+    if (isValidLlmEndpoint(config.llmEndpoint) && Buffer.byteLength(instruction + prompt) <= limit) {
       try {
         const content = await localCompletion({ config, signal, fetchImpl, json: true, maxTokens: 640,
           messages: [{ role: 'system', content: instruction }, { role: 'user', content: prompt }] });

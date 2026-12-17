@@ -196,7 +196,7 @@ test.describe('Первый запуск без ИИ', () => {
     const kind = sheet.getByLabel('Тип плагина');
     await expect(kind).toHaveAccessibleDescription(/вручную.*без ИИ/iu);
     await kind.selectOption('prompt');
-    await expect(kind).toHaveAccessibleDescription(/подключите локальную модель/iu);
+    await expect(kind).toHaveAccessibleDescription(/подключите модель/iu);
     await kind.selectOption('javascript');
     await expect(kind).toHaveAccessibleDescription(/вручную.*без ИИ/iu);
     const manual = action(page, 'Заполнить вручную');

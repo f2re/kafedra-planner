@@ -422,8 +422,8 @@ test('составной заголовок и роль локальной мо�
   const [fallback] = (await analyzeAcademicPerformance(db, ws, documentId, config)).sheets;
   assert.equal(fallback.modelStatus, 'invalid');
   assert.deepEqual(fallback.disciplines, sheet.disciplines);
-  const [remote] = (await analyzeAcademicPerformance(db, ws, documentId, { ...config, llmEndpoint: 'https://example.com' })).sheets;
-  assert.equal(remote.modelStatus, 'unavailable');
+  const [invalid] = (await analyzeAcademicPerformance(db, ws, documentId, { ...config, llmEndpoint: 'file:///tmp/model' })).sheets;
+  assert.equal(invalid.modelStatus, 'unavailable');
   assert.equal(received.length, 2);
 
   const split = await addCsv(db, ws, root, 'nested', [

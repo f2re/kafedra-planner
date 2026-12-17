@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { loadLlmSettings } from './llm-config-store.mjs';
 import { prepareSearchTask, validateSearchExpansion } from './search-tasks.mjs';
 
 export const SEARCH_ASSISTANT_VERSION = 'search-evidence-v1';
@@ -87,16 +88,29 @@ function endpointFor(config) {
 
 /** Ephemeral, read-only assistance. A restart discards suggestions, never business records. */
 export function createSearchAssistant({ config = {}, fetchImpl = fetch, now = Date.now,
-  timeoutMs = Math.min(config.llmTimeoutMs || 45_000, 30_000), ttlMs = 120_000,
+  timeoutMs, ttlMs = 120_000,
   cooldownMs = 60_000, maxEntries = 64, maxQueued = 8 } = {}) {
   const entries = new Map();
   const latest = new Map();
   const generations = new Map();
   const queue = [];
-  const endpoint = endpointFor(config);
   let active = null;
   let cooldownUntil = 0;
   let structured = true;
+  let lastEndpoint = null;
+
+  function activeConfig() {
+    if (!config?.dataDir) return config;
+    return { ...config, ...loadLlmSettings(config.dataDir, config) };
+  }
+
+  function resetEndpointIfChanged(nextEndpoint) {
+    if (nextEndpoint !== lastEndpoint) {
+      lastEndpoint = nextEndpoint;
+      structured = true;
+      cooldownUntil = 0;
+    }
+  }
 
   function prune() {
     for (const [scope, state] of generations) if (state.expiresAt <= now()) generations.delete(scope);
@@ -126,11 +140,17 @@ export function createSearchAssistant({ config = {}, fetchImpl = fetch, now = Da
   }
 
   async function completeTask(id, input, signal, entry) {
-    const task = prepareSearchTask(id, input, config);
+    const cfg = entry.config || activeConfig();
+    const endpoint = endpointFor(cfg);
+    if (!cfg.llmEnabled || !endpoint) throw new Error('unavailable');
+    resetEndpointIfChanged(endpoint);
+    const task = prepareSearchTask(id, input, cfg);
     const body = task.body;
     if (structured) body.response_format = { type: 'json_object', schema: task.schema };
+    const headers = { 'content-type': 'application/json' };
+    if (cfg.llmApiKey) headers.authorization = `Bearer ${cfg.llmApiKey}`;
     const send = () => fetchImpl(endpoint, { method: 'POST', redirect: 'error',
-      headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
+      headers, body: JSON.stringify(body), signal });
     let response = await send();
     if ([400, 422].includes(response.status) && body.response_format) {
       await response.body?.cancel();
@@ -192,10 +212,12 @@ export function createSearchAssistant({ config = {}, fetchImpl = fetch, now = Da
     entry.status = 'running';
     entry.controller = new AbortController();
     const signal = entry.controller.signal;
+    const cfg = entry.config || activeConfig();
+    const requestTimeout = timeoutMs ?? Math.min(cfg.llmTimeoutMs || 45_000, 30_000);
     let deadline;
     const aborted = new Promise((_, reject) => {
       signal.addEventListener('abort', () => reject(new Error(entry.status === 'cancelled' ? 'cancelled' : 'timeout')), { once: true });
-      deadline = setTimeout(() => entry.controller.abort(), timeoutMs);
+      deadline = setTimeout(() => entry.controller.abort(), requestTimeout);
       deadline.unref?.();
     });
     try {
@@ -231,9 +253,15 @@ export function createSearchAssistant({ config = {}, fetchImpl = fetch, now = Da
   }
 
   return {
-    enabled: Boolean(config.llmEnabled && endpoint),
+    get enabled() {
+      const cfg = activeConfig();
+      return Boolean(cfg.llmEnabled && endpointFor(cfg));
+    },
     request({ scope, query = '', filters = {}, items = [], retrieve = null }, { start = false, cancel = false, generation = '' } = {}) {
-      if (!config.llmEnabled || !endpoint) return { status: 'disabled', suggestions: [] };
+      const cfg = activeConfig();
+      const endpoint = endpointFor(cfg);
+      resetEndpointIfChanged(endpoint);
+      if (!cfg.llmEnabled || !endpoint) return { status: 'disabled', suggestions: [] };
       prune();
       const scopeKey = digest(scope);
       const number = /^\d{1,12}$/u.test(generation) ? Number(generation) : null;
@@ -254,7 +282,7 @@ export function createSearchAssistant({ config = {}, fetchImpl = fetch, now = Da
       const safeFilters = Object.fromEntries(Object.entries(filters).sort(([a], [b]) => a.localeCompare(b))
         .filter(([name]) => ['sourceKind', 'kind', 'number', 'from', 'to', 'direction', 'person', 'role', 'status', 'period', 'report'].includes(name))
         .map(([name, value]) => [name, String(value || '').slice(0, 120)]));
-      const key = digest([scopeKey, SEARCH_ASSISTANT_VERSION, config.llmModel, safeQuery, safeFilters, candidates]);
+      const key = digest([scopeKey, SEARCH_ASSISTANT_VERSION, endpoint, cfg.llmModel, safeQuery, safeFilters, candidates]);
       if (start) {
         cancelScope(scopeKey, key);
         latest.set(scopeKey, key);
@@ -276,7 +304,7 @@ export function createSearchAssistant({ config = {}, fetchImpl = fetch, now = Da
         if (!evict) return { status: 'busy', suggestions: [] };
         entries.delete(evict.key);
       }
-      const entry = { key, scope: scopeKey, query: safeQuery, filters: safeFilters, candidates,
+      const entry = { key, scope: scopeKey, query: safeQuery, filters: safeFilters, candidates, config: cfg,
         status: 'queued', suggestions: [], expiresAt: now() + ttlMs, controller: null, generation,
         retrieve, queries: [], tasks: [], material: null, partial: false };
       entries.set(key, entry);

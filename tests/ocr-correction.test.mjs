@@ -159,7 +159,7 @@ test('Читатель видит исправления без возможно
   assert.doesNotMatch(JSON.stringify(await request('GET', null, 403, reader.headers)), /кафедр|ocr-owner|05\.2027/u);
 });
 
-test('Числа и номера не заменяются, при выключенной или внешней модели сетевого запроса нет', async () => {
+test('Числа и номера не заменяются, при выключенной или некорректной модели сетевого запроса нет, удалённый адрес поддерживается', async () => {
   const uncertain = inspectOcrLine('5 �', { uncertain: [[0, 1]] });
   assert.deepEqual(uncertain.marks, [[0, 1], [2, 3]]);
   assert.deepEqual(uncertain.candidates, []);
@@ -168,13 +168,25 @@ test('Числа и номера не заменяются, при выключ�
   assert.equal(suggestion, 'Группа АБ-120, 09.02.2027, оценка 5, подготовить.');
   let calls = 0;
   const fetchImpl = async () => { calls++; };
-  for (const llmEndpoint of ['', 'https://example.org']) {
+  for (const llmEndpoint of ['', 'file:///tmp/model']) {
     const result = await suggestOcrCorrections({
       rows: [{ line: 1, text, candidates }], config: { llmEnabled: true, llmEndpoint }, fetchImpl
     });
     assert.equal(result.suggestions[0].text, suggestion);
   }
   assert.equal(calls, 0);
+  let remoteUrl;
+  const remoteResult = await suggestOcrCorrections({
+    rows: [{ line: 1, text, candidates }],
+    config: { llmEnabled: true, llmEndpoint: 'https://example.org/v1', llmModel: 'remote-ocr' },
+    fetchImpl: async (url, opts) => {
+      remoteUrl = url;
+      assert.equal(JSON.parse(opts.body).model, 'remote-ocr');
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ edits: [] }) } }] }));
+    }
+  });
+  assert.equal(remoteUrl, 'https://example.org/v1/chat/completions');
+  assert.equal(remoteResult.modelStatus, 'used');
 });
 
 test('Запоздалый ответ модели не попадает в редактор после параллельного исправления', async t => {

@@ -170,6 +170,14 @@ export function createAssistantRouter({ database, config, logger, engine: custom
   let cachedStatusTime = 0;
   const STATUS_CACHE_MS = 15000;
 
+  function syncEngineConfig() {
+    if (!customEngine && config?.dataDir && typeof engine.updateConfig === 'function') {
+      const latest = { ...config, ...loadLlmSettings(config.dataDir, config) };
+      engine.updateConfig(latest);
+    }
+    return engine.config || effectiveConfig;
+  }
+
   function pruneTasks() {
     const cutoff = Date.now() - 3600000;
     for (const [id, t] of activeTasks.entries()) {
@@ -284,7 +292,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       response.once('close', cancel);
       try {
         const result = await chatWithAssistant({
-          body, config: engine.config || effectiveConfig, fetchImpl, signal: controller.signal
+          body, config: syncEngineConfig(), fetchImpl, signal: controller.signal
         });
         if (!response.destroyed) sendJson(response, 200, result);
       } finally {
@@ -293,12 +301,18 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       return true;
     }
 
-    if (plugins) return pluginsRouter(request, response, url);
+    if (plugins) {
+      syncEngineConfig();
+      return pluginsRouter(request, response, url);
+    }
 
     if (url.pathname === '/api/assistant/status' && request.method === 'GET') {
-      const activeConf = engine.config || effectiveConfig;
+      const activeConf = syncEngineConfig();
       const now = Date.now();
-      if (cachedStatusData && (now - cachedStatusTime) < STATUS_CACHE_MS) {
+      if (cachedStatusData && (now - cachedStatusTime) < STATUS_CACHE_MS
+        && cachedStatusData.enabled === engine.enabled
+        && cachedStatusData.endpoint === (activeConf.llmEndpoint || '')
+        && cachedStatusData.model === (activeConf.llmModel || 'local-model')) {
         sendJson(response, 200, cachedStatusData);
         return true;
       }
@@ -375,19 +389,15 @@ export function createAssistantRouter({ database, config, logger, engine: custom
 
     if (url.pathname === '/api/assistant/config' && request.method === 'POST') {
       const body = await readJson(request);
-      const saved = saveLlmSettings(config?.dataDir, {
+      const requestedModel = body.model !== undefined ? String(body.model).trim() : undefined;
+      let saved = saveLlmSettings(config?.dataDir, {
         llmEnabled: body.enabled !== undefined ? Boolean(body.enabled) : undefined,
         llmEndpoint: body.endpoint !== undefined ? String(body.endpoint).trim() : undefined,
-        llmModel: body.model !== undefined ? String(body.model).trim() : undefined,
+        llmModel: requestedModel === '' ? 'local-model' : requestedModel,
         llmApiKey: body.apiKey !== undefined ? String(body.apiKey).trim() : undefined,
         llmTimeoutMs: body.timeoutMs !== undefined ? Number(body.timeoutMs) : undefined,
         llmMaxTokens: body.maxTokens !== undefined ? Number(body.maxTokens) : undefined
       }, config);
-
-      if (typeof engine.updateConfig === 'function') {
-        engine.updateConfig(saved);
-      }
-      cachedStatusData = null;
 
       let connTest = { status: !saved.llmEnabled ? 'disabled' : 'ready', latencyMs: null, models: [] };
       if (saved.llmEnabled && saved.llmEndpoint) {
@@ -398,7 +408,17 @@ export function createAssistantRouter({ database, config, logger, engine: custom
           timeoutMs: 4000,
           fetchImpl
         });
+        const shouldAutoSelect = !requestedModel || saved.llmModel === 'local-model';
+        if (shouldAutoSelect && connTest.models?.length > 0 && !connTest.models.includes(saved.llmModel)) {
+          saved = saveLlmSettings(config?.dataDir, { llmModel: connTest.models[0] }, config);
+          connTest = { ...connTest, status: 'ready', selectedModel: saved.llmModel };
+        }
       }
+
+      if (typeof engine.updateConfig === 'function') {
+        engine.updateConfig(saved);
+      }
+      cachedStatusData = null;
 
       sendJson(response, 200, {
         ok: true,
@@ -415,6 +435,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
     }
 
     if (url.pathname === '/api/assistant/process' && request.method === 'POST') {
+      syncEngineConfig();
       const body = await readJson(request);
       const task = String(body.task || 'table-extract').trim();
       const text = String(body.text || '');
@@ -443,6 +464,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
 
     // Real-time SSE streaming with reasoning and token telemetry
     if (url.pathname === '/api/assistant/stream' && request.method === 'POST') {
+      syncEngineConfig();
       const body = await readJson(request);
       const task = String(body.task || 'table-extract').trim();
       const text = String(body.text || '');
@@ -523,6 +545,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
 
     // Async task submission for long-running generation
     if (url.pathname === '/api/assistant/tasks' && request.method === 'POST') {
+      syncEngineConfig();
       pruneTasks();
       const body = await readJson(request);
       const task = String(body.task || 'table-extract').trim();
@@ -583,6 +606,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
 
     // Intelligent search refinement
     if (url.pathname === '/api/assistant/search-refine' && request.method === 'POST') {
+      syncEngineConfig();
       const body = await readJson(request);
       const query = String(body.query || body.text || '').trim();
 
@@ -670,6 +694,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
 
     // AI-assisted review repair
     if (url.pathname === '/api/assistant/review-repair' && request.method === 'POST') {
+      syncEngineConfig();
       const body = await readJson(request);
       const reviewId = String(body.reviewItemId || '').trim();
       const workspace = workspaceOf(database, request);
@@ -683,6 +708,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
 
     // AI-assisted batch review repair (runs in background for multiple review items)
     if (url.pathname === '/api/assistant/review-repair-batch' && request.method === 'POST') {
+      syncEngineConfig();
       const body = await readJson(request);
       const workspace = workspaceOf(database, request);
       let ids = Array.isArray(body.reviewItemIds) ? body.reviewItemIds.map(String) : [];
@@ -705,6 +731,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
 
     // AI-assisted protocol header extraction for batch edit
     if (url.pathname === '/api/assistant/extract-header' && request.method === 'POST') {
+      syncEngineConfig();
       const body = await readJson(request);
       const documentId = String(body.documentId || '').trim();
       let text = String(body.text || '');
@@ -756,6 +783,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
 
     // AI-formulated agenda questions based on monthly schedule, plans and standard topics
     if (url.pathname === '/api/assistant/suggest-agenda' && request.method === 'POST') {
+      syncEngineConfig();
       const body = await readJson(request);
       const workspace = workspaceOf(database, request);
       const meetingId = body.meetingId ? String(body.meetingId).trim() : null;
@@ -989,6 +1017,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
         documentText = 'ПРОТОКОЛ № 1 заседания кафедры от 15.10.2026.\nПредседатель: проф. Иванов И.И.\nСекретарь: доц. Петрова А.С.\nКворум: 18 из 20 членов кафедры.\nПовестка дня:\n1. О распределении учебной нагрузки на весенний семестр.\nСЛУШАЛИ: зав. кафедрой о плане часов.\nПОСТАНОВИЛИ: нагрузку утвердить.';
       }
 
+      syncEngineConfig();
       if (engine.enabled) {
         try {
           const aiRes = await engine.process({

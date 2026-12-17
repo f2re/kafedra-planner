@@ -8,7 +8,7 @@ import { ensureDefaultWorkspace } from '../packages/storage/src/bootstrap.mjs';
 import { resetLearnedPreferences } from '../packages/preferences/src/controls.mjs';
 import { checkPluginForSave, draftPlugin, runPlugin } from '../packages/ai/src/assistant-plugins.mjs';
 import { changePlugin, pluginLibrary } from '../packages/ai/src/plugin-library.mjs';
-import { isLocalEndpoint } from '../packages/ai/src/local-completion.mjs';
+import { isLocalEndpoint, isValidLlmEndpoint } from '../packages/ai/src/local-completion.mjs';
 
 const config = { llmEnabled: true, llmEndpoint: 'http://127.0.0.1:8081/v1/' };
 const id = 'e'.repeat(32);
@@ -60,12 +60,24 @@ test('untrusted drafts and unsupported model replies cannot become plugins', asy
   let sent = false;
   const fetchImpl = async () => { sent = true; };
   await assert.rejects(runPlugin({ ...example, text: 'я'.repeat(5000) }, { config, fetchImpl }), { code: 'plugin_too_long' });
-  for (const llmEndpoint of ['https://example.org', 'file:///localhost', 'http://localhost.evil', 'http://a@localhost',
-    'http://127.0.0.1:8081/?target=example.org']) {
-    assert.equal(isLocalEndpoint(llmEndpoint), false);
-    await assert.rejects(draftPlugin(example, { config: { ...config, llmEndpoint }, fetchImpl }), { code: 'local_llm_remote' });
+  for (const llmEndpoint of ['file:///localhost', 'http://a@localhost', 'http://127.0.0.1:8081/?target=example.org']) {
+    assert.equal(isValidLlmEndpoint(llmEndpoint), false);
+    await assert.rejects(draftPlugin(example, { config: { ...config, llmEndpoint }, fetchImpl }), { code: 'local_llm_disabled' });
   }
   assert.equal(sent, false);
+  assert.equal(isLocalEndpoint('https://llm.example.org'), false);
+  assert.equal(isValidLlmEndpoint('https://llm.example.org'), true);
+  let remoteUrl;
+  const remoteDraft = await draftPlugin({ request: 'Добавь цитаты', base: definition }, {
+    config: { ...config, llmEndpoint: 'https://llm.example.org/v1', llmModel: 'remote-qwen' },
+    fetchImpl: async (url, req) => {
+      remoteUrl = url;
+      assert.equal(JSON.parse(req.body).model, 'remote-qwen');
+      return answer(JSON.stringify({ ...definition, instruction: 'Выдели задачи и цитаты.' }));
+    }
+  });
+  assert.equal(remoteUrl, 'https://llm.example.org/v1/chat/completions');
+  assert.equal(remoteDraft.instruction, 'Выдели задачи и цитаты.');
 });
 
 function setup(t) {
