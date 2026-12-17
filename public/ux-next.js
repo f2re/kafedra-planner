@@ -7,6 +7,7 @@ await import('./source-fragment-viewer.js');
 await import('./project-memory.js');
 
 await import('./auth-next.js');
+await import('./admin-password-reset.js');
 await import('./notification-delivery.js');
 await import('./plans-next.js');
 await import('./calendar-plan-continuation.js');
