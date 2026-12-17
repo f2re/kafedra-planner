@@ -39,9 +39,11 @@ function assignmentForItem(database, itemId) {
 }
 
 function planRow(database, workspaceId, planId) {
+  // Before migration 027 every document was active, including sources of legacy plans.
+  const sourceStatus = database.getSchemaVersion() >= 27 ? 'd.lifecycle_status' : "'active'";
   const row = database.get(`
     SELECT p.*, owner.display_name AS owner_name,
-      dv.document_id AS source_document_id, d.lifecycle_status AS source_lifecycle_status, d.title AS source_document_title,
+      dv.document_id AS source_document_id, ${sourceStatus} AS source_lifecycle_status, d.title AS source_document_title,
       dv.original_name AS source_original_name
     FROM plans p
     LEFT JOIN document_versions dv ON dv.id = p.source_document_version_id
