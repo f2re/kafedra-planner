@@ -36,7 +36,7 @@
 
 .directive-archive-toolbar {
   display: grid;
-  grid-template-columns: minmax(220px, 2fr) repeat(4, minmax(130px, 1fr)) auto;
+  grid-template-columns: minmax(200px, 1.8fr) repeat(3, minmax(130px, 1fr)) minmax(180px, 1.2fr) auto;
   gap: 10px;
   padding: 12px;
   margin-bottom: 14px;

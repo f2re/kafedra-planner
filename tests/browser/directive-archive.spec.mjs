@@ -103,13 +103,13 @@ test('Распоряжение открывается один раз, кажд�
   await page.goto('/');
   const nav = mobile ? '.mobile-tab' : '#navigation .nav-item';
   await page.locator(`${nav}[data-view="directive-archive"]`).click();
-  async function upload(name, contents = text) {
+  async function upload(name, contents = text, documentNumber = number) {
     await page.locator('#directive-add').click();
     const form = page.locator('#directive-create-form');
     await form.locator('[name=file]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(contents) });
-    await form.locator('[name=number]').fill(number);
+    await form.locator('[name=number]').fill(documentNumber);
     await form.locator('[name=issuedAt]').fill('2027-02-01');
-    await form.locator('[name=title]').fill('Рабочие вопросы ' + number);
+    await form.locator('[name=title]').fill('Рабочие вопросы ' + documentNumber);
     await page.locator('[form=directive-create-form]').click();
   }
   await upload('распоряжение.txt');
@@ -157,4 +157,18 @@ test('Распоряжение открывается один раз, кажд�
   await page.locator(`[data-review-directive][data-point="${pointId}"][data-analyze]`).click();
   await expect(detail.locator('[data-analysis-status]')).toContainText('Обработано 1 из 1');
   expect(called.at(-1)).toBe(pointId);
+
+  const nextNumber = number + '-2';
+  await upload('следующее.txt', 'РАСПОРЯЖЕНИЕ № ' + nextNumber +
+    '\nРАСПОРЯЖАЮСЬ:\n1. Организовать ремонт общежития в течение 5 дней.', nextNumber);
+  await expect(detail.locator('h2')).toContainText(nextNumber);
+  await expect(second).toBeVisible();
+  await detail.locator('[data-analyze-points]').click();
+  const offer = second.locator('[data-point-suggestion]');
+  await expect(offer).toContainText('Неважно');
+  await offer.getByText('Применить срок').click();
+  await expect(second.locator('[data-point-feedback]')).toHaveText('Сохранено');
+  await expect(offer).toContainText('Неважно');
+  await expect(hidden).toBeHidden();
+  await expect(second).toBeVisible();
 });

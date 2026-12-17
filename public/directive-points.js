@@ -286,7 +286,7 @@ export function mountDirectivePoints(root, item, { api, escape, date, reload, op
       signal.aborted && 'Разбор остановлен.',
       `Обработано ${done} из ${batch.length}.`,
       errors && `Ошибок — ${errors}.`,
-      disabled && 'ИИ отключён. Использованы доступные прошлые решения.',
+      disabled && 'ИИ отключён. Подсказки основаны на тексте и доступной истории.',
       fallback && `Без ответа ИИ — ${fallback}. Доступные подсказки сохранены на экране.`
     ].filter(Boolean).join(' ');
   }

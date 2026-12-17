@@ -127,7 +127,7 @@ function ensureDirectiveArchiveUi() {
         <div class="directive-archive-heading">
           <div>
             <h2>Распоряжения и отчётные материалы</h2>
-            <p>Единое дело: исходное распоряжение, реквизиты, поручения, отчёты, сканы, акты и фотографии. Оригиналы файлов сохраняются без изменений.</p>
+            <p>Откройте распоряжение, чтобы разобрать пункты или добавить отчёт.</p>
           </div>
           <div class="directive-archive-actions">
             <button id="directive-add" class="primary-button" type="button">Добавить распоряжение</button>
@@ -135,11 +135,11 @@ function ensureDirectiveArchiveUi() {
         </div>
 
         <div class="directive-archive-toolbar">
-          <label class="directive-archive-search"><span aria-hidden="true">⌕</span><input id="directive-q" type="search" placeholder="Номер, название, отчёт, текст материала…" aria-label="Поиск"></label>
+          <label class="directive-archive-search"><span aria-hidden="true">⌕</span><input id="directive-q" type="search" placeholder="Номер, название или текст" aria-label="Поиск"></label>
           <input id="directive-from" type="date" aria-label="Дата с" title="Дата с">
           <input id="directive-to" type="date" aria-label="Дата по" title="Дата по">
           <select id="directive-kind" aria-label="Вид документа"><option value="">Все виды</option></select>
-          <select id="directive-report" aria-label="Отчётные материалы"><option value="">Все материалы</option><option value="with">Есть материалы</option><option value="without">Нет материалов</option></select>
+          <select id="directive-report" aria-label="Отчётные материалы"><option value="">Все</option><option value="with">С материалами</option><option value="without">Без материалов</option></select>
           <button id="directive-reset" class="quiet-button" type="button">Сбросить</button>
         </div>
 

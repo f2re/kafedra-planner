@@ -10,11 +10,15 @@ UI-b738603488	public/app.js:273:5	taskGroup / callback@272	_____________________
 UI-40637f6e71	public/app.js:274:5	taskGroup / callback@272	{dynamic} {dynamic}	C01	запланировано
 UI-9907198a82	public/app.js:401:618	renderDocuments / callback@399	Создать шаблон	C01	запланировано
 UI-7ad60eb24a	public/app.js:554:264	renderTemplateFields / callback@554	Удалить поле	C02	запланировано
-UI-c8dcf15702	public/app.js:706:11	loadReview / callback@687	✨ Подобрать через ИИ	C01	запланировано
-UI-f151f16f24	public/app.js:713:9	loadReview / callback@687	✓ Применить	C01	запланировано
-UI-a0f899fa50	public/app.js:714:9	loadReview / callback@687	Готово	C01	запланировано
-UI-d9aec6fb0e	public/app.js:741:406	renderNotifications / callback@741	Прочитано	C01	запланировано
-UI-9d77534a40	public/app.js:741:548	renderNotifications / callback@741	Скрыть	C01	запланировано
+UI-1ed6207d96	public/app.js:708:11	loadReview / callback@697	Открыть пункт	C01	запланировано
+UI-c3822a7d7f	public/app.js:709:11	loadReview / callback@697	Разобрать пункты с ИИ	C01	запланировано
+UI-ee1c12fab2	public/app.js:722:34	loadReview / callback@697	Открыть распоряжение	C01	запланировано
+UI-45643e7e76	public/app.js:723:11	loadReview / callback@697	Проверено	C01	запланировано
+UI-fba5e2e4bf	public/app.js:745:11	loadReview / callback@697	✨ Подобрать через ИИ	C01	запланировано
+UI-75eaab022e	public/app.js:752:9	loadReview / callback@697	✓ Применить	C01	запланировано
+UI-038572473b	public/app.js:753:9	loadReview / callback@697	Готово	C01	запланировано
+UI-dd5020c472	public/app.js:783:406	renderNotifications / callback@783	Прочитано	C01	запланировано
+UI-bf5323bd4a	public/app.js:783:548	renderNotifications / callback@783	Скрыть	C01	запланировано
 UI-ebf21f8795	public/assistant-chat.js:6:7	createAssistantChat	Новый чат	C01	запланировано
 UI-5ad664bb40	public/assistant-chat.js:16:9	createAssistantChat	Остановить	C01	запланировано
 UI-b00ec184dd	public/assistant-chat.js:17:9	createAssistantChat	Отправить	C01	запланировано
