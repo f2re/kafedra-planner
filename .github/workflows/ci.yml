@@ -24,8 +24,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - name: Select focused plan browser regression
-        id: plan_browser
+      - name: Select affected browser scenarios
+        id: browser
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -35,13 +35,15 @@ jobs:
           set -Eeuo pipefail
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
-          required=false
+          plans=false
+          directives=false
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
-            required=true
+            plans=true
+            directives=true
           elif [[ "$EVENT_NAME" == pull_request ]]; then
             [[ "$PR_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
             git cat-file -e "${PR_BASE_SHA}^{commit}"
-            changed_paths_file="$RUNNER_TEMP/plan-browser-changed-paths"
+            changed_paths_file="$RUNNER_TEMP/browser-changed-paths"
             git diff --name-only -z "$PR_BASE_SHA" "$SOURCE_SHA" -- > "$changed_paths_file"
             while IFS= read -r -d '' changed_path; do
               case "$changed_path" in
@@ -49,12 +51,21 @@ jobs:
                 apps/worker/src/*|apps/api/src/app.mjs|apps/api/src/http-utils.mjs|apps/api/src/access-router.mjs|apps/api/src/*plans-router.mjs|apps/api/src/plan-items-router.mjs|apps/api/src/plan-source-rows-router.mjs|\
                 apps/api/src/plan-selection-router.mjs|public/plan*.js|public/plan*.css|public/event-template*.js|public/event-template*.css|public/index.html|\
                 tests/browser/plan-collection.spec.mjs|tests/browser/start-server.mjs|playwright.config.mjs|.github/workflows/ci.yml)
-                  required=true
+                  plans=true
+                  ;;
+              esac
+              case "$changed_path" in
+                packages/directive-archive/*|packages/work-management/src/service.mjs|packages/work-management/src/extractor.mjs|packages/work-management/src/responsibility.mjs|packages/work-management/src/visibility.mjs|packages/ai/src/directive*|apps/api/src/directive-archive-router.mjs|\
+                public/directive-*|migrations/*_directive*.sql|tests/browser/directive-archive.spec.mjs|tests/browser/start-server.mjs|playwright.config.mjs|.github/workflows/ci.yml)
+                  directives=true
                   ;;
               esac
             done < "$changed_paths_file"
           fi
-          printf 'required=%s\n' "$required" >> "$GITHUB_OUTPUT"
+          specs=()
+          if [[ "$plans" == true ]]; then specs+=(tests/browser/plan-collection.spec.mjs); fi
+          if [[ "$directives" == true ]]; then specs+=(tests/browser/directive-archive.spec.mjs); fi
+          printf 'specs=%s\n' "${specs[*]}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -64,16 +75,20 @@ jobs:
       - run: npm run docs:check
       - run: npm test
       - run: npm run smoke
-      - name: Install pinned Chromium for affected plan flow
-        if: steps.plan_browser.outputs.required == 'true'
+      - name: Install pinned Chromium for selected scenarios
+        if: steps.browser.outputs.specs != ''
         run: ./node_modules/.bin/playwright install --with-deps chromium
-      - name: Plans from sources to monthly DOCX on desktop and mobile
-        if: steps.plan_browser.outputs.required == 'true'
-        run: ./node_modules/.bin/playwright test tests/browser/plan-collection.spec.mjs --project=desktop --project=mobile
+      - name: Selected desktop and mobile scenarios
+        if: steps.browser.outputs.specs != ''
+        env:
+          BROWSER_SPECS: ${{ steps.browser.outputs.specs }}
+        run: |
+          read -ra specs <<< "$BROWSER_SPECS"
+          ./node_modules/.bin/playwright test "${specs[@]}" --project=desktop --project=mobile
       - uses: actions/upload-artifact@v4
-        if: always() && steps.plan_browser.outputs.required == 'true'
+        if: always() && steps.browser.outputs.specs != ''
         with:
-          name: plan-collection-browser-evidence
+          name: browser-evidence
           path: |
             playwright-report/
             test-results/

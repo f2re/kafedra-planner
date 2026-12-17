@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-RELEASE-385>
     <Summary>Release 0.4.13 with a single offline installation command, automatic upgrades, reliable rollback and accessible first use.</Summary>
     <Problem>The last published package is v0.4.7. Later source tags are not published installers. Users have to choose APT parameters and browser release checks previously exposed cross-layout state.</Problem>

@@ -1,3 +1,9 @@
+import { mountDirectivePoints } from './directive-points.js';
+import { normalizeIdempotencyHeader } from './http-headers.js';
+
+let disposePoints;
+let detailRequest = 0;
+
 const directiveArchiveState = {
   active: false,
   items: [],
@@ -71,6 +77,7 @@ async function dApi(path, options = {}) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(data?.error?.message || `Ошибка HTTP ${response.status}`);
+    error.status = response.status;
     error.code = data?.error?.code;
     throw error;
   }
@@ -174,16 +181,24 @@ function setDirectiveViewChrome() {
   window.dispatchEvent(new CustomEvent('kafedra:view-changed', { detail: { view: 'directive-archive' } }));
 }
 
-function activateDirectiveArchive(directiveId = null) {
+function activateDirectiveArchive(directiveId = null, options = {}) {
   ensureDirectiveArchiveUi();
   directiveArchiveState.active = true;
-  if (directiveId) directiveArchiveState.selectedId = directiveId;
+  if (directiveId) {
+    clearTimeout(directiveArchiveState.timer);
+    resetArchiveFilters();
+    directiveArchiveState.selectedId = directiveId;
+    if (directiveArchiveState.mode !== 'list') setDirectiveMode('list');
+  }
   setDirectiveViewChrome();
-  loadDirectiveArchive().catch((error) => dNotice(error.message));
+  return loadDirectiveArchive(directiveId, options).catch(error => dNotice(error.message));
 }
 
 function deactivateDirectiveArchive() {
   directiveArchiveState.active = false;
+  clearTimeout(directiveArchiveState.timer);
+  detailRequest++;
+  disposePoints?.();
 }
 
 function archiveQuery() {
@@ -201,7 +216,7 @@ function fillDirectiveFacets() {
   select.value = selected;
 }
 
-async function loadDirectiveArchive() {
+async function loadDirectiveArchive(openId = null, options = {}) {
   if (!directiveArchiveState.active) return;
   const request = ++directiveArchiveState.request;
   const payload = await dApi(`/api/directive-archive?${archiveQuery()}`);
@@ -212,15 +227,21 @@ async function loadDirectiveArchive() {
   fillDirectiveFacets();
   renderDirectiveStats();
 
-  if (directiveArchiveState.selectedId && !directiveArchiveState.items.some((item) => item.id === directiveArchiveState.selectedId)) {
+  if (openId) directiveArchiveState.selectedId = openId;
+  else if (directiveArchiveState.selectedId && !directiveArchiveState.items.some((item) => item.id === directiveArchiveState.selectedId)) {
     directiveArchiveState.selectedId = null;
     directiveArchiveState.selected = null;
   }
-  if (!directiveArchiveState.selectedId && directiveArchiveState.items.length) directiveArchiveState.selectedId = directiveArchiveState.items[0].id;
+  if (!directiveArchiveState.selectedId && directiveArchiveState.items.length) {
+    const primary = directiveArchiveState.items.find(item => !item.duplicateOf);
+    directiveArchiveState.selectedId = (primary || directiveArchiveState.items[0]).id;
+  }
 
+  if (directiveArchiveState.selected?.id !== directiveArchiveState.selectedId) directiveArchiveState.selected = null;
   if (directiveArchiveState.mode === 'calendar') renderDirectiveCalendar();
   else renderDirectiveList();
-  if (directiveArchiveState.selectedId) await loadDirectiveDetail(directiveArchiveState.selectedId);
+  if (options.listOnly && directiveArchiveState.selected) return;
+  if (directiveArchiveState.selectedId) await loadDirectiveDetail(directiveArchiveState.selectedId, { ...options, reveal: Boolean(openId) });
   else renderDirectiveDetail(null);
 }
 
@@ -238,15 +259,8 @@ function directiveLabel(item) {
 function renderDirectiveList() {
   const content = $d('#directive-archive-content');
   if (content) content.className = 'directive-archive-layout';
-  let listPanel = $d('#directive-list')?.closest('.directive-list-panel');
-  let detail = $d('#directive-detail');
-  if (!listPanel || !detail) {
-    content.innerHTML = '<section class="directive-list-panel"><div id="directive-list" class="directive-list"></div></section><section id="directive-detail" class="directive-detail-panel"></section>';
-    listPanel = $d('#directive-list')?.closest('.directive-list-panel');
-    detail = $d('#directive-detail');
-  }
-  listPanel.classList.remove('hidden');
-  detail.classList.remove('hidden');
+  $d('.directive-calendar-panel', content)?.remove();
+  $d('.directive-list-panel', content).hidden = false;
   const target = $d('#directive-list');
   if (!directiveArchiveState.items.length) {
     target.innerHTML = '<div class="directive-empty">Ничего не найдено. Измените фильтры или добавьте распоряжение.</div>';
@@ -254,7 +268,7 @@ function renderDirectiveList() {
   }
   target.innerHTML = directiveArchiveState.items.map((item) => `
     <button type="button" class="directive-row${item.id === directiveArchiveState.selectedId ? ' active' : ''}" data-directive-id="${dEscape(item.id)}">
-      <div class="directive-row-top"><span class="directive-row-number">${dEscape(directiveLabel(item))}</span><span class="directive-row-date">${dEscape(dDate(item.issued_at, { short: true }))}</span></div>
+      <div class="directive-row-top"><span class="directive-row-number">${dEscape(directiveLabel(item))}${item.duplicateOf ? ' · Копия' : ''}</span><span class="directive-row-date">${dEscape(dDate(item.issued_at, { short: true }))}</span></div>
       <h3>${dEscape(item.title)}</h3>
       <div class="directive-row-bottom">
         <span>${dEscape(dDirection(item.direction))}</span>
@@ -264,13 +278,40 @@ function renderDirectiveList() {
   `).join('');
 }
 
-async function loadDirectiveDetail(id) {
+async function loadDirectiveDetail(id, options = {}) {
   if (!id || !directiveArchiveState.active) return;
-  const payload = await dApi(`/api/directive-archive/${encodeURIComponent(id)}`);
-  if (!directiveArchiveState.active || directiveArchiveState.selectedId !== id) return;
+  const request = ++detailRequest;
+  if (directiveArchiveState.selected?.id !== id) {
+    disposePoints?.();
+    directiveArchiveState.selected = null;
+    $d('#directive-detail').innerHTML = '<div class="directive-empty" role="status">Открываем распоряжение…</div>';
+  }
+  let payload;
+  try {
+    payload = await dApi(`/api/directive-archive/${encodeURIComponent(id)}`);
+  } catch (error) {
+    if (request !== detailRequest) return;
+    if (!directiveArchiveState.selected || [401, 403, 404].includes(error.status)) {
+      directiveArchiveState.selected = null;
+      disposePoints?.();
+      $d('#directive-detail').innerHTML = '<div class="directive-empty">Не удалось открыть распоряжение. Выберите его в списке ещё раз.</div>';
+    }
+    throw error;
+  }
+  if (request !== detailRequest || !directiveArchiveState.active || directiveArchiveState.selectedId !== id) return;
   directiveArchiveState.selected = payload.item;
-  renderDirectiveDetail(payload.item);
-  if (directiveArchiveState.mode === 'list') renderDirectiveList();
+  renderDirectiveDetail(payload.item, options);
+  for (const row of $$d('.directive-row')) row.classList.toggle('active', row.dataset.directiveId === id);
+  if (options.reveal || (options.pointId && payload.item.assignments?.length)) {
+    const detail = $d('#directive-detail');
+    const point = $$d('[data-point-id]', detail).find(row => row.dataset.pointId === options.pointId);
+    if (point?.closest('details')) point.closest('details').open = true;
+    if (!point) detail.scrollTop = 0;
+    const target = point || detail.querySelector('h2');
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: point ? 'center' : 'nearest' });
+  }
+  if (options.analyze) $d('[data-analyze-points]:not([hidden])')?.click();
 }
 
 function materialCard(material) {
@@ -283,7 +324,7 @@ function materialCard(material) {
         <div><h4>${dEscape(title)}</h4><div class="directive-material-meta">${dEscape(dMaterialKind(material.material_kind))} · ${dEscape(dDate(material.material_date || String(material.created_at || '').slice(0, 10), { short: true }))}${dEscape(assignment)}</div></div>
         <div class="directive-material-actions">
           ${material.content_url ? `<a class="secondary-button directive-file-link" href="${dEscape(material.content_url)}" target="_blank" rel="noopener">Открыть</a>` : ''}
-          ${direct ? `<button type="button" class="quiet-button" data-directive-material-remove="${dEscape(material.id)}">Убрать</button>` : ''}
+          ${direct && directiveArchiveState.selected?.canEdit ? `<button type="button" class="quiet-button" data-directive-material-remove="${dEscape(material.id)}">Убрать</button>` : ''}
         </div>
       </div>
       <div class="directive-material-meta">${dEscape(material.original_name || '')}${material.size_bytes != null ? ` · ${dEscape(dBytes(material.size_bytes))}` : ''}</div>
@@ -292,18 +333,8 @@ function materialCard(material) {
   `;
 }
 
-function assignmentCard(item) {
-  const due = item.due_date ? `Срок: ${dDate(item.due_date, { short: true })}` : 'Срок не задан';
-  const reports = Number(item.report_count || 0);
-  return `
-    <article class="directive-assignment">
-      <div class="directive-assignment-head"><div><h4>${item.source_item_no ? `${dEscape(item.source_item_no)}. ` : ''}${dEscape(item.title)}</h4><div class="directive-assignment-meta">${dEscape(due)} · ${reports ? `материалов: ${reports}` : 'материалов нет'}</div></div><span>${dEscape(item.status || '')}</span></div>
-      ${item.instruction_text && item.instruction_text !== item.title ? `<p>${dEscape(item.instruction_text)}</p>` : ''}
-    </article>
-  `;
-}
-
-function renderDirectiveDetail(item) {
+function renderDirectiveDetail(item, options = {}) {
+  disposePoints?.();
   const target = $d('#directive-detail');
   if (!target) return;
   if (!item) {
@@ -311,16 +342,15 @@ function renderDirectiveDetail(item) {
     return;
   }
   const materials = item.materials || [];
-  const assignments = item.assignments || [];
   target.innerHTML = `
     <div class="directive-detail-head">
       <div>
         <div class="directive-eyebrow">${dEscape(directiveLabel(item))}</div>
-        <h2>${dEscape(item.title)}</h2>
+        <h2 tabindex="-1">${dEscape(item.title)}</h2>
         <div class="directive-detail-subtitle">${dEscape(dDate(item.issued_at))}${item.issuer_raw ? ` · ${dEscape(item.issuer_raw)}` : ''}</div>
       </div>
       <div class="directive-detail-actions">
-        <button type="button" class="secondary-button" data-directive-edit>Изменить</button>
+        ${item.canEdit ? '<button type="button" class="secondary-button" data-directive-edit>Изменить</button>' : ''}
         <a class="primary-button directive-file-link" href="${dEscape(item.source_content_url)}" target="_blank" rel="noopener">Исходник</a>
       </div>
     </div>
@@ -331,15 +361,16 @@ function renderDirectiveDetail(item) {
       <div class="directive-fact"><span>Материалы</span><strong>${materials.length}</strong></div>
     </div>
     ${item.summary ? `<section class="directive-section"><div class="directive-section-title"><h3>О чём документ</h3></div><div class="directive-summary">${dEscape(item.summary)}</div></section>` : ''}
+    <section class="directive-section" data-directive-points></section>
     <section class="directive-section">
-      <div class="directive-section-title"><h3>Отчётные материалы <span class="count-pill">${materials.length}</span></h3><button type="button" class="primary-button" data-directive-add-material>Добавить материал</button></div>
+      <div class="directive-section-title"><h3>Отчётные материалы <span class="count-pill">${materials.length}</span></h3>${item.canEdit ? '<button type="button" class="primary-button" data-directive-add-material>Добавить материал</button>' : ''}</div>
       <div class="directive-material-list">${materials.length ? materials.map(materialCard).join('') : '<div class="directive-empty">Отчётных материалов пока нет. Можно приложить отчёт, скан, акт, фото, письмо или другой файл.</div>'}</div>
     </section>
-    <section class="directive-section">
-      <div class="directive-section-title"><h3>Поручения <span class="count-pill">${assignments.length}</span></h3></div>
-      <div class="directive-assignment-list">${assignments.length ? assignments.map(assignmentCard).join('') : '<div class="directive-empty">В документе нет выделенных поручений. Это не мешает хранить отчётные материалы по распоряжению целиком.</div>'}</div>
-    </section>
   `;
+  disposePoints = mountDirectivePoints($d('[data-directive-points]', target), item, {
+    api: dApi, escape: dEscape, date: dDate, options,
+    reload: next => loadDirectiveDetail(item.id, next)
+  });
 }
 
 function startOfCalendar(date) {
@@ -362,8 +393,8 @@ function renderDirectiveCalendar() {
   const today = calendarKey(new Date());
   const title = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(month);
   const byDate = new Map();
-  for (const item of directiveArchiveState.items) {
-    if (!item.issued_at) continue;
+  const dated = directiveArchiveState.items.filter(item => item.issued_at && !item.duplicateOf);
+  for (const item of dated) {
     const key = String(item.issued_at).slice(0, 10);
     if (!byDate.has(key)) byDate.set(key, []);
     byDate.get(key).push(item);
@@ -381,15 +412,16 @@ function renderDirectiveCalendar() {
       ${entries.length > 3 ? `<div class="directive-calendar-more">ещё ${entries.length - 3}</div>` : ''}
     </div>`);
   }
-  content.innerHTML = `
+  $d('.directive-list-panel', content).hidden = true;
+  $d('#directive-list', content).replaceChildren();
+  $d('.directive-calendar-panel', content)?.remove();
+  $d('#directive-detail', content).insertAdjacentHTML('beforebegin', `
     <section class="directive-calendar-panel">
-      <div class="directive-calendar-head"><div class="directive-archive-actions"><button class="icon-button" type="button" data-directive-month="prev">‹</button><button class="secondary-button" type="button" data-directive-month="today">Сегодня</button><button class="icon-button" type="button" data-directive-month="next">›</button></div><h3>${dEscape(title)}</h3><span>${directiveArchiveState.items.length} документов</span></div>
+      <div class="directive-calendar-head"><div class="directive-archive-actions"><button class="icon-button" type="button" data-directive-month="prev">‹</button><button class="secondary-button" type="button" data-directive-month="today">Сегодня</button><button class="icon-button" type="button" data-directive-month="next">›</button></div><h3>${dEscape(title)}</h3><span>В календаре — ${dated.length}</span></div>
       <div class="directive-calendar-weekdays"><div>Пн</div><div>Вт</div><div>Ср</div><div>Чт</div><div>Пт</div><div>Сб</div><div>Вс</div></div>
       <div class="directive-calendar-grid">${cells.join('')}</div>
     </section>
-    <section id="directive-detail" class="directive-detail-panel">${directiveArchiveState.selected ? '' : '<div class="directive-empty">Нажмите распоряжение в календаре.</div>'}</section>
-  `;
-  if (directiveArchiveState.selected) renderDirectiveDetail(directiveArchiveState.selected);
+  `);
 }
 
 function closeDirectiveModal() {
@@ -427,6 +459,7 @@ function openAddDirective() {
       <label><span>Направление</span><select name="direction"><option value="organizational">Организация</option><option value="education">Образование</option><option value="science">Наука</option><option value="personnel">Кадры</option><option value="safety">Безопасность</option><option value="finance">Финансы</option><option value="digital">Цифровизация</option></select></label>
       <label class="full"><span>Кем издано</span><input name="issuer" placeholder="Организация, должность или ФИО"></label>
       <label class="full"><span>Краткое содержание</span><textarea name="summary" rows="4" maxlength="1500" placeholder="Коротко, чтобы затем проще находить документ"></textarea></label>
+      <div class="full" role="alert" tabindex="-1"></div>
     </form>
     <footer><button class="secondary-button" type="button" data-directive-modal-close>Отмена</button><button class="primary-button" type="submit" form="directive-create-form">Сохранить распоряжение</button></footer>
   `);
@@ -448,6 +481,7 @@ function openEditDirective() {
       <label><span>Направление</span><select name="direction"><option value="organizational">Организация</option><option value="education">Образование</option><option value="science">Наука</option><option value="personnel">Кадры</option><option value="safety">Безопасность</option><option value="finance">Финансы</option><option value="digital">Цифровизация</option></select></label>
       <label class="full"><span>Кем издано</span><input name="issuer" value="${dEscape(values.issuer)}"></label>
       <label class="full"><span>Краткое содержание</span><textarea name="summary" rows="4" maxlength="1500">${dEscape(values.summary)}</textarea></label>
+      <div class="full" role="alert" tabindex="-1"></div>
     </form>
     <footer><button class="secondary-button" type="button" data-directive-modal-close>Отмена</button><button class="primary-button" type="submit" form="directive-edit-form">Сохранить изменения</button></footer>
   `);
@@ -457,7 +491,7 @@ function openEditDirective() {
 function openAddMaterial() {
   const item = directiveArchiveState.selected;
   if (!item) return;
-  const assignments = item.assignments || [];
+  const assignments = (item.assignments || []).filter(point => !['not_ours', 'unimportant'].includes(point.directive_relevance));
   showDirectiveModal(`
     <header><div><div class="directive-eyebrow">${dEscape(directiveLabel(item))}</div><h2>Добавить отчётный материал</h2></div><button class="icon-button" type="button" data-directive-modal-close>×</button></header>
     <form id="directive-material-form" class="directive-form">
@@ -488,14 +522,21 @@ async function submitDirectiveCreate(form) {
       'x-directive-direction': dHeader(data.get('direction')),
       'x-directive-issuer': dHeader(data.get('issuer')),
       'x-directive-summary': dHeader(data.get('summary')),
-      'idempotency-key': `directive-archive:${file.name}:${file.size}:${file.lastModified}:${data.get('number')}`
+      'idempotency-key': normalizeIdempotencyHeader(`directive-archive:${file.name}:${file.size}:${file.lastModified}:${data.get('number')}`)
     },
     body: file
   });
-  directiveArchiveState.selectedId = response.item.id;
+  if (!form.isConnected) return;
   closeDirectiveModal();
-  dNotice('Распоряжение сохранено. Файл обрабатывается, но уже доступен в архиве и календаре.');
-  await loadDirectiveArchive();
+  clearTimeout(directiveArchiveState.timer);
+  try {
+    await loadDirectiveArchive(response.item.id);
+  } catch {
+    return dNotice('Файл уже есть в архиве. Обновите список распоряжений.');
+  }
+  if (directiveArchiveState.active && directiveArchiveState.selected?.id === response.item.id) {
+    dNotice(response.duplicate ? 'Такое распоряжение уже есть. Открыта его карточка.' : 'Распоряжение сохранено.');
+  }
 }
 
 async function submitDirectiveEdit(form) {
@@ -514,9 +555,10 @@ async function submitDirectiveEdit(form) {
       summary: String(data.get('summary') || '').trim()
     })
   });
+  if (!form.isConnected) return;
   closeDirectiveModal();
   dNotice('Реквизиты обновлены. Дата в календаре синхронизирована.');
-  await loadDirectiveArchive();
+  await loadDirectiveArchive().catch(() => dNotice('Реквизиты сохранены. Обновите список распоряжений.'));
 }
 
 async function submitDirectiveMaterial(form) {
@@ -562,17 +604,17 @@ function setDirectiveMode(mode) {
     button.setAttribute('aria-selected', String(active));
   });
   if (mode === 'calendar') renderDirectiveCalendar();
-  else {
-    const content = $d('#directive-archive-content');
-    if (content) content.innerHTML = '<section class="directive-list-panel"><div id="directive-list" class="directive-list"></div></section><section id="directive-detail" class="directive-detail-panel"></section>';
-    renderDirectiveList();
-    renderDirectiveDetail(directiveArchiveState.selected);
-  }
+  else renderDirectiveList();
+}
+
+function resetArchiveFilters() {
+  directiveArchiveState.filters = { q: '', from: '', to: '', kind: '', direction: '', report: '' };
+  for (const field of $$d('.directive-archive-toolbar input, .directive-archive-toolbar select')) field.value = '';
 }
 
 function scheduleDirectiveReload() {
   clearTimeout(directiveArchiveState.timer);
-  directiveArchiveState.timer = setTimeout(() => loadDirectiveArchive().catch((error) => dNotice(error.message)), 220);
+  directiveArchiveState.timer = setTimeout(() => loadDirectiveArchive(null, { listOnly: true }).catch(error => dNotice(error.message)), 220);
 }
 
 ensureDirectiveArchiveUi();
@@ -600,8 +642,12 @@ document.addEventListener('click', (event) => {
 
   const row = event.target.closest('[data-directive-id]');
   if (row) {
+    if (row.dataset.directiveId === directiveArchiveState.selected?.id && $d('[data-analyzing], [data-point-form], [data-point-id][data-saving], [data-point-suggestion]:not(:empty)')) {
+      $d('#directive-detail').scrollIntoView({ block: 'nearest' });
+      return;
+    }
     directiveArchiveState.selectedId = row.dataset.directiveId;
-    loadDirectiveDetail(directiveArchiveState.selectedId).catch((error) => dNotice(error.message));
+    loadDirectiveDetail(directiveArchiveState.selectedId, { reveal: true }).catch((error) => dNotice(error.message));
     return;
   }
   const mode = event.target.closest('[data-directive-mode]');
@@ -623,23 +669,33 @@ document.addEventListener('click', (event) => {
     return renderDirectiveCalendar();
   }
   if (event.target.closest('#directive-reset')) {
-    directiveArchiveState.filters = { q: '', from: '', to: '', kind: '', direction: '', report: '' };
-    for (const selector of ['#directive-q', '#directive-from', '#directive-to', '#directive-kind', '#directive-report']) {
-      const field = $d(selector);
-      if (field) field.value = '';
-    }
-    return loadDirectiveArchive().catch((error) => dNotice(error.message));
+    resetArchiveFilters();
+    return loadDirectiveArchive(null, { listOnly: true }).catch(error => dNotice(error.message));
   }
 }, true);
 
 document.addEventListener('submit', (event) => {
-  if (event.target.id === 'directive-create-form') {
+  if (['directive-create-form', 'directive-edit-form'].includes(event.target.id)) {
     event.preventDefault();
-    submitDirectiveCreate(event.target).catch((error) => dNotice(error.message));
-  }
-  if (event.target.id === 'directive-edit-form') {
-    event.preventDefault();
-    submitDirectiveEdit(event.target).catch((error) => dNotice(error.message));
+    const form = event.target;
+    if (form.hasAttribute('aria-busy')) return;
+    const create = form.id === 'directive-create-form';
+    const save = $d(`[form="${form.id}"]`);
+    const label = save.textContent;
+    const message = $d('[role="alert"]', form);
+    message.textContent = '';
+    form.setAttribute('aria-busy', 'true');
+    save.disabled = true;
+    save.textContent = 'Сохраняем…';
+    const submit = create ? submitDirectiveCreate : submitDirectiveEdit;
+    submit(form).catch(error => {
+      message.textContent = error.message;
+      message.focus();
+    }).finally(() => {
+      form.removeAttribute('aria-busy');
+      save.disabled = false;
+      save.textContent = label;
+    });
   }
   if (event.target.id === 'directive-material-form') {
     event.preventDefault();
@@ -648,7 +704,7 @@ document.addEventListener('submit', (event) => {
 }, true);
 
 window.addEventListener('kafedra:view-changed', (event) => {
-  if (event.detail?.view !== 'directive-archive') directiveArchiveState.active = false;
+  if (event.detail?.view !== 'directive-archive') deactivateDirectiveArchive();
 });
 
-window.kafedraOpenDirectiveArchive = (directiveId) => activateDirectiveArchive(directiveId);
+window.kafedraOpenDirectiveArchive = activateDirectiveArchive;

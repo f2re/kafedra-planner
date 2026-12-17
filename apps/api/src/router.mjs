@@ -1,3 +1,4 @@
+import { distinctDirectiveDates } from '../../../packages/directive-archive/src/copies.mjs';
 import { basename } from 'node:path';
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { detectFormat } from '../../../packages/document-intake/src/formats.mjs';
@@ -384,14 +385,14 @@ export function createRouter({ database, config, logger }) {
 
     if (method === 'GET' && path === '/api/calendar') {
       return sendJson(response, 200, {
-        items: listCalendarItems(database, workspace.id, {
+        items: distinctDirectiveDates(database, workspace.id, listCalendarItems(database, workspace.id, {
           from: url.searchParams.get('from'),
           to: url.searchParams.get('to'),
           kind: url.searchParams.get('kind'),
           status: url.searchParams.get('status'),
           categories: categoriesParam(url),
           limit: integerParam(url.searchParams.get('limit'), 500, 2000)
-        })
+        }))
       });
     }
     if (method === 'POST' && path === '/api/calendar') {

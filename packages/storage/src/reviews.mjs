@@ -1,4 +1,5 @@
 import { newId } from '../../core/src/ids.mjs';
+import { visibleSourceSql } from '../../work-management/src/visibility.mjs';
 
 export function listReviewItems(database, workspaceId, status = 'open', limit = 200) {
   const actualStatus = (typeof status === 'object' && status !== null) ? (status.status || 'open') : (status || 'open');
@@ -47,9 +48,17 @@ export function listReviewItems(database, workspaceId, status = 'open', limit = 
           SELECT m.id FROM meetings m WHERE m.source_document_version_id = r.source_id AND m.workspace_id = r.workspace_id LIMIT 1
         )
         ELSE NULL
-      END AS meeting_id
+      END AS meeting_id,
+      CASE WHEN r.source_kind = 'assignment' THEN (
+        SELECT a.directive_id FROM assignments a
+        WHERE a.workspace_id = r.workspace_id AND a.id = r.source_id
+      ) WHEN r.source_kind = 'document_version' AND r.issue_code = 'directive_assignments_missing' THEN (
+        SELECT d.id FROM directives d
+        WHERE d.workspace_id = r.workspace_id AND d.source_document_version_id = r.source_id
+      ) END AS directive_id
     FROM review_items r
     WHERE r.workspace_id = ? AND r.status = ?
+      AND (r.status <> 'open' OR ${visibleSourceSql})
     ORDER BY CASE r.severity WHEN 'error' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, r.created_at DESC
     LIMIT ?
   `, workspaceId, actualStatus, actualLimit);
@@ -63,7 +72,9 @@ export function resolveReviewItem(database, workspaceId, reviewId, resolution = 
   let targetMeetingId = null;
   if (review.source_kind === 'meeting') {
     targetMeetingId = review.source_id;
-  } else if (review.source_kind === 'document_version') {
+  } else if (review.source_kind === 'document_version'
+      && !review.issue_code?.startsWith('directive_')
+      && !database.get('SELECT 1 FROM directives WHERE workspace_id = ? AND source_document_version_id = ?', workspaceId, review.source_id)) {
     const existingMeeting = database.get('SELECT id FROM meetings WHERE source_document_version_id = ? AND workspace_id = ?', review.source_id, workspaceId);
     if (existingMeeting) {
       targetMeetingId = existingMeeting.id;

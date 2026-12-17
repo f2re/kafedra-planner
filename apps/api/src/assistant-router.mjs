@@ -19,7 +19,7 @@ import { buildDocumentSemanticGraph, searchAllDocumentEntities } from '../../../
 import { searchFaceted, sourceMeta } from '../../../packages/storage/src/faceted-search.mjs';
 import { ensureSearchIndexUpToDate, sanitizeSearchQuery, extractSubstantiveQuery, rebuildSearchIndex } from '../../../packages/storage/src/search.mjs';
 import { canReadSearchResult } from '../../../packages/access-control/src/service.mjs';
-import { resolveReviewItem } from '../../../packages/storage/src/reviews.mjs';
+import { listReviewItems, resolveReviewItem } from '../../../packages/storage/src/reviews.mjs';
 import { STANDARD_AGENDA_TOPICS } from '../../../packages/protocols/src/meeting-agenda.mjs';
 import { readJson, sendJson } from './http-utils.mjs';
 
@@ -56,7 +56,7 @@ function canReadResult(database, workspaceId, context, item) {
 
 async function resolveSingleReviewSuggestion(database, engine, workspaceId, reviewId, customText = '') {
   const review = database.get('SELECT * FROM review_items WHERE workspace_id = ? AND id = ?', workspaceId, reviewId);
-  if (!review) return null;
+  if (!review || review.source_kind === 'assignment' || review.issue_code?.startsWith('directive_')) return null;
 
   let sourceText = '';
   if (review.source_kind === 'document_version') {
@@ -687,8 +687,8 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       const workspace = workspaceOf(database, request);
       let ids = Array.isArray(body.reviewItemIds) ? body.reviewItemIds.map(String) : [];
       if (!ids.length) {
-        const openReviews = database.all('SELECT id FROM review_items WHERE workspace_id = ? AND status = \'open\' LIMIT 20', workspace.id);
-        ids = openReviews.map((r) => r.id);
+        const openReviews = listReviewItems(database, workspace.id, 'open', 20);
+        ids = openReviews.filter(r => !r.directive_id && !r.issue_code?.startsWith('directive_')).map(r => r.id);
       }
 
       const results = [];
