@@ -1,3 +1,4 @@
+import { distinctDirectiveDates } from '../../../packages/directive-archive/src/copies.mjs';
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { getPlan, listPlans, planItemAudience } from '../../../packages/plans/src/service.mjs';
 import { assertPlanItemAccess, resolvePlanAccess, resolvePlanItemAccess } from '../../../packages/plans/src/access.mjs';
@@ -252,8 +253,8 @@ export function createPlansRouter({ database, config }) {
         status: url.searchParams.get('status'),
         categories: categoriesParam(url),
         limit: Math.min(5000, limit * 4)
-      }).filter((item) => canReadCalendar(database, workspace.id, context, item)).slice(0, limit);
-      return sendJson(response, 200, { items });
+      }).filter((item) => canReadCalendar(database, workspace.id, context, item));
+      return sendJson(response, 200, { items: distinctDirectiveDates(database, workspace.id, items).slice(0, limit) });
     }
 
     const calendarUndoMatch = path.match(/^\/api\/calendar\/([^/]+)\/undo$/);

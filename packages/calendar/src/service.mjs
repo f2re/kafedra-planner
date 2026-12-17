@@ -1,4 +1,5 @@
 import { newId } from '../../core/src/ids.mjs';
+import { visibleSourceSql } from '../../work-management/src/visibility.mjs';
 
 function asIsoDateTime(value, fallbackHour = 9) {
   if (!value) return null;
@@ -93,7 +94,7 @@ export function listCalendarItems(database, workspaceId, {
   status = null,
   categories = []
 } = {}) {
-  const clauses = ['workspace_id = ?'];
+  const clauses = ['workspace_id = ?', visibleSourceSql];
   const params = [workspaceId];
   if (from) {
     clauses.push('(ends_at IS NULL OR ends_at >= ?)');
@@ -118,7 +119,7 @@ export function listCalendarItems(database, workspaceId, {
   }
   params.push(limit);
   return database.all(`
-    SELECT * FROM calendar_items
+    SELECT * FROM calendar_items r
     WHERE ${clauses.join(' AND ')}
     ORDER BY starts_at ASC,
       CASE importance WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'normal' THEN 2 ELSE 1 END DESC,
@@ -232,7 +233,7 @@ export function undoCalendarItem(database, workspaceId, itemId, now = new Date()
 
 export function listTasks(database, workspaceId, { limit = 500, categories = [] } = {}) {
   const selectedCategories = normalizedCategories(categories);
-  const clauses = ["workspace_id = ?", "(item_kind = 'task' OR source_kind = 'decision')"];
+  const clauses = ["workspace_id = ?", "(item_kind = 'task' OR source_kind = 'decision')", visibleSourceSql];
   const params = [workspaceId];
   if (selectedCategories.length) {
     clauses.push(`category IN (${selectedCategories.map(() => '?').join(', ')})`);
@@ -240,7 +241,7 @@ export function listTasks(database, workspaceId, { limit = 500, categories = [] 
   }
   params.push(limit);
   return database.all(`
-    SELECT * FROM calendar_items
+    SELECT * FROM calendar_items r
     WHERE ${clauses.join(' AND ')}
     ORDER BY
       CASE WHEN status = 'completed' THEN 1 ELSE 0 END,

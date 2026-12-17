@@ -625,14 +625,16 @@ async function saveCurrentTemplate() {
 
 let isReviewAiRunning = false;
 async function scheduleBackgroundReviewSuggestions(items, force = false) {
-  if (isReviewAiRunning && !force) return;
+  if (isReviewAiRunning) return;
   const statusEl = $('#review-ai-global-status');
   const candidates = items.filter((item) => {
     const inp = document.getElementById(`review-input-${item.id}`);
     return inp && (!inp.value || force);
   });
   if (!candidates.length) {
-    if (statusEl) statusEl.textContent = '';
+    if (statusEl && force) statusEl.textContent = items.some(item => item.directive_id)
+      ? 'Откройте нужное распоряжение, чтобы разобрать все его пункты.'
+      : 'Нет вопросов для разбора.';
     return;
   }
 
@@ -640,12 +642,14 @@ async function scheduleBackgroundReviewSuggestions(items, force = false) {
   if (statusEl) statusEl.textContent = `✨ Подбираем решения через ИИ: 0 из ${candidates.length}…`;
 
   let solved = 0;
+  let failed = 0;
   for (let i = 0; i < candidates.length; i++) {
     const item = candidates[i];
     const inp = document.getElementById(`review-input-${item.id}`);
     const card = document.getElementById(`review-card-${item.id}`);
     if (!inp) continue;
     if (inp.value && !force) continue;
+    const previous = inp.value;
 
     if (statusEl) statusEl.textContent = `✨ Подбираем решения через ИИ: ${i + 1} из ${candidates.length}…`;
     try {
@@ -655,7 +659,7 @@ async function scheduleBackgroundReviewSuggestions(items, force = false) {
         body: JSON.stringify({ reviewItemId: item.id })
       });
       if (data.ok && data.extracted?.value) {
-        if (!inp.value || force) {
+        if (inp.isConnected && inp.value === previous) {
           inp.value = data.extracted.value;
           solved++;
         }
@@ -667,14 +671,15 @@ async function scheduleBackgroundReviewSuggestions(items, force = false) {
         }
         if (card) card.classList.add('review-card-ai-suggested');
       }
-    } catch {}
+    } catch { failed++; }
   }
 
   isReviewAiRunning = false;
   if (statusEl) {
-    statusEl.textContent = solved > 0
-      ? `✓ ИИ подготовил варианты для ${solved} вопр. (нажмите «Применить»)`
-      : '';
+    statusEl.textContent = [
+      `Обработано ${candidates.length}. Подсказок — ${solved}.`,
+      failed ? `Без ответа — ${failed}. Повторите разбор или укажите значение вручную.` : ''
+    ].join(' ').trim();
   }
 }
 
@@ -684,7 +689,41 @@ async function loadReview() {
   updateReviewBadge(items.length);
   const listEl = $('#review-list');
   if (!listEl) return;
+  // A directive has one editor for its date, people and classification.
+  // A generic review acknowledgement would leave the actual assignment unchanged.
+  const isPointField = item => item.source_kind === 'assignment' && item.directive_id &&
+    /^(?:executor_missing|executor_unresolved|controller_unresolved:.*|due_date_missing)$/u.test(item.issue_code);
+  const shown = new Set();
   listEl.innerHTML = items.length ? items.map((item) => {
+    if (isPointField(item)) {
+      if (shown.has(item.source_id)) return '';
+      shown.add(item.source_id);
+      return `<article class="review-card">
+        <div class="review-card-main">
+          <h3>Пункт распоряжения</h3>
+          <p class="review-explanation">${escapeHtml(item.explanation)}</p>
+          <p class="review-action">${items.filter(other => isPointField(other) && other.source_id === item.source_id).map(other => escapeHtml(other.title)).join(' · ')}</p>
+        </div>
+        <div class="review-card-actions">
+          <button type="button" class="primary-button" data-review-directive="${escapeHtml(item.directive_id)}" data-point="${escapeHtml(item.source_id)}">Открыть пункт</button>
+          <button type="button" class="secondary-button" data-review-directive="${escapeHtml(item.directive_id)}" data-point="${escapeHtml(item.source_id)}" data-analyze>Разобрать пункты с ИИ</button>
+        </div>
+      </article>`;
+    }
+    if (item.directive_id || item.issue_code?.startsWith('directive_')) {
+      return `<article class="review-card">
+        <div class="review-card-main">
+          <h3>${escapeHtml(item.title)}</h3>
+          <p class="review-explanation">${escapeHtml(item.explanation)}</p>
+          <p class="review-action">${escapeHtml(item.proposed_action)}</p>
+          ${item.document_id ? `<a href="/api/documents/${encodeURIComponent(item.document_id)}/content?variant=original" target="_blank" rel="noopener">${escapeHtml(item.document_name || 'Открыть исходник')}</a>` : ''}
+        </div>
+        <div class="review-card-actions">
+          ${item.directive_id ? `<button type="button" class="primary-button" data-review-directive="${escapeHtml(item.directive_id)}">Открыть распоряжение</button>` : ''}
+          <button class="secondary-button" type="button" data-resolve-review="${escapeHtml(item.id)}">Проверено</button>
+        </div>
+      </article>`;
+    }
     return `<article class="review-card" id="review-card-${escapeHtml(item.id)}" data-review-id="${escapeHtml(item.id)}">
       <div class="review-card-main">
         <div class="review-title-row">
@@ -716,7 +755,10 @@ async function loadReview() {
     </article>`;
   }).join('') : '<div class="empty-state">Все текущие вопросы разобраны.</div>';
 
-  if (items.length) {
+  const generic = items.some(item => !item.directive_id && !item.issue_code?.startsWith('directive_'));
+  if (reviewAiAllBtn) reviewAiAllBtn.hidden = !generic;
+  if (reviewAiApplyAllBtn) reviewAiApplyAllBtn.hidden = !generic;
+  if (generic) {
     scheduleBackgroundReviewSuggestions(items);
   } else {
     const statusEl = $('#review-ai-global-status');
@@ -753,8 +795,14 @@ async function performSearch(query) {
   target.innerHTML = items.length ? items.map((item) => `<article class="search-result"><h3>${escapeHtml(item.title)}</h3><p>${safeSnippet(item.snippet)}</p><div class="list-meta">Источник: ${escapeHtml(item.source_kind)}</div></article>`).join('') : '<div class="empty-state">Совпадений не найдено. Попробуйте другую формулировку.</div>';
 }
 
+window.addEventListener('directive-point-changed', () => {
+  Promise.allSettled([loadNotifications(), api('/api/review?status=open').then(({ items }) => updateReviewBadge(items.length))]);
+});
+
 async function refreshShell() {
-  await Promise.allSettled([loadHealth(), loadNotifications(), loadReview()]);
+  const refreshing = [loadHealth(), loadNotifications()];
+  if (!isReviewAiRunning && !$('#review-list')?.contains(document.activeElement)) refreshing.push(loadReview());
+  await Promise.allSettled(refreshing);
 }
 
 $('#navigation').addEventListener('click', (event) => {
@@ -803,8 +851,8 @@ if (reviewAiApplyAllBtn) {
       } catch {}
     }
     reviewAiApplyAllBtn.disabled = false;
-    showToast(`Успешно решено вопросов: ${applied}`);
-    await Promise.all([loadReview(), loadMeetings(), loadDocuments()]);
+    toast(`Решено вопросов — ${applied} из ${cards.length}`);
+    await Promise.all([loadReview(), loadCalendarContext(), loadDocuments()]);
   });
 }
 
@@ -826,6 +874,13 @@ document.body.addEventListener('click', async (event) => {
     state.template.fields.splice(Number(removeField.dataset.removeField), 1);
     state.template.preview = null;
     renderTemplateFields();
+  }
+  const directive = event.target.closest('[data-review-directive]');
+  if (directive) {
+    if (!window.kafedraOpenDirectiveArchive) return toast('Распоряжения ещё загружаются. Повторите через несколько секунд.');
+    return window.kafedraOpenDirectiveArchive(directive.dataset.reviewDirective, {
+      pointId: directive.dataset.point, analyze: directive.hasAttribute('data-analyze')
+    });
   }
   const resolveButton = event.target.closest('[data-resolve-review]');
   if (resolveButton) {

@@ -90,3 +90,85 @@ test('Архив распоряжений: загрузка, материал, �
   const calendarJson = await calendar.json();
   expect(calendarJson.items.some((candidate) => candidate.source_kind === 'directive' && candidate.source_id === item.id)).toBe(true);
 });
+
+test('Распоряжение открывается один раз, каждый пункт получает подсказку, скрытие обратимо', async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === 'mobile';
+  const number = mobile ? '73-моб' : '72-комп';
+  const text = `РАСПОРЯЖЕНИЕ № ${number}\nРАСПОРЯЖАЮСЬ:\n1. Подготовить отчёт по практике в течение 7 дней.\n2. Организовать ремонт общежития.`;
+  const detail = page.locator('#directive-detail');
+  const active = detail.locator('[data-active-points] [data-point-id]');
+  const hidden = detail.locator('[data-hidden-points]');
+  const first = active.filter({ hasText: 'по практике' });
+  const second = active.filter({ hasText: 'ремонт общежития' });
+  await page.goto('/');
+  const nav = mobile ? '.mobile-tab' : '#navigation .nav-item';
+  await page.locator(`${nav}[data-view="directive-archive"]`).click();
+  async function upload(name, contents = text, documentNumber = number) {
+    await page.locator('#directive-add').click();
+    const form = page.locator('#directive-create-form');
+    await form.locator('[name=file]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(contents) });
+    await form.locator('[name=number]').fill(documentNumber);
+    await form.locator('[name=issuedAt]').fill('2027-02-01');
+    await form.locator('[name=title]').fill('Рабочие вопросы ' + documentNumber);
+    await page.locator('[form=directive-create-form]').click();
+  }
+  await upload('распоряжение.txt');
+  await expect(detail.locator('h2')).toContainText(number);
+  await expect(active).toHaveCount(2);
+  const pointId = await first.getAttribute('data-point-id');
+  const called = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/suggest')) called.push(request.url().split('/').at(-2));
+  });
+  await detail.locator('[data-analyze-points]').click();
+  await expect(detail.locator('[data-analysis-status]')).toContainText('Обработано 2 из 2');
+  expect(called).toEqual([pointId, await second.getAttribute('data-point-id')]);
+  await expect(first.locator('[data-point-suggestion]')).toContainText('февраля');
+  await expect(second.locator('[data-point-suggestion]')).not.toBeEmpty();
+  await first.locator('[data-point-action=apply]').click();
+  await expect(first.locator('[data-point-feedback]')).toHaveText('Сохранено');
+  const dates = async () => (await (await page.request.get('/api/calendar?to=2027-02-28')).json()).items
+    .filter(item => item.source_id === pointId).map(item => item.starts_at);
+  expect(await dates()).toEqual(['2027-02-08']);
+  await first.getByRole('button', { name: 'Это не для нас' }).click();
+  await expect(active).toHaveCount(1);
+  expect(await dates()).toEqual([]);
+  await second.getByRole('button', { name: 'Неважно' }).click();
+  await expect(hidden.locator('summary')).toContainText('Скрытые (2)');
+  await upload('другое имя.txt');
+  await expect(page.locator('#directive-notice')).toContainText('уже есть');
+  await expect(page.locator('.directive-row').filter({ hasText: number })).toHaveCount(1);
+  await expect(active).toHaveCount(0);
+  await hidden.locator('summary').click();
+  await hidden.locator('[data-point-id]').filter({ hasText: 'по практике' }).getByText('Вернуть').click();
+  await expect(first).toBeVisible();
+  expect(await dates()).toEqual(['2027-02-08']);
+  await first.getByText('Изменить пункт').click();
+  await first.locator('input[name=dueDate]').fill('2027-02-10');
+  await first.getByText('Сохранить пункт').click();
+  await expect(first.locator('[data-point-feedback]')).toHaveText('Сохранено');
+  expect(await dates()).toEqual(['2027-02-10']);
+  expect(await detail.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
+  await upload('изменённое.txt', text + '\n3. Провести заседание.');
+  await expect(page.locator('#directive-create-form [role=alert]')).not.toBeEmpty();
+  await expect(page.locator('#directive-create-form [name=number]')).toHaveValue(number);
+  await page.locator('#directive-modal footer [data-directive-modal-close]').click();
+  await page.locator(`${nav}[data-view="review"]`).click();
+  await page.locator(`[data-review-directive][data-point="${pointId}"][data-analyze]`).click();
+  await expect(detail.locator('[data-analysis-status]')).toContainText('Обработано 1 из 1');
+  expect(called.at(-1)).toBe(pointId);
+
+  const nextNumber = number + '-2';
+  await upload('следующее.txt', 'РАСПОРЯЖЕНИЕ № ' + nextNumber +
+    '\nРАСПОРЯЖАЮСЬ:\n1. Организовать ремонт общежития в течение 5 дней.', nextNumber);
+  await expect(detail.locator('h2')).toContainText(nextNumber);
+  await expect(second).toBeVisible();
+  await detail.locator('[data-analyze-points]').click();
+  const offer = second.locator('[data-point-suggestion]');
+  await expect(offer).toContainText('Неважно');
+  await offer.getByText('Применить срок').click();
+  await expect(second.locator('[data-point-feedback]')).toHaveText('Сохранено');
+  await expect(offer).toContainText('Неважно');
+  await expect(hidden).toBeHidden();
+  await expect(second).toBeVisible();
+});

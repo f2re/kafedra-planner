@@ -143,6 +143,7 @@ function ensureMissingExecutorReview(database, workspaceId, assignmentId, now) {
 
 export function updateAssignmentResponsibility(database, workspaceId, assignmentId, body, {
   actorPersonId = null,
+  partial = false,
   now = new Date().toISOString()
 } = {}) {
   const base = assignmentBase(database, workspaceId, assignmentId);
@@ -153,17 +154,28 @@ export function updateAssignmentResponsibility(database, workspaceId, assignment
   const before = compactState(base, currentRows(database, assignmentId));
 
   database.transaction(() => {
-    database.run(`
-      DELETE FROM assignment_executors
-      WHERE assignment_id = ? AND role IN (${EDITABLE_ROLES.map(() => '?').join(',')})
-    `, assignmentId, ...EDITABLE_ROLES);
-    insertRole(database, assignmentId, requested.executor, 'executor', now);
-    for (const item of requested.coexecutors) insertRole(database, assignmentId, item, 'coexecutor', now);
-    insertRole(database, assignmentId, requested.controller, 'controller', now);
-    for (const item of requested.observers) insertRole(database, assignmentId, item, 'observer', now);
-
-    if (requested.executor) resolveExecutorReviews(database, workspaceId, assignmentId, now, actorPersonId);
-    else ensureMissingExecutorReview(database, workspaceId, assignmentId, now);
+    // Point review only edits specified roles. Unresolved names and other roles
+    // must survive even when they have no matching directory person.
+    const roles = partial
+      ? ['executor', 'controller'].filter((role) => Object.hasOwn(body, role + 'PersonId'))
+      : EDITABLE_ROLES;
+    for (const role of roles) {
+      database.run('DELETE FROM assignment_executors WHERE assignment_id = ? AND role = ?', assignmentId, role);
+      const people = role === 'coexecutor' ? requested.coexecutors
+        : role === 'observer' ? requested.observers : [requested[role]];
+      for (const row of people) insertRole(database, assignmentId, row, role, now);
+    }
+    if (roles.includes('executor')) {
+      if (requested.executor) resolveExecutorReviews(database, workspaceId, assignmentId, now, actorPersonId);
+      else ensureMissingExecutorReview(database, workspaceId, assignmentId, now);
+    }
+    if (requested.controller) {
+      database.run(`
+        UPDATE review_items SET status = 'resolved', resolved_at = ?, resolution_json = ?
+        WHERE workspace_id = ? AND source_kind = 'assignment' AND source_id = ?
+          AND status = 'open' AND issue_code GLOB 'controller_unresolved:*'
+      `, now, JSON.stringify({ action: 'responsibility_updated', actorPersonId }), workspaceId, assignmentId);
+    }
 
     const after = compactState(base, currentRows(database, assignmentId));
     database.run(`

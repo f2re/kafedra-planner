@@ -1,3 +1,6 @@
+import { directivePoints } from './points.mjs';
+import { conflictingDirective, directiveByHash } from './identity.mjs';
+import { visibleAssignmentSql } from '../../work-management/src/visibility.mjs';
 import { newId } from '../../core/src/ids.mjs';
 import { addSearchFragment } from '../../storage/src/search.mjs';
 
@@ -20,7 +23,7 @@ function limitOf(value, fallback = 300, max = 1000) {
 
 function directiveSource(database, workspaceId, documentVersionId) {
   return database.get(`
-    SELECT dv.id AS version_id, dv.document_id, dv.original_name, dv.media_type,
+    SELECT dv.id AS version_id, dv.document_id, dv.blob_sha256, dv.original_name, dv.media_type,
       dv.processing_status, d.title AS document_title
     FROM document_versions dv
     JOIN documents d ON d.id = dv.document_id
@@ -68,7 +71,7 @@ function clearDirectiveIndex(database, workspaceId, directiveId) {
   `, workspaceId, directiveId);
 }
 
-function reindexDirective(database, workspaceId, directiveId) {
+export function reindexDirective(database, workspaceId, directiveId) {
   const directive = database.get(`
     SELECT d.*, dv.document_id AS source_document_id, dv.id AS source_version_id,
       dv.original_name
@@ -151,17 +154,13 @@ export function createDirectiveArchiveEntry(database, {
   if (!cleanTitle) throw new Error('directive_title_required');
   const cleanDate = isoDate(issuedAt);
 
-  const existing = database.get(`
-    SELECT id FROM directives WHERE workspace_id = ? AND source_document_version_id = ?
-  `, workspaceId, documentVersionId);
-  if (existing) {
-    return updateDirectiveArchiveEntry(database, workspaceId, existing.id, {
-      documentNumber, issuedAt: cleanDate, title: cleanTitle, directiveKind, direction, summary, issuerRaw
-    }, now);
-  }
-
-  const id = newId('directive');
-  database.transaction(() => {
+  return database.transaction(() => {
+    const existing = directiveByHash(database, workspaceId, source.blob_sha256);
+    if (existing) return getDirectiveArchiveEntry(database, workspaceId, existing.id);
+    if (conflictingDirective(database, workspaceId, { documentNumber, issuedAt: cleanDate, directiveKind, issuerRaw })) {
+      throw new Error('directive_identity_conflict');
+    }
+    const id = newId('directive');
     database.run(`
       INSERT INTO directives(
         id, workspace_id, source_document_version_id, directive_kind,
@@ -181,8 +180,8 @@ export function createDirectiveArchiveEntry(database, {
       INSERT INTO audit_log(id, workspace_id, actor, action, subject_kind, subject_id, details_json, created_at)
       VALUES (?, ?, 'operator', 'directive.archive_created', 'directive', ?, ?, ?)
     `, newId('audit'), workspaceId, id, JSON.stringify({ documentVersionId, documentNumber: text(documentNumber), issuedAt: cleanDate }), now);
+    return getDirectiveArchiveEntry(database, workspaceId, id);
   });
-  return getDirectiveArchiveEntry(database, workspaceId, id);
 }
 
 export function updateDirectiveArchiveEntry(database, workspaceId, directiveId, body, now = new Date().toISOString()) {
@@ -192,7 +191,7 @@ export function updateDirectiveArchiveEntry(database, workspaceId, directiveId, 
     documentNumber: Object.hasOwn(body, 'documentNumber') ? text(body.documentNumber) : current.document_number,
     issuedAt: Object.hasOwn(body, 'issuedAt') ? isoDate(body.issuedAt) : current.issued_at,
     title: Object.hasOwn(body, 'title') ? text(body.title) : current.title,
-    directiveKind: Object.hasOwn(body, 'directiveKind') ? text(body.directiveKind) : current.directive_kind,
+    directiveKind: Object.hasOwn(body, 'directiveKind') ? text(body.directiveKind) || 'Распоряжение' : current.directive_kind,
     direction: Object.hasOwn(body, 'direction') ? text(body.direction) : current.direction,
     summary: Object.hasOwn(body, 'summary') ? text(body.summary) : current.summary,
     issuerRaw: Object.hasOwn(body, 'issuerRaw') ? text(body.issuerRaw) : current.issuer_raw,
@@ -201,13 +200,18 @@ export function updateDirectiveArchiveEntry(database, workspaceId, directiveId, 
   if (!next.title) throw new Error('directive_title_required');
 
   database.transaction(() => {
+    const identityChanged = next.documentNumber !== current.document_number || next.issuedAt !== current.issued_at
+      || next.directiveKind !== current.directive_kind || next.issuerRaw !== current.issuer_raw;
+    if (identityChanged && conflictingDirective(database, workspaceId, next, directiveId)) {
+      throw new Error('directive_identity_conflict');
+    }
     database.run(`
       UPDATE directives SET
         document_number = ?, issued_at = ?, title = ?, directive_kind = ?, direction = ?,
         summary = ?, issuer_raw = ?, status = ?, updated_at = ?
       WHERE workspace_id = ? AND id = ?
     `,
-    next.documentNumber, next.issuedAt, next.title, next.directiveKind || 'Распоряжение',
+    next.documentNumber, next.issuedAt, next.title, next.directiveKind,
     next.direction || 'organizational', next.summary, next.issuerRaw, next.status || 'active',
     now, workspaceId, directiveId);
     const directive = database.get('SELECT * FROM directives WHERE id = ?', directiveId);
@@ -273,7 +277,7 @@ export function listDirectiveArchive(database, workspaceId, filters = {}) {
   const rows = database.all(`
     SELECT d.*, dv.document_id AS source_document_id, dv.original_name,
       dv.processing_status AS source_processing_status,
-      (SELECT COUNT(*) FROM assignments a WHERE a.directive_id = d.id) AS assignment_count,
+      (SELECT COUNT(*) FROM assignments a WHERE a.directive_id = d.id AND ${visibleAssignmentSql}) AS assignment_count,
       (SELECT COUNT(*) FROM directive_report_materials drm WHERE drm.directive_id = d.id) AS direct_material_count,
       (SELECT COUNT(*) FROM assignments a JOIN assignment_evidence ae ON ae.assignment_id = a.id WHERE a.directive_id = d.id) AS assignment_material_count,
       (SELECT MAX(COALESCE(drm.material_date, substr(drm.created_at, 1, 10))) FROM directive_report_materials drm WHERE drm.directive_id = d.id) AS last_material_date
@@ -354,14 +358,7 @@ export function getDirectiveArchiveEntry(database, workspaceId, directiveId) {
     WHERE d.workspace_id = ? AND d.id = ?
   `, workspaceId, directiveId);
   if (!directive) return null;
-  const assignments = database.all(`
-    SELECT a.id, a.source_item_no, a.title, a.instruction_text, a.due_date, a.status,
-      a.report_required,
-      (SELECT COUNT(*) FROM assignment_evidence ae WHERE ae.assignment_id = a.id) AS report_count
-    FROM assignments a
-    WHERE a.workspace_id = ? AND a.directive_id = ?
-    ORDER BY CASE WHEN a.source_item_no GLOB '[0-9]*' THEN CAST(a.source_item_no AS INTEGER) ELSE 999999 END, a.created_at
-  `, workspaceId, directiveId);
+  const assignments = directivePoints(database, workspaceId, directiveId);
   const materials = [...directMaterials(database, workspaceId, directiveId), ...assignmentMaterials(database, workspaceId, directiveId)]
     .sort((a, b) => String(b.material_date || b.created_at || '').localeCompare(String(a.material_date || a.created_at || '')));
   return {

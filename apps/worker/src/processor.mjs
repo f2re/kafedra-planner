@@ -233,10 +233,12 @@ export async function processDocumentJob(database, payload, logger, config) {
 
     const requestedPlanTemplate = payload.requestedType === 'plan_template' || version.document_type === 'plan_template';
     const requestedProtocol = payload.requestedType === 'protocol';
-    const isProtocol = !requestedPlanTemplate && (requestedProtocol || (Boolean(text) && looksLikeDepartmentProtocol(text)));
-    const protocolResult = isProtocol ? extractDepartmentProtocol(text || '') : null;
     const requestedDirective = ['directive', 'order', 'decree'].includes(payload.requestedType);
-    const isDirective = !requestedPlanTemplate && Boolean(text) && !isProtocol && (requestedDirective || looksLikeDirective(text));
+    const isProtocol = !requestedPlanTemplate && !requestedDirective
+      && (requestedProtocol || (Boolean(text) && looksLikeDepartmentProtocol(text)));
+    const protocolResult = isProtocol ? extractDepartmentProtocol(text || '') : null;
+    const isDirective = !requestedPlanTemplate && payload.requestedType !== 'directive_report_material'
+      && Boolean(text) && !isProtocol && (requestedDirective || looksLikeDirective(text));
     const directiveResult = isDirective
       ? extractDirective(text, { requestedType: requestedDirective ? payload.requestedType : null })
       : null;
@@ -318,6 +320,13 @@ export async function processDocumentJob(database, payload, logger, config) {
           documentTitle: version.title,
           result: directiveResult
         });
+        if (persistedDirective.identityConflict) {
+          finalStatus = 'needs_review';
+          insertReview(database, version.workspace_id, version.id, 'directive_identity_conflict',
+            'У распоряжения совпали реквизиты',
+            'Файл сохранён. Уже есть другой файл с таким же видом, номером и датой. Новых поручений и событий не создано.',
+            'Сверьте реквизиты и издателя в архиве распоряжений.');
+        }
       } else if (isPlan) {
         persistedPlan = persistPlan(database, {
           workspaceId: version.workspace_id,
@@ -391,7 +400,9 @@ export async function processDocumentJob(database, payload, logger, config) {
           id: persistedDirective?.id || null,
           kind: directiveResult.kind,
           documentNumber: directiveResult.documentNumber,
-          assignmentCount: directiveResult.assignments.length
+          assignmentCount: persistedDirective?.assignments?.length || 0,
+          duplicate: Boolean(persistedDirective?.duplicate),
+          identityConflict: Boolean(persistedDirective?.identityConflict)
         } : null,
         plan: planResult ? {
           id: persistedPlan?.id || null,

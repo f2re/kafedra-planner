@@ -47,7 +47,7 @@ test('pull request keeps one complete project check and main push repeats only s
   }
 });
 
-test('plan browser regression is conditional, uses exact PR head and runs only the focused desktop/mobile spec', async () => {
+test('browser regression runs the applicable plan and directive specs together on the exact PR head', async () => {
   const source = await read('.github/workflows/ci.yml');
   const quality = source.split('  quality:\n')[1].split('\n  post-merge-smoke:')[0];
   const postMerge = source.split('  post-merge-smoke:\n')[1];
@@ -55,7 +55,7 @@ test('plan browser regression is conditional, uses exact PR head and runs only t
   assert.match(quality, /fetch-depth: 0/u);
   assert.match(quality, /PR_BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/u);
   assert.match(quality, /git diff --name-only -z "\$PR_BASE_SHA" "\$SOURCE_SHA" --/u);
-  assert.match(quality, /if \[\[ "\$EVENT_NAME" == workflow_dispatch \]\]; then\n\s+required=true/u);
+  assert.match(quality, /if \[\[ "\$EVENT_NAME" == workflow_dispatch \]\]; then\n\s+plans=true\n\s+directives=true/u);
   assert.match(quality, /packages\/plans\/\*/u);
   assert.match(quality, /packages\/storage\/\*/u);
   assert.match(quality, /packages\/auth\/\*/u);
@@ -63,15 +63,18 @@ test('plan browser regression is conditional, uses exact PR head and runs only t
   assert.match(quality, /apps\/api\/src\/access-router\.mjs/u);
   assert.match(quality, /migrations\/\*\.sql/u);
   assert.match(quality, /apps\/worker\/src\/\*/u);
-  const condition = "if: steps.plan_browser.outputs.required == 'true'";
+  const condition = "if: steps.browser.outputs.specs != ''";
   assert.equal(occurrences(quality, condition), 2, 'install and browser run share the path condition');
-  assert.match(quality, /if: steps\.plan_browser\.outputs\.required == 'true'\n\s+run: \.\/node_modules\/\.bin\/playwright install --with-deps chromium/u);
-  assert.match(quality, /if: steps\.plan_browser\.outputs\.required == 'true'\n\s+run: \.\/node_modules\/\.bin\/playwright test tests\/browser\/plan-collection\.spec\.mjs --project=desktop --project=mobile/u);
+  assert.match(quality, /if: steps\.browser\.outputs\.specs != ''\n\s+run: \.\/node_modules\/\.bin\/playwright install --with-deps chromium/u);
+  assert.ok(quality.includes('if [[ "$plans" == true ]]; then specs+=(tests/browser/plan-collection.spec.mjs); fi'));
+  assert.ok(quality.includes('if [[ "$directives" == true ]]; then specs+=(tests/browser/directive-archive.spec.mjs); fi'));
+  assert.ok(quality.includes('public/directive-*'));
+  assert.ok(quality.includes('./node_modules/.bin/playwright test "${specs[@]}" --project=desktop --project=mobile'));
   assert.equal(occurrences(quality, './node_modules/.bin/playwright test '), 1);
-  assert.match(quality, /if: always\(\) && steps\.plan_browser\.outputs\.required == 'true'/u);
+  assert.match(quality, /if: always\(\) && steps\.browser\.outputs\.specs != ''/u);
   assert.match(quality, /actions\/upload-artifact@v4/u);
   assert.doesNotMatch(quality, /npm run test:browser|npx playwright|tests\/browser\/(?:search|meeting|protocol)[^\s]*\.spec/u);
-  assert.doesNotMatch(postMerge, /playwright|plan_browser|upload-artifact/u);
+  assert.doesNotMatch(postMerge, /playwright|browser|upload-artifact/u);
 });
 
 test('specialized browser workflows are manual diagnostics', async () => {

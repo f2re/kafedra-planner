@@ -90,7 +90,7 @@
 | D1 | index, app, ux-base, action-center/registry, search, preferences, calendar-start, dom/view bridges, общие CSS | Оболочка, общие окна/инспекторы, навигация, календарь, поиск, геометрия |
 | D2 | plans, manual-plans, plan-source-rows, calendar-plan, plan-fact, lifecycle | Планы, исходные строки, выполнение, генерация, архивы и отчётная проекция |
 | D3 | meetings-*, meeting-template-*, protocol-* | Заседания, повестка, переносы, импорт протоколов и выпуск документов |
-| D4 | work, standalone-assignment, periodic, directive-archive, supporting-documents, structure-next, preview, template-binding, upload | Документы, структура и извлечение, поручения, материалы и распоряжения |
+| D4 | work, standalone-assignment, periodic, directive-archive, directive-points, supporting-documents, structure-next, preview, template-binding, upload | Документы, структура и извлечение, поручения, материалы и распоряжения |
 | D5 | science-*, reports-science, report-match-refresh | Научный реестр, импорт, жизненный цикл, отчёты и сопоставление |
 | D6 | academic-performance-* | Ведомости, сопоставление, дисциплины, история и сводки |
 | D7 | auth, admin, organization, docomator, notification-delivery | Вход, доступ, оргструктура, интеграции и доставка |

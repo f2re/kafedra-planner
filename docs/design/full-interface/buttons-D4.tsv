@@ -1,27 +1,30 @@
 id	source	context	label	acceptance	status
-UI-ec6e676752	public/directive-archive-next.js:100:20	ensureDirectiveArchiveUi	динамическая подпись	C01	запланировано
-UI-1394e69115	public/directive-archive-next.js:109:20	ensureDirectiveArchiveUi	динамическая подпись	C01	запланировано
-UI-1cb965c9ab	public/directive-archive-next.js:126:13	ensureDirectiveArchiveUi	Добавить распоряжение	C01	запланировано
-UI-0259f7e4f8	public/directive-archive-next.js:136:11	ensureDirectiveArchiveUi	Сбросить	C01	запланировано
-UI-322ad6377b	public/directive-archive-next.js:146:11	ensureDirectiveArchiveUi	Список	C01	запланировано
-UI-62ffb59322	public/directive-archive-next.js:147:11	ensureDirectiveArchiveUi	Календарь	C01	запланировано
-UI-625bd1dd21	public/directive-archive-next.js:256:5	renderDirectiveList / callback@255	{dynamic} {dynamic} {dynamic} {dynamic} {dynamic}	C01	запланировано
-UI-00f06b5a94	public/directive-archive-next.js:286:23	materialCard	Убрать	C02	запланировано
-UI-96b436836e	public/directive-archive-next.js:323:9	renderDirectiveDetail	Изменить	C01	запланировано
-UI-92583902a2	public/directive-archive-next.js:335:123	renderDirectiveDetail	Добавить материал	C01	запланировано
-UI-5a7647babe	public/directive-archive-next.js:380:44	renderDirectiveCalendar / callback@380	{dynamic} · {dynamic}	C01	запланировано
-UI-59b1fb8a91	public/directive-archive-next.js:386:83	renderDirectiveCalendar	‹	C01	запланировано
-UI-7b3bd2b7da	public/directive-archive-next.js:386:163	renderDirectiveCalendar	Сегодня	C01	запланировано
-UI-877db298ce	public/directive-archive-next.js:386:255	renderDirectiveCalendar	›	C01	запланировано
-UI-07d8c32712	public/directive-archive-next.js:420:101	openAddDirective	×	C01	запланировано
-UI-1571c98769	public/directive-archive-next.js:431:13	openAddDirective	Отмена	C01	запланировано
-UI-6112b9c3f0	public/directive-archive-next.js:431:102	openAddDirective	Сохранить распоряжение	C01	запланировано
-UI-07f0c4fdd1	public/directive-archive-next.js:442:100	openEditDirective	×	C01	запланировано
-UI-59bf45c8d3	public/directive-archive-next.js:452:13	openEditDirective	Отмена	C01	запланировано
-UI-243200a1b4	public/directive-archive-next.js:452:102	openEditDirective	Сохранить изменения	C01	запланировано
-UI-cc3d165449	public/directive-archive-next.js:462:128	openAddMaterial	×	C01	запланировано
-UI-5d2d4f451f	public/directive-archive-next.js:471:13	openAddMaterial	Отмена	C01	запланировано
-UI-92c204680e	public/directive-archive-next.js:471:102	openAddMaterial	Прикрепить материал	C01	запланировано
+UI-a0bd1e3f7c	public/directive-archive-next.js:107:20	ensureDirectiveArchiveUi	динамическая подпись	C01	запланировано
+UI-1ca9e8029c	public/directive-archive-next.js:116:20	ensureDirectiveArchiveUi	динамическая подпись	C01	запланировано
+UI-b099047f9f	public/directive-archive-next.js:133:13	ensureDirectiveArchiveUi	Добавить распоряжение	C01	запланировано
+UI-5a96c3dfcb	public/directive-archive-next.js:143:11	ensureDirectiveArchiveUi	Сбросить	C01	запланировано
+UI-704796e69b	public/directive-archive-next.js:153:11	ensureDirectiveArchiveUi	Список	C01	запланировано
+UI-f724274d60	public/directive-archive-next.js:154:11	ensureDirectiveArchiveUi	Календарь	C01	запланировано
+UI-031874a77d	public/directive-archive-next.js:270:5	renderDirectiveList / callback@269	{dynamic} {dynamic} {dynamic} {dynamic} {dynamic}	C01	запланировано
+UI-8be87cd7ba	public/directive-archive-next.js:327:66	materialCard	Убрать	C02	запланировано
+UI-7f9b6ef847	public/directive-archive-next.js:353:27	renderDirectiveDetail	Изменить	C01	запланировано
+UI-42e431c200	public/directive-archive-next.js:366:141	renderDirectiveDetail	Добавить материал	C01	запланировано
+UI-5c92ff9be7	public/directive-archive-next.js:411:44	renderDirectiveCalendar / callback@411	{dynamic} · {dynamic}	C01	запланировано
+UI-3716d2ba97	public/directive-archive-next.js:420:83	renderDirectiveCalendar	‹	C01	запланировано
+UI-e25f751352	public/directive-archive-next.js:420:163	renderDirectiveCalendar	Сегодня	C01	запланировано
+UI-afa7b5d465	public/directive-archive-next.js:420:255	renderDirectiveCalendar	›	C01	запланировано
+UI-a807879db0	public/directive-archive-next.js:452:101	openAddDirective	×	C01	запланировано
+UI-5a0f20f6f5	public/directive-archive-next.js:464:13	openAddDirective	Отмена	C01	запланировано
+UI-b54f1ba7be	public/directive-archive-next.js:464:102	openAddDirective	Сохранить распоряжение	C01	запланировано
+UI-adca2ecd0a	public/directive-archive-next.js:475:100	openEditDirective	×	C01	запланировано
+UI-a2cae1f405	public/directive-archive-next.js:486:13	openEditDirective	Отмена	C01	запланировано
+UI-e439dfaf7b	public/directive-archive-next.js:486:102	openEditDirective	Сохранить изменения	C01	запланировано
+UI-ab1a85fb30	public/directive-archive-next.js:496:128	openAddMaterial	×	C01	запланировано
+UI-2140c50c0f	public/directive-archive-next.js:505:13	openAddMaterial	Отмена	C01	запланировано
+UI-ca3a357151	public/directive-archive-next.js:505:102	openAddMaterial	Прикрепить материал	C01	запланировано
+UI-291cbb322d	public/directive-points.js:6:11	button	{dynamic}	C01	запланировано
+UI-f142983c94	public/directive-points.js:29:7	mountDirectivePoints	Разобрать пункты с ИИ	C01	запланировано
+UI-e6866f1e93	public/directive-points.js:147:11	edit	Сохранить пункт	C01	запланировано
 UI-599b3525f0	public/periodic-completion-next.js:61:5	renderAction	{dynamic}	C01	запланировано
 UI-db3e66c896	public/preview-next.js:75:7	renderPreview	Сопроводительные	C01	запланировано
 UI-2c59213195	public/standalone-assignment-next.js:111:13	progressActions	Вернуть в работу	C01	запланировано

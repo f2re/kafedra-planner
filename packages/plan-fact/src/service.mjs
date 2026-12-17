@@ -1,4 +1,5 @@
 import { newId } from '../../core/src/ids.mjs';
+import { visibleAssignmentSql } from '../../work-management/src/visibility.mjs';
 import { extractPlanMetrics, extractReportFacts, looksLikeReportFacts, normalizeMetricName } from '../../reports/src/facts.mjs';
 
 function parseJson(value, fallback) {
@@ -338,7 +339,7 @@ function periodicPlanFact(row, now) {
 }
 
 export function listPlanFact(database, workspaceId, filters = {}, now = new Date()) {
-  const assignmentClauses = ['a.workspace_id = ?'];
+  const assignmentClauses = ['a.workspace_id = ?', visibleAssignmentSql];
   const assignmentParams = [workspaceId];
   if (filters.from) { assignmentClauses.push('a.due_date >= ?'); assignmentParams.push(filters.from); }
   if (filters.to) { assignmentClauses.push('a.due_date <= ?'); assignmentParams.push(filters.to); }

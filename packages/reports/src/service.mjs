@@ -1,4 +1,5 @@
 import { newId } from '../../core/src/ids.mjs';
+import { visibleAssignmentSql } from '../../work-management/src/visibility.mjs';
 import {
   ensureAssignmentPlanMetrics,
   ensureReportFactExtraction
@@ -27,6 +28,7 @@ function assignmentCandidates(database, workspaceId) {
     LEFT JOIN directives d ON d.id = a.directive_id
     WHERE a.workspace_id = ?
       AND a.status NOT IN ('completed', 'cancelled')
+      AND ${visibleAssignmentSql}
     ORDER BY COALESCE(a.due_date, '9999-12-31'), a.created_at
     LIMIT 2000
   `, workspaceId).map((row) => ({
@@ -87,7 +89,7 @@ export function generateReportMatchCandidates(database, workspaceId, documentVer
 }
 
 export function listReportMatches(database, workspaceId, filters = {}) {
-  const clauses = ['rm.workspace_id = ?'];
+  const clauses = ['rm.workspace_id = ?', `(rm.status <> 'suggested' OR ${visibleAssignmentSql})`];
   const params = [workspaceId];
   if (filters.documentVersionId) { clauses.push('rm.document_version_id = ?'); params.push(filters.documentVersionId); }
   if (filters.documentId) {

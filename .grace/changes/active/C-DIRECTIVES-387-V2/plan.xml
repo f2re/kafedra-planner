@@ -1,0 +1,21 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-DIRECTIVES-387-V2>
+    <IntentSummary>Protect directive intake and support review of the extracted assignments in the archive.</IntentSummary>
+    <BaselineAssertions><MustExist><Value>packages/directive-archive/src/service.mjs</Value></MustExist><MustExist><Value>migrations/033_event_templates.sql</Value></MustExist></BaselineAssertions>
+    <TargetAssertions><MustExist><Value>migrations/034_directive_points.sql</Value></MustExist><MustExist><Value>tests/directive-points.test.mjs</Value></MustExist><MustVerify><Module>M-API</Module></MustVerify><MustVerify><Module>M-WORKER</Module></MustVerify><MustVerify><Module>M-DATABASE</Module></MustVerify><MustVerify><Module>M-BACKUP</Module></MustVerify><MustVerify><Module>M-CI-GATE</Module></MustVerify></TargetAssertions>
+    <DurableScope><GraphAnchors><M-API /><M-WORKER /><M-DATABASE /><M-BACKUP /><M-CI-GATE /></GraphAnchors><VerificationAnchors><V-M-API /><V-M-WORKER /><V-M-DATABASE /><V-M-BACKUP /><V-M-CI-GATE /></VerificationAnchors><ContextArtifacts><ContextArtifact>principles.xml</ContextArtifact><ContextArtifact>technology.xml</ContextArtifact></ContextArtifacts></DurableScope>
+    <ObservedWriteScope>
+      <File>.github/workflows/ci.yml</File>
+      <Glob>.grace/changes/active/C-DIRECTIVES-387-V2/**</Glob><Glob>.grace/changes/archive/C-RELEASE-385/**</Glob>
+      <File>migrations/034_directive_points.sql</File><Glob>packages/directive-archive/src/**</Glob><Glob>packages/work-management/src/**</Glob><Glob>packages/ai/src/directive*</Glob><Glob>packages/calendar/src/**</Glob><Glob>packages/plan-fact/src/**</Glob><Glob>packages/notifications/src/**</Glob><Glob>packages/storage/src/**</Glob><Glob>packages/backup/src/**</Glob><Glob>packages/reports/src/**</Glob><Glob>packages/access-control/src/**</Glob><Glob>packages/lifecycle/src/**</Glob>
+      <Glob>apps/api/src/**</Glob><Glob>apps/worker/src/**</Glob><Glob>public/directive*</Glob><Glob>public/work*.js</Glob><File>public/app.js</File><File>public/document-analysis.js</File><Glob>public/assistant*.js</Glob><Glob>tests/**</Glob><Glob>docs/**</Glob><File>README.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>kafedra-flow-intake and kafedra-design</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Use existing archive card for intake and exception review. No motion. Keep source and corrections distinct.</Criterion></AcceptanceCriteria><Verification><Command>Inspect both routes and projections</Command></Verification></T-001>
+      <T-002><Title>kafedra-data</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Transactionally deduplicate intake, persist point classification and respect it in working projections. Preserve data on upgrade and rollback.</Criterion></AcceptanceCriteria><Verification><Command>Migration, recovery, directive and worker tests</Command></Verification></T-002>
+      <T-003><Title>kafedra-feature</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Scoped suggestions with and without local model, explicit changes, recover from failures, one result per point.</Criterion></AcceptanceCriteria><Verification><Command>API and local completion tests</Command></Verification></T-003>
+      <T-004><Title>kafedra-tests and kafedra-design-audit</Title><DependsOn><T-002 /><T-003 /></DependsOn><AcceptanceCriteria><Criterion>Verify desktop and mobile intake, review, partial success, undo and access boundaries.</Criterion></AcceptanceCriteria><Verification><Command>Targeted Playwright and exact-head CI with GRACE final scope</Command></Verification></T-004>
+      <T-005><Title>kafedra-tests and CI</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Run the directive browser regression only on affected changes or manual diagnostics. Keep one browser process for the selected scenarios.</Criterion></AcceptanceCriteria><Verification><Command>CI contract test and browser run on PR head</Command></Verification></T-005>
+    </ImplementationPlan>
+  </C-DIRECTIVES-387-V2>
+</GraceChangePlan>

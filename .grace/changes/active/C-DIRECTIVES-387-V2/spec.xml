@@ -1,0 +1,17 @@
+<GraceChangeSpec graceVersion="4.0" status="approved">
+  <C-DIRECTIVES-387-V2>
+    <Summary>One directive per intake with reversible point review and local recommendations.</Summary>
+    <Problem>Independent uploads duplicate calendar dates. Pre-created entries suppress extraction. There is no actionable analysis for each point.</Problem>
+    <Goals><Goal>Reuse the right source, populate its points exactly once and keep irrelevant items out of current work.</Goal><Goal>Use visible past decisions and optional local inference to suggest relevance, people and dates under operator control.</Goal></Goals>
+    <Constraints><Constraint>Supersedes the local C-DIRECTIVES-387 proposal before publication. Required acceptance now includes path-selected directive Playwright coverage on hosted Chromium through existing project CI. Local Chromium is unavailable. No new workflows.</Constraint><Constraint>Issue 387, main 692708fd84e65bc9ee22ee288819efc0117cc2ba. Preserve prior migrations, ACL, source versions, evidence, completion and material links. Add migration 034. No remote document export or irreversible deduplication.</Constraint><Constraint>Archive C-RELEASE-385 by terminal status only.</Constraint></Constraints>
+    <NonGoals><NonGoal>Training foundation model weights, automatic assignment based on a guess, new deployment or release.</NonGoal></NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>One pinned browser installation runs only relevant specs in project CI. Preserve plan selection, a single run per spec and post-merge smoke.</Criterion>
+      <Criterion>Retry and concurrent intake do not duplicate archive, tasks or calendar. Distinct directives on one day survive. Conflicting content is explicit. Worker populates archived sources once.</Criterion>
+      <Criterion>Editor can mark and restore points without changing completion or evidence. Active projections respect visibility. Decisions survive upgrade and restore.</Criterion>
+      <Criterion>One action covers all visible points, shows progress and partial results even offline. Only explicit decisions inform future suggestions, within the permission boundary. User can correct and apply them on desktop and mobile.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-API /><M-WORKER /><M-DATABASE /><M-BACKUP /><M-CI-GATE /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>npm run check</ExpectedCommand><ExpectedCommand>npm test</ExpectedCommand><ExpectedCommand>npm run smoke</ExpectedCommand><ExpectedEvidence>Targeted Playwright, API and inference regressions, upgrade and recovery, GRACE final scope, project CI.</ExpectedEvidence></VerificationIntent>
+  </C-DIRECTIVES-387-V2>
+</GraceChangeSpec>

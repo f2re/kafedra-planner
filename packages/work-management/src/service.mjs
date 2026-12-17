@@ -1,3 +1,7 @@
+import { extractDirective } from './extractor.mjs';
+import { visibleAssignmentSql } from './visibility.mjs';
+import { conflictingDirective, directiveByHash } from '../../directive-archive/src/identity.mjs';
+import { reindexDirective } from '../../directive-archive/src/service.mjs';
 import { newId } from '../../core/src/ids.mjs';
 import { addSearchFragment } from '../../storage/src/search.mjs';
 
@@ -155,19 +159,61 @@ function persistExecutor(database, workspaceId, assignmentId, raw, role, now) {
   return person;
 }
 
-export function persistDirective(database, {
+// Older archive cards could be created before the worker ran. Use only the
+// saved version's extracted text, never the contents of a later upload.
+export function materializeDirectivePoints(database, workspaceId, directiveId) {
+  return database.transaction(() => {
+    const row = database.get(`
+      SELECT d.title, dv.id, dv.extracted_text
+      FROM directives d
+      JOIN document_versions dv ON dv.id = d.source_document_version_id
+      JOIN documents doc ON doc.id = dv.document_id AND doc.workspace_id = d.workspace_id
+      WHERE d.workspace_id = ? AND d.id = ? AND d.status = 'active'
+        AND doc.lifecycle_status = 'active' AND dv.processing_status IN ('processed','needs_review')
+        AND NOT EXISTS (SELECT 1 FROM assignments WHERE directive_id = d.id)
+    `, workspaceId, directiveId);
+    if (!row?.extracted_text) return 0;
+    const directive = saveDirective(database, {
+      workspaceId, documentVersionId: row.id, documentTitle: row.title,
+      result: extractDirective(row.extracted_text)
+    });
+    return directive.assignments?.length || 0;
+  });
+}
+
+export function persistDirective(database, input) {
+  return database.transaction(() => saveDirective(database, input));
+}
+
+function saveDirective(database, {
   workspaceId,
   documentVersionId,
   documentTitle,
   result,
   now = new Date().toISOString()
 }) {
-  const existing = database.get(`
-    SELECT * FROM directives WHERE workspace_id = ? AND source_document_version_id = ?
-  `, workspaceId, documentVersionId);
-  if (existing) return getDirective(database, workspaceId, existing.id);
-
-  const directiveId = newId('directive');
+  const source = database.get(`
+    SELECT dv.blob_sha256 FROM document_versions dv JOIN documents doc ON doc.id = dv.document_id
+    WHERE dv.id = ? AND doc.workspace_id = ?
+  `, documentVersionId, workspaceId);
+  if (!source) throw new Error('directive_source_not_found');
+  const existing = directiveByHash(database, workspaceId, source.blob_sha256);
+  // A generic upload has its own version and ACL. Never return another
+  // version's directive id or assignments via this version's extraction run.
+  if (existing && existing.version_id !== documentVersionId) return { duplicate: true };
+  const directiveId = existing?.id || newId('directive');
+  if (existing) {
+    const current = database.get('SELECT * FROM directives WHERE id = ?', directiveId);
+    if (current.status !== 'active' || database.get('SELECT 1 FROM assignments WHERE directive_id = ?', directiveId)) {
+      return getDirective(database, workspaceId, directiveId);
+    }
+    result = {
+      ...result, documentNumber: current.document_number, issuedAt: current.issued_at, direction: current.direction
+    };
+  } else {
+    if (conflictingDirective(database, workspaceId, { ...result, directiveKind: result.kind })) {
+      return { identityConflict: true };
+    }
     database.run(`
       INSERT INTO directives(
         id, workspace_id, source_document_version_id, directive_kind,
@@ -184,88 +230,91 @@ export function persistDirective(database, {
     addFacet(database, workspaceId, 'directive', directiveId, 'direction', result.direction, now);
     addFacet(database, workspaceId, 'directive', directiveId, 'kind', result.kind, now);
     addFacet(database, workspaceId, 'directive', directiveId, 'issuer', result.issuerRaw, now);
+  }
+
+  saveAssignments(database, workspaceId, directiveId, documentVersionId, result, now);
+  reindexDirective(database, workspaceId, directiveId);
+  return getDirective(database, workspaceId, directiveId);
+}
+
+function saveAssignments(database, workspaceId, directiveId, documentVersionId, result, now) {
+  for (const item of result.assignments || []) {
+    const assignmentId = newId('assignment');
+    database.run(`
+      INSERT INTO assignments(
+        id, workspace_id, directive_id, source_item_no, title, instruction_text,
+        starts_at, due_date, direction, priority, status, expected_result,
+        report_required, confidence, evidence_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)
+    `, assignmentId, workspaceId, directiveId, item.itemNo || null, item.title,
+    item.instructionText, result.issuedAt || null, item.dueDate || null,
+    item.direction || result.direction || 'organizational', item.priority || 'normal',
+    item.expectedResult || null, item.reportRequired === false ? 0 : 1,
+    item.confidence || 0, JSON.stringify(item.evidence || {}), now, now);
+
+    if (item.executorRaw) {
+      persistExecutor(database, workspaceId, assignmentId, item.executorRaw, 'executor', now);
+    } else {
+      review(database, workspaceId, 'assignment', assignmentId, 'executor_missing',
+        'У поручения не определён основной исполнитель', item.instructionText,
+        'Укажите исполнителя; поручение уже сохранено и не потеряется.',
+        { directiveId, sourceItemNo: item.itemNo }, now);
+    }
+    for (const raw of item.coexecutorRaws || []) {
+      persistExecutor(database, workspaceId, assignmentId, raw, 'coexecutor', now);
+    }
+    persistExecutor(database, workspaceId, assignmentId, item.controllerRaw, 'controller', now);
+    addFacet(database, workspaceId, 'assignment', assignmentId, 'date', item.dueDate, now);
+    addFacet(database, workspaceId, 'assignment', assignmentId, 'direction', item.direction || result.direction, now);
+    addFacet(database, workspaceId, 'assignment', assignmentId, 'status', 'open', now);
+    addFacet(database, workspaceId, 'assignment', assignmentId, 'document_number', result.documentNumber, now);
     addSearchFragment(database, {
       workspaceId,
-      sourceKind: 'directive',
-      sourceId: directiveId,
+      sourceKind: 'assignment',
+      sourceId: assignmentId,
       documentVersionId,
-      title: `${result.kind || 'document'} ${result.documentNumber ? `№ ${result.documentNumber}` : ''} · ${result.title || documentTitle}`.trim(),
-      content: [result.title, result.summary, result.issuerRaw, ...(result.assignments || []).map((item) => item.instructionText)].filter(Boolean).join('\n'),
-      locator: { kind: 'directive', directiveId }
+      title: item.title,
+      content: [
+        item.instructionText,
+        item.executorRaw,
+        ...(item.coexecutorRaws || []),
+        item.controllerRaw,
+        item.expectedResult
+      ].filter(Boolean).join('\n'),
+      locator: item.evidence?.locator || {}
     });
 
-    for (const item of result.assignments || []) {
-      const assignmentId = newId('assignment');
+    if (item.dueDate) {
       database.run(`
-        INSERT INTO assignments(
-          id, workspace_id, directive_id, source_item_no, title, instruction_text,
-          starts_at, due_date, direction, priority, status, expected_result,
-          report_required, confidence, evidence_json, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)
-      `, assignmentId, workspaceId, directiveId, item.itemNo || null, item.title,
-      item.instructionText, result.issuedAt || null, item.dueDate || null,
-      item.direction || result.direction || 'organizational', item.priority || 'normal',
-      item.expectedResult || null, item.reportRequired === false ? 0 : 1,
-      item.confidence || 0, JSON.stringify(item.evidence || {}), now, now);
-
-      if (item.executorRaw) {
-        persistExecutor(database, workspaceId, assignmentId, item.executorRaw, 'executor', now);
-      } else {
-        review(database, workspaceId, 'assignment', assignmentId, 'executor_missing',
-          'У поручения не определён основной исполнитель', item.instructionText,
-          'Укажите исполнителя; поручение уже сохранено и не потеряется.',
-          { directiveId, sourceItemNo: item.itemNo }, now);
-      }
-      for (const raw of item.coexecutorRaws || []) {
-        persistExecutor(database, workspaceId, assignmentId, raw, 'coexecutor', now);
-      }
-      persistExecutor(database, workspaceId, assignmentId, item.controllerRaw, 'controller', now);
-      addFacet(database, workspaceId, 'assignment', assignmentId, 'date', item.dueDate, now);
-      addFacet(database, workspaceId, 'assignment', assignmentId, 'direction', item.direction || result.direction, now);
-      addFacet(database, workspaceId, 'assignment', assignmentId, 'status', 'open', now);
-      addFacet(database, workspaceId, 'assignment', assignmentId, 'document_number', result.documentNumber, now);
-      addSearchFragment(database, {
-        workspaceId,
-        sourceKind: 'assignment',
-        sourceId: assignmentId,
-        documentVersionId,
-        title: item.title,
-        content: [
-          item.instructionText,
-          item.executorRaw,
-          ...(item.coexecutorRaws || []),
-          item.controllerRaw,
-          item.expectedResult
-        ].filter(Boolean).join('\n'),
-        locator: item.evidence?.locator || {}
-      });
-
-      if (item.dueDate) {
-        database.run(`
-          INSERT OR IGNORE INTO calendar_items(
-            id, workspace_id, source_kind, source_id, title, starts_at, ends_at,
-            all_day, category, importance, status, description, item_kind,
-            reminder_minutes, completed_at, revision, created_at, updated_at
-          ) VALUES (?, ?, 'assignment', ?, ?, ?, NULL, 1, ?, ?, 'open', ?, 'task', 10080, NULL, 1, ?, ?)
-        `, newId('cal'), workspaceId, assignmentId, item.title, item.dueDate,
-        categoryFor(item.direction || result.direction), item.priority || 'normal',
-        item.instructionText, now, now);
-      } else {
-        review(database, workspaceId, 'assignment', assignmentId, 'due_date_missing',
-          'У поручения не определён срок', item.instructionText,
-          'Укажите контрольный срок; поручение уже сохранено и не потеряется.',
-          { directiveId, sourceItemNo: item.itemNo }, now);
-      }
+        INSERT OR IGNORE INTO calendar_items(
+          id, workspace_id, source_kind, source_id, title, starts_at, ends_at,
+          all_day, category, importance, status, description, item_kind,
+          reminder_minutes, completed_at, revision, created_at, updated_at
+        ) VALUES (?, ?, 'assignment', ?, ?, ?, NULL, 1, ?, ?, 'open', ?, 'task', 10080, NULL, 1, ?, ?)
+      `, newId('cal'), workspaceId, assignmentId, item.title, item.dueDate,
+      categoryFor(item.direction || result.direction), item.priority || 'normal',
+      item.instructionText, now, now);
+    } else {
+      review(database, workspaceId, 'assignment', assignmentId, 'due_date_missing',
+        'У поручения не определён срок', item.instructionText,
+        'Укажите контрольный срок; поручение уже сохранено и не потеряется.',
+        { directiveId, sourceItemNo: item.itemNo }, now);
     }
+  }
 
-    if (!(result.assignments || []).length) {
-      review(database, workspaceId, 'document_version', documentVersionId, 'directive_assignments_missing',
-        'В распорядительном документе не найдены поручения',
-        'Номер и дата документа сохранены, но распорядительные пункты не распознаны.',
-        'Откройте документ и добавьте поручения вручную либо настройте шаблон.',
-        { directiveId }, now);
-    }
-  return getDirective(database, workspaceId, directiveId);
+  if (!(result.assignments || []).length) {
+    review(database, workspaceId, 'document_version', documentVersionId, 'directive_assignments_missing',
+      'В распорядительном документе не найдены поручения',
+      'Номер и дата документа сохранены, но распорядительные пункты не распознаны.',
+      'Откройте документ и добавьте поручения вручную либо настройте шаблон.',
+      { directiveId }, now);
+  }
+  database.run(`
+    UPDATE review_items SET status = 'resolved', resolved_at = ?, resolution_json = ?
+    WHERE workspace_id = ? AND source_kind = 'document_version' AND source_id = ? AND status = 'open'
+      AND (issue_code = 'directive_identity_conflict' OR (issue_code = 'directive_assignments_missing' AND ? > 0))
+  `, now, JSON.stringify({ directiveId, action: 'directive_processed' }),
+  workspaceId, documentVersionId, result.assignments?.length || 0);
 }
 
 function directiveWhere(filters, params) {
@@ -285,7 +334,7 @@ function directiveWhere(filters, params) {
     clauses.push(`EXISTS (
       SELECT 1 FROM assignments a
       JOIN assignment_executors ae ON ae.assignment_id = a.id
-      WHERE a.directive_id = d.id AND ae.executor_raw LIKE ?
+      WHERE a.directive_id = d.id AND ${visibleAssignmentSql} AND ae.executor_raw LIKE ?
     )`);
     params.push(`%${filters.executor}%`);
   }
@@ -298,8 +347,8 @@ export function listDirectives(database, workspaceId, filters = {}) {
   params.push(Math.min(1000, Math.max(1, Number(filters.limit || 200))));
   return database.all(`
     SELECT d.*, dv.document_id AS source_document_id,
-      (SELECT COUNT(*) FROM assignments a WHERE a.directive_id = d.id) AS assignment_count,
-      (SELECT COUNT(*) FROM assignments a WHERE a.directive_id = d.id AND a.status NOT IN ('completed','cancelled')) AS open_assignment_count
+      (SELECT COUNT(*) FROM assignments a WHERE a.directive_id = d.id AND ${visibleAssignmentSql}) AS assignment_count,
+      (SELECT COUNT(*) FROM assignments a WHERE a.directive_id = d.id AND ${visibleAssignmentSql} AND a.status NOT IN ('completed','cancelled')) AS open_assignment_count
     FROM directives d
     JOIN document_versions dv ON dv.id = d.source_document_version_id
     WHERE ${clauses.join(' AND ')}
@@ -325,7 +374,7 @@ export function getDirective(database, workspaceId, directiveId) {
 }
 
 export function listAssignments(database, workspaceId, filters = {}) {
-  const clauses = ['a.workspace_id = ?'];
+  const clauses = ['a.workspace_id = ?', visibleAssignmentSql];
   const params = [workspaceId];
   if (filters.from) { clauses.push('a.due_date >= ?'); params.push(filters.from); }
   if (filters.to) { clauses.push('a.due_date <= ?'); params.push(filters.to); }

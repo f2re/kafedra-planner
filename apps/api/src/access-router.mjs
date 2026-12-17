@@ -1,3 +1,4 @@
+import { distinctDirectiveDates } from '../../../packages/directive-archive/src/copies.mjs';
 import { basename } from 'node:path';
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { detectFormat } from '../../../packages/document-intake/src/formats.mjs';
@@ -495,8 +496,8 @@ export function createAccessRouter({ database, config, logger }) {
         from: url.searchParams.get('from'), to: url.searchParams.get('to'),
         kind: url.searchParams.get('kind'), status: url.searchParams.get('status'),
         categories: categoriesParam(url), limit: Math.min(5000, limit * 4)
-      }).filter((item) => canReadCalendarItem(database, workspace.id, context, item)).slice(0, limit);
-      return sendJson(response, 200, { items });
+      }).filter((item) => canReadCalendarItem(database, workspace.id, context, item));
+      return sendJson(response, 200, { items: distinctDirectiveDates(database, workspace.id, items).slice(0, limit) });
     }
     const calendarUndoMatch = path.match(/^\/api\/calendar\/([^/]+)\/undo$/);
     if (method === 'POST' && calendarUndoMatch) {
