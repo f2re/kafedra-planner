@@ -1,8 +1,8 @@
-# Release candidate 0.4.14
+# Release candidate 0.4.15
 
 ## Статус
 
-В исходном пакете `0.4.14` используется SQLite **37**. Предыдущий установочный выпуск — [v0.4.7](https://github.com/f2re/kafedra-planner/releases/tag/v0.4.7) со схемой 31. Изменения в [описании выпуска](releases/0.4.14.md) отсчитываются от тега исходников `v0.4.13`. Наличие готовой поставки проверяется по [GitHub Releases](https://github.com/f2re/kafedra-planner/releases) и файлам конкретного выпуска.
+В исходном пакете `0.4.15` используется SQLite **37**. Предыдущий установочный выпуск — [v0.4.7](https://github.com/f2re/kafedra-planner/releases/tag/v0.4.7) со схемой 31. Изменения описаны в [описании выпуска](releases/0.4.15.md). Наличие готовой поставки проверяется по [GitHub Releases](https://github.com/f2re/kafedra-planner/releases) и файлам конкретного выпуска.
 
 ## Рабочие сценарии
 

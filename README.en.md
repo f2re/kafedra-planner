@@ -1,14 +1,14 @@
 # Kafedra Planner
 
-[Русский](README.md) · [English](README.en.md) · [Releases](https://github.com/f2re/kafedra-planner/releases) · [Release notes](docs/releases/0.4.14.md)
+[Русский](README.md) · [English](README.en.md) · [Releases](https://github.com/f2re/kafedra-planner/releases) · [Release notes](docs/releases/0.4.15.md)
 
 Kafedra Planner helps academic departments manage documents, plans, assignments and meetings. It runs offline on Debian and Astra Linux. Docker and a language model are optional.
 
-> Current milestone: **`0.4.14`** · SQLite schema **37**
+> Current milestone: **`0.4.15`** · SQLite schema **37**
 
 ## Install or update
 
-1. Open [GitHub Releases](https://github.com/f2re/kafedra-planner/releases) and find the assets for **v0.4.14**. If the installer is missing, wait for publication. GitHub’s **Source code** archives cannot install the application.
+1. Open [GitHub Releases](https://github.com/f2re/kafedra-planner/releases) and find the assets for **v0.4.15**. If the installer is missing, wait for publication. GitHub’s **Source code** archives cannot install the application.
 2. Put **two files** from that release in the same folder — `install-kafedra-planner.sh` and one matching `kafedra-planner-…tar.gz` archive. Keep the original filenames.
 
    | System | Look for these strings in the archive name |

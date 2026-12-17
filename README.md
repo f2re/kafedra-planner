@@ -1,14 +1,14 @@
 # Кафедра Planner
 
-[Русский](README.md) · [English](README.en.md) · [Выпуски](https://github.com/f2re/kafedra-planner/releases) · [Что нового](docs/releases/0.4.14.md)
+[Русский](README.md) · [English](README.en.md) · [Выпуски](https://github.com/f2re/kafedra-planner/releases) · [Что нового](docs/releases/0.4.15.md)
 
 Автономная система для документов, планов, поручений и заседаний кафедры. Работает на Debian и Astra Linux без интернета, Docker и обязательной модели ИИ.
 
-> Текущий рубеж: **`0.4.14`** · SQLite **37**
+> Текущий рубеж: **`0.4.15`** · SQLite **37**
 
 ## Установка и обновление
 
-1. В [GitHub Releases](https://github.com/f2re/kafedra-planner/releases) откройте файлы выпуска **v0.4.14**. Если их ещё нет, дождитесь публикации. Архив исходного кода **Source code** для установки не подходит.
+1. В [GitHub Releases](https://github.com/f2re/kafedra-planner/releases) откройте файлы выпуска **v0.4.15**. Если их ещё нет, дождитесь публикации. Архив исходного кода **Source code** для установки не подходит.
 2. Сохраните в одну папку **два файла** из этого выпуска — `install-kafedra-planner.sh` и один архив `kafedra-planner-…tar.gz` для вашей ОС. Оставьте исходные имена.
 
    | Система | Что искать в имени архива |
