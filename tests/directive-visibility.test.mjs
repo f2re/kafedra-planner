@@ -7,7 +7,7 @@ import { registerDocument } from '../packages/storage/src/documents.mjs';
 import { listReviewItems, resolveReviewItem } from '../packages/storage/src/reviews.mjs';
 import { getOverview } from '../packages/storage/src/overview.mjs';
 import { createPerson, persistDirective } from '../packages/work-management/src/service.mjs';
-import { getCalendarItem, listCalendarItems, listNotifications, listTasks } from '../packages/calendar/src/service.mjs';
+import { getCalendarItem, listCalendarItems, listNotifications, listTasks, updateCalendarItem, undoCalendarItem } from '../packages/calendar/src/service.mjs';
 import { listCorrectedPlanFact } from '../packages/plan-fact/src/corrections.mjs';
 import { listPersonalNotifications } from '../packages/plan-fact/src/notifications.mjs';
 import { generateReportMatchCandidates, listReportMatches } from '../packages/reports/src/service.mjs';
@@ -64,6 +64,7 @@ test('скрытие убирает пункт до LIMIT, снимает рис
     assert.deepEqual(dashboard().items.map((item) => item.id), [active]);
     assert.ok(!personal().some((item) => item.sourceId === early));
     assert.ok(!listNotifications(db, ws, { now }).some((item) => item.calendarItemId === entry.id));
+    assert.equal(updateCalendarItem(db, ws, entry.id, { status: 'completed' }), null);
     assert.deepEqual(getCalendarItem(db, ws, entry.id), original);
 
     mark(early, decision === 'not_ours' ? 'ours' : null);
@@ -71,6 +72,12 @@ test('скрытие убирает пункт до LIMIT, снимает рис
     assert.equal(dashboard().summary.overdue, 1);
     assert.ok(personal().some((item) => item.sourceId === early));
   }
+  const changed = updateCalendarItem(db, ws, entry.id, { title: 'Рабочая правка' });
+  mark(early, 'not_ours');
+  assert.equal(undoCalendarItem(db, ws, entry.id), null);
+  assert.deepEqual(getCalendarItem(db, ws, entry.id), changed);
+  mark(early, 'ours');
+  assert.equal(undoCalendarItem(db, ws, entry.id).title, original.title);
 });
 
 test('отметка скрывает только открытые вопросы и подсказки отчёта, сохраняя историю', (t) => {

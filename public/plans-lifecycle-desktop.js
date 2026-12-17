@@ -1,7 +1,7 @@
 const DESKTOP_MEDIA = '(min-width: 721px)';
 const SEGMENT_ID = 'plans-lifecycle-segment';
 const STYLE_ID = 'plans-lifecycle-desktop-styles';
-const VALID_VALUES = new Set(['active', 'archived']);
+const VALID_VALUES = new Set(['active', 'archived', 'deleted']);
 const media = window.matchMedia(DESKTOP_MEDIA);
 const originalState = new WeakMap();
 let reconcileQueued = false;
@@ -50,11 +50,12 @@ function filtered() {
 function updateEmptyState(value) {
   const empty = document.querySelector('#plans-list > .empty-state');
   if (!empty) return;
-  const known = new Set(['Планов по этим условиям нет.', 'Текущих планов нет', 'Архив пуст']);
+  const known = new Set(['Планов по этим условиям нет.', 'Текущих планов нет', 'Архив пуст', 'Корзина пуста']);
   if (!known.has(empty.textContent.trim())) return;
   const nextText = filtered()
     ? 'Планов по этим условиям нет.'
-    : (value === 'archived' ? 'Архив пуст' : 'Текущих планов нет');
+    : value === 'archived' ? 'Архив пуст'
+      : value === 'deleted' ? 'Корзина пуста' : 'Текущих планов нет';
   if (empty.textContent.trim() !== nextText) empty.textContent = nextText;
 }
 
@@ -96,6 +97,7 @@ function segmentMarkup() {
   segment.innerHTML = `
     <button type="button" role="tab" data-lifecycle-view="active" aria-selected="false" tabindex="-1">Текущие</button>
     <button type="button" role="tab" data-lifecycle-view="archived" aria-selected="false" tabindex="-1">Архив</button>
+    <button type="button" role="tab" data-lifecycle-view="deleted" aria-selected="false" tabindex="-1">Корзина</button>
   `;
   return segment;
 }

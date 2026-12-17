@@ -86,6 +86,13 @@ export function getCalendarItem(database, workspaceId, itemId) {
   `, itemId, workspaceId);
 }
 
+// Historical reads remain available. A stale editor cannot write to an inactive source.
+function canChangeItem(database, current) {
+  return database.get(`SELECT 1 FROM calendar_items r
+    WHERE r.id = ? AND r.workspace_id = ? AND r.revision = ? AND ${visibleSourceSql}`,
+  current.id, current.workspace_id, current.revision);
+}
+
 export function listCalendarItems(database, workspaceId, {
   from = null,
   to = null,
@@ -167,6 +174,7 @@ export function updateCalendarItem(database, workspaceId, itemId, body, now = ne
   const action = body.action || (body.startsAt && body.startsAt !== current.starts_at ? 'reschedule' : 'update');
 
   return database.transaction(() => {
+    if (!canChangeItem(database, current)) return null;
     database.run(`
       UPDATE calendar_items SET
         title = ?, starts_at = ?, ends_at = ?, all_day = ?, category = ?,
@@ -211,6 +219,7 @@ export function undoCalendarItem(database, workspaceId, itemId, now = new Date()
   try { previous = JSON.parse(revision.previous_json); } catch { return null; }
 
   return database.transaction(() => {
+    if (!canChangeItem(database, current)) return null;
     database.run(`
       UPDATE calendar_items SET
         title = ?, starts_at = ?, ends_at = ?, all_day = ?, category = ?,

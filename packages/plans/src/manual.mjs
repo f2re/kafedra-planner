@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { newId } from '../../core/src/ids.mjs';
 import { addSearchFragment } from '../../storage/src/search.mjs';
 import { ensureAssignmentPlanMetrics } from '../../plan-fact/src/service.mjs';
-import { getPlan } from './queries.mjs';
+import { assertActivePlan, assertWorkingItem } from './visibility.mjs';
+import { getPlan, workingPlan } from './queries.mjs';
 import { addFacet, insertCalendarItem } from './persist-helpers.mjs';
 import { planKindLabel, planLabel } from './shared.mjs';
 import { createManualPlanPolicy } from './access.mjs';
@@ -216,6 +218,7 @@ function normalizeItem(database, workspaceId, input, current = {}) {
 export function createManualPlanItem(database, workspaceId, planId, input = {}, actorPersonId = null, now = new Date().toISOString()) {
   const plan = database.get('SELECT * FROM plans WHERE workspace_id = ? AND id = ?', workspaceId, planId);
   if (!plan) fail('manual_plan_not_found');
+  assertActivePlan(database, workspaceId, planId);
   if (plan.origin_kind !== 'manual') fail('manual_plan_item_requires_manual_plan');
   const normalized = normalizeItem(database, workspaceId, input);
   const id = newId('planitem');
@@ -259,6 +262,7 @@ export function updateManualPlanItem(database, workspaceId, itemId, input = {}, 
     WHERE p.workspace_id = ? AND pi.id = ?
   `, workspaceId, itemId);
   if (!current) fail('manual_plan_item_not_found');
+  assertWorkingItem(database, workspaceId, itemId);
   if (current.origin_kind !== 'manual' || current.plan_origin_kind !== 'manual') fail('manual_plan_item_required');
   const normalized = normalizeItem(database, workspaceId, input, current);
   const relation = database.get('SELECT * FROM plan_item_assignments WHERE plan_item_id = ?', itemId);
@@ -325,6 +329,7 @@ export function setPlanItemExecution(database, workspaceId, itemId, input = {}, 
     WHERE p.workspace_id = ? AND pi.id = ?
   `, workspaceId, itemId);
   if (!item) fail('manual_plan_item_not_found');
+  assertWorkingItem(database, workspaceId, itemId);
   const mode = input.executionMode || input.execution_mode || item.execution_mode || 'track';
   if (!MODES.has(mode)) fail('manual_plan_execution_mode_invalid');
   const existing = database.get('SELECT * FROM plan_item_assignments WHERE plan_item_id = ?', itemId);
@@ -383,6 +388,7 @@ export function claimOpenPlanItem(database, workspaceId, itemId, actorPersonId, 
       WHERE p.workspace_id = ? AND pi.id = ?
     `, workspaceId, itemId);
     if (!row) fail('manual_plan_assignment_not_found');
+    assertWorkingItem(database, workspaceId, itemId);
     if (row.execution_mode !== 'open') fail('manual_plan_claim_not_open');
     if (row.claimed_by_person_id && row.claimed_by_person_id !== actorPersonId) fail('manual_plan_already_claimed');
     if (!row.claimed_by_person_id) {
@@ -416,10 +422,14 @@ export function claimOpenPlanItem(database, workspaceId, itemId, actorPersonId, 
 }
 
 export function planGenerationInput(database, workspaceId, planId, idempotencyKey = null) {
-  const plan = getPlan(database, workspaceId, planId);
+  assertActivePlan(database, workspaceId, planId);
+  const plan = workingPlan(database, workspaceId, planId);
   if (!plan) fail('manual_plan_not_found');
+  const excluded = database.all(`SELECT t.plan_item_id FROM plan_item_relevance t JOIN plan_items pi ON pi.id = t.plan_item_id
+    WHERE pi.plan_id = ? AND t.department_relevance = 'not_ours' ORDER BY pi.id`, planId);
+  const selection = excluded.length ? ':' + createHash('sha256').update(JSON.stringify(excluded)).digest('hex') : '';
   return {
-    idempotencyKey: idempotencyKey || `plan:${plan.id}:${plan.updated_at}`,
+    idempotencyKey: idempotencyKey || `plan:${plan.id}:${plan.updated_at}${selection}`,
     title: plan.title,
     targetPeriod: {
       periodKind: plan.period_kind,

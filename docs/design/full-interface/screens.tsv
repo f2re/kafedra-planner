@@ -1,19 +1,19 @@
 id	source	owner	context	selector	label	status
-UI-a0c70d13b6	public/academic-performance-state.js:96:5	D6	screenMarkup	[data-view-panel="academic-performance"]	academic-performance	запланировано
+UI-f7847b88a5	public/academic-performance-state.js:117:5	D6	screenMarkup	[data-view-panel="academic-performance"]	academic-performance	запланировано
 UI-ca34258c63	public/auth-next.js:53:23	D7	renderAuthGate		auth-state	запланировано
 UI-8dbc11d3af	public/auth-next.js:65:23	D7	renderAuthGate		auth-state	запланировано
 UI-af7047810a	public/auth-next.js:76:23	D7	renderAuthGate		auth-state	запланировано
-UI-59738f07c8	public/directive-archive-next.js:126:7	D4	ensureDirectiveArchiveUi	[data-view-panel="directive-archive"]	directive-archive	запланировано
-UI-3ecd5b29b2	public/index.html:64:7	D1	document	[data-view-panel="calendar"]	calendar	запланировано
-UI-fef321d41c	public/index.html:81:13	D1	document	#month-view	month-view	запланировано
-UI-bfb34afe15	public/index.html:82:13	D1	document	#week-view	week-view	запланировано
-UI-dd76f4fd6f	public/index.html:83:13	D1	document	#tasks-view	tasks-view	запланировано
-UI-8e16c1a284	public/index.html:104:7	D1	document	[data-view-panel="documents"]	documents	запланировано
-UI-ba130cbaf5	public/index.html:115:7	D1	document	[data-view-panel="templates"]	templates	запланировано
-UI-5b6035063c	public/index.html:130:7	D1	document	[data-view-panel="review"]	review	запланировано
-UI-2311e42940	public/index.html:145:7	D1	document	[data-view-panel="search"]	search	запланировано
+UI-6f5fb36a3c	public/directive-archive-next.js:128:7	D4	ensureDirectiveArchiveUi	[data-view-panel="directive-archive"]	directive-archive	запланировано
+UI-79961bc956	public/index.html:65:7	D1	document	[data-view-panel="calendar"]	calendar	запланировано
+UI-f202321af9	public/index.html:82:13	D1	document	#month-view	month-view	запланировано
+UI-09d3b5e071	public/index.html:83:13	D1	document	#week-view	week-view	запланировано
+UI-144d317d7b	public/index.html:84:13	D1	document	#tasks-view	tasks-view	запланировано
+UI-65b4abcc58	public/index.html:105:7	D1	document	[data-view-panel="documents"]	documents	запланировано
+UI-1c64f23226	public/index.html:116:7	D1	document	[data-view-panel="templates"]	templates	запланировано
+UI-9222b84fad	public/index.html:131:7	D1	document	[data-view-panel="review"]	review	запланировано
+UI-a33b2159ff	public/index.html:146:7	D1	document	[data-view-panel="search"]	search	запланировано
 UI-e81b29c64e	public/meetings-state.js:117:7	D3	ensureMeetingsUi	[data-view-panel="meetings"]	meetings	запланировано
 UI-4583f44ccf	public/plan-fact-next.js:55:59	D2	ensurePlanFactUi	[data-view-panel="plan-fact"]	plan-fact	запланировано
-UI-fbad101186	public/plans-next.js:124:7	D2	ensurePlansUi	[data-view-panel="plans"]	plans	запланировано
+UI-68f61d1ee1	public/plans-next.js:125:7	D2	ensurePlansUi	[data-view-panel="plans"]	plans	запланировано
 UI-3d44c31ba1	public/reports-science-next.js:19:57	D5	ensureReportsScienceUi	[data-view-panel="science"]	science	запланировано
 UI-2586bf7b1a	public/work-next.js:37:55	D4	ensureWorkUi	[data-view-panel="work"]	work	запланировано

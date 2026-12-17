@@ -1,12 +1,7 @@
-const lifecycleBaseFetch = window.fetch.bind(window);
-
 const lifecycleState = {
-  documents: [],
   documentMode: 'active',
   documentQuery: '',
-  plans: [],
   planMode: 'active',
-  patchTimer: null,
   searchTimer: null
 };
 
@@ -22,65 +17,6 @@ function esc(value) {
     .replaceAll("'", '&#039;');
 }
 
-function requestUrl(input) {
-  try {
-    const raw = input instanceof Request ? input.url : String(input);
-    return new URL(raw, window.location.origin);
-  } catch {
-    return null;
-  }
-}
-
-function rebuiltInput(input, url) {
-  return input instanceof Request
-    ? new Request(url.toString(), input)
-    : `${url.pathname}${url.search}${url.hash}`;
-}
-
-function schedulePatch() {
-  clearTimeout(lifecycleState.patchTimer);
-  lifecycleState.patchTimer = setTimeout(() => {
-    ensureUi();
-    patchDocuments();
-    patchPlans();
-  }, 30);
-}
-
-window.fetch = async function lifecycleAwareFetch(input, init = {}) {
-  const method = String(init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
-  const url = requestUrl(input);
-  let nextInput = input;
-  if (method === 'GET' && url?.origin === window.location.origin) {
-    if (url.pathname === '/api/documents') {
-      url.searchParams.set('lifecycle', lifecycleState.documentMode);
-      if (lifecycleState.documentQuery) url.searchParams.set('q', lifecycleState.documentQuery);
-      else url.searchParams.delete('q');
-      nextInput = rebuiltInput(input, url);
-    }
-    if (url.pathname === '/api/plans') {
-      url.searchParams.set('status', lifecycleState.planMode);
-      nextInput = rebuiltInput(input, url);
-    }
-  }
-
-  const response = await lifecycleBaseFetch(nextInput, init);
-  if (method === 'GET' && response.ok && url?.origin === window.location.origin) {
-    if (url.pathname === '/api/documents') {
-      response.clone().json().then((payload) => {
-        lifecycleState.documents = payload.items || [];
-        schedulePatch();
-      }).catch(() => {});
-    }
-    if (url.pathname === '/api/plans') {
-      response.clone().json().then((payload) => {
-        lifecycleState.plans = payload.items || [];
-        schedulePatch();
-      }).catch(() => {});
-    }
-  }
-  return response;
-};
-
 async function api(path, options = {}) {
   const response = await window.fetch(path, options);
   const data = await response.json().catch(() => ({}));
@@ -91,6 +27,7 @@ async function api(path, options = {}) {
 function documentTypeLabel(value) {
   return {
     unknown: 'Вид не определён',
+    academic_performance: 'Ведомость группы',
     plan: 'План работы',
     department_plan: 'План кафедры',
     faculty_plan: 'План факультета',
@@ -111,17 +48,8 @@ function documentTypeLabel(value) {
   }[value] || 'Другой документ';
 }
 
-function processingLabel(value) {
-  return {
-    queued: 'Принят',
-    extracting: 'Обрабатывается',
-    processed: 'Готов',
-    needs_review: 'Нужно проверить',
-    failed: 'Ошибка обработки'
-  }[value] || value || 'Сохранён';
-}
-
 function lifecycleLabel(item) {
+  if (item.lifecycle_status === 'deleted' || item.status === 'deleted') return 'Корзина';
   const archived = item.lifecycle_status === 'archived' || item.status === 'archived';
   if (!archived) return 'В работе';
   return item.replacement_document_id || item.replacement_plan_id ? 'Заменён' : 'Архив';
@@ -158,6 +86,7 @@ function ensureUi() {
         <div class="lifecycle-segmented" role="group" aria-label="Состояние документов">
           <button type="button" data-document-lifecycle="active">В работе</button>
           <button type="button" data-document-lifecycle="archived">Архив</button>
+          <button type="button" data-document-lifecycle="deleted">Корзина</button>
         </div>
       </div>
     `);
@@ -178,6 +107,7 @@ function ensureUi() {
       <select id="plans-lifecycle-status" aria-label="Состояние планов">
         <option value="active">В работе</option>
         <option value="archived">Архив</option>
+        <option value="deleted">Корзина</option>
       </select>
     `);
   }
@@ -203,88 +133,6 @@ function renderControls() {
   if (planStatus) planStatus.value = lifecycleState.planMode;
 }
 
-function documentById(id) {
-  return lifecycleState.documents.find((item) => item.id === id) || null;
-}
-
-function planById(id) {
-  return lifecycleState.plans.find((item) => item.id === id) || null;
-}
-
-function patchDocuments() {
-  const body = $l('#documents-table tbody');
-  if (!body) return;
-  [...body.querySelectorAll('tr')].forEach((row, index) => {
-    const item = lifecycleState.documents[index];
-    if (!item) return;
-    row.dataset.documentId = item.id;
-    row.classList.toggle('lifecycle-archived-row', item.lifecycle_status === 'archived');
-    const cells = row.children;
-    const title = $l('.document-title', row);
-    if (title) {
-      title.classList.add('document-open');
-      title.tabIndex = 0;
-      title.setAttribute('role', 'button');
-      title.setAttribute('aria-label', `Открыть ${item.title}`);
-    }
-    if (cells[0] && !$l('.lifecycle-badge', cells[0])) {
-      cells[0].insertAdjacentHTML('beforeend', `<span class="lifecycle-badge ${item.lifecycle_status === 'archived' ? 'archived' : 'active'}">${esc(lifecycleLabel(item))}</span>`);
-    }
-    if (cells[0] && item.replacement_title && !$l('.lifecycle-replacement-line', cells[0])) {
-      cells[0].insertAdjacentHTML('beforeend', `<div class="lifecycle-replacement-line">Продолжение: ${esc(item.replacement_title)}</div>`);
-    }
-    if (cells[1]) cells[1].textContent = documentTypeLabel(item.document_type);
-    if (cells[2]) {
-      const status = $l('.status', cells[2]);
-      if (status) status.textContent = processingLabel(item.processing_status);
-    }
-    const actionCell = cells[cells.length - 1];
-    if (actionCell && !$l('[data-lifecycle-document-open]', actionCell)) {
-      const actions = $l('.row-actions', actionCell) || actionCell;
-      actions.insertAdjacentHTML('afterbegin', `
-        <button class="row-button" type="button" data-lifecycle-document-open="${esc(item.id)}">Открыть</button>
-        <button class="row-button" type="button" data-lifecycle-document-edit="${esc(item.id)}">Изменить</button>
-        ${item.lifecycle_status === 'archived'
-          ? `<button class="row-button" type="button" data-lifecycle-document-restore="${esc(item.id)}">Восстановить</button>`
-          : `<button class="row-button" type="button" data-lifecycle-document-archive="${esc(item.id)}">В архив</button>`}
-      `);
-    }
-  });
-}
-
-function patchPlans() {
-  $$l('.plan-card[data-plan-id]').forEach((card) => {
-    const plan = planById(card.dataset.planId);
-    if (!plan) return;
-    card.classList.toggle('lifecycle-archived-card', plan.status === 'archived');
-    if (!$l('.lifecycle-plan-badge', card)) {
-      card.insertAdjacentHTML('afterbegin', `<span class="lifecycle-plan-badge ${plan.status === 'archived' ? 'archived' : 'active'}">${esc(lifecycleLabel(plan))}</span>`);
-    }
-  });
-
-  const selectedId = $l('.plan-card.active[data-plan-id]')?.dataset.planId;
-  const plan = selectedId ? planById(selectedId) : null;
-  const detail = $l('#plan-detail');
-  if (!plan || !detail) return;
-  const actions = $l('.plan-detail-actions', detail);
-  if (actions && !$l('[data-lifecycle-plan-edit]', actions)) {
-    actions.insertAdjacentHTML('afterbegin', `
-      <button class="secondary-button" type="button" data-lifecycle-plan-edit="${esc(plan.id)}">Переименовать</button>
-      ${plan.status === 'archived'
-        ? `<button class="secondary-button" type="button" data-lifecycle-plan-restore="${esc(plan.id)}">Восстановить</button>`
-        : `<button class="secondary-button" type="button" data-lifecycle-plan-archive="${esc(plan.id)}">В архив</button>`}
-    `);
-  }
-  if (plan.replacement && !$l('.lifecycle-replacement-banner', detail)) {
-    $l('.plan-summary-strip', detail)?.insertAdjacentHTML('beforebegin', `
-      <section class="lifecycle-replacement-banner">
-        <div><strong>Этот план заменён</strong><span>Новая работа ведётся в плане «${esc(plan.replacement.title)}». Исторические пункты и отчёты остались здесь.</span></div>
-        <button type="button" class="secondary-button" data-lifecycle-open-plan="${esc(plan.replacement.id)}">Открыть новый план</button>
-      </section>
-    `);
-  }
-}
-
 function showModal(html) {
   ensureUi();
   $l('#lifecycle-modal').innerHTML = html;
@@ -300,7 +148,7 @@ function closeModal() {
 }
 
 function notice(message) {
-  const planNotice = $l('#plans-notice');
+  const planNotice = $l('[data-view-panel="plans"].active') && $l('#plans-notice');
   if (planNotice) {
     $l('span', planNotice).textContent = message;
     $l('button', planNotice)?.classList.add('hidden');
@@ -321,6 +169,7 @@ function notice(message) {
 function typeOptions(selected) {
   const values = [
     ['unknown', 'Вид не определён'],
+    ['academic_performance', 'Ведомость группы'],
     ['department_plan', 'План кафедры'],
     ['faculty_plan', 'План факультета'],
     ['personal_plan', 'Личный план'],
@@ -334,7 +183,8 @@ function typeOptions(selected) {
     ['custom_document', 'Пользовательский документ'],
     ['other', 'Другой документ']
   ];
-  return values.map(([value, label]) => `<option value="${value}" ${value === selected ? 'selected' : ''}>${label}</option>`).join('');
+  if (selected && !values.some(([value]) => value === selected)) values.push([selected, documentTypeLabel(selected)]);
+  return values.map(([value, label]) => `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${label}</option>`).join('');
 }
 
 async function openDocumentEditor(id) {
@@ -363,7 +213,14 @@ async function openPlanEditor(id) {
 }
 
 function impactRows(kind, impact) {
-  const rows = kind === 'document' ? [
+  const rows = kind === 'directive' ? [
+    ['Поручения', impact.assignments],
+    ['Активные поручения', impact.activeAssignments],
+    ['Календарные записи', impact.calendarItems],
+    ['Материалы', impact.materials]
+  ] : kind === 'document' ? [
+    ['Ведомости', impact.gradeImports],
+    ['Пункты распоряжений', impact.directiveAssignments],
     ['Версии исходника', impact.versions],
     ['Планы', impact.plans],
     ['Пункты планов', impact.planItems],
@@ -390,243 +247,259 @@ function impactRows(kind, impact) {
     || '<p class="lifecycle-helper">Связанных рабочих объектов пока нет.</p>';
 }
 
-async function openArchive(kind, id) {
-  const collection = kind === 'document' ? 'documents' : 'plans';
+const collections = { document: 'documents', plan: 'plans', directive: 'directive-archive' };
+const names = { document: 'Документ', plan: 'План', directive: 'Распоряжение' };
+const destinations = { active: 'в работе', archived: 'в архиве', deleted: 'в корзине' };
+
+function documentListUrl() {
+  const query = new URLSearchParams({ lifecycle: lifecycleState.documentMode, limit: '1000' });
+  if (lifecycleState.documentQuery) query.set('q', lifecycleState.documentQuery);
+  return `/api/documents?${query}`;
+}
+
+function emptyDocuments() {
+  if (lifecycleState.documentQuery) return 'По вашему запросу ничего не найдено.';
+  if (lifecycleState.documentMode === 'archived') return 'Архив пуст.';
+  if (lifecycleState.documentMode === 'deleted') return 'Корзина пуста.';
+  return 'Выберите один или несколько файлов. Разбор начнётся автоматически, а результаты появятся здесь.';
+}
+
+// Render each action with the same object that supplied the title. A later
+// list request cannot change the target of an already visible row.
+function controls(kind, item, placement = 'detail') {
+  const row = placement === 'row';
+  const status = item.lifecycle_status || item.status;
+  const buttons = [];
+  const style = row ? 'row-button' : 'secondary-button';
+  function add(action, label) {
+    const attr = row && kind !== 'document' ? 'data-lifecycle-list-' : 'data-lifecycle-';
+    buttons.push(`<button type="button" class="${style}${action === 'delete' ? ' lifecycle-delete' : ''}"
+      ${attr}${kind}-${action}="${esc(item.id)}" data-lifecycle-command="${action}" data-lifecycle-kind="${kind}"
+      data-lifecycle-id="${esc(item.id)}">${label}</button>`);
+  }
+  if (kind === 'document') {
+    if (row) add('open', 'Открыть');
+    if (item.canEdit && status === 'active' && item.processing_status === 'failed') add('retry', 'Повторить распознавание');
+    if (status === 'active' && item.document_type === 'academic_performance') {
+      buttons.push(`<button type="button" class="${style}" data-open-grade-source="${esc(item.id)}" data-original-name="${esc(item.original_name)}">Открыть ведомость</button>`);
+    }
+  }
+  if (item.canEdit && status === 'active' && (kind !== 'directive' || (row && item.canManage))) add('edit', 'Изменить');
+  if (item.canManage) {
+    if (status === 'active') add('archive', 'Архивировать');
+    else add('restore', 'Восстановить');
+    if (status !== 'deleted') add('delete', 'Удалить');
+  }
+  if (!buttons.length) return '';
+  if (!row || kind === 'document') return buttons.join('');
+  return `<div class="lifecycle-row-actions">${buttons.join('')}</div>`;
+}
+
+function documentBadge(item) {
+  return `<span class="lifecycle-badge ${item.lifecycle_status === 'active' ? 'active' : 'archived'}">${esc(lifecycleLabel(item))}</span>
+    ${item.replacement_title ? `<div class="lifecycle-replacement-line">Продолжение — ${esc(item.replacement_title)}</div>` : ''}`;
+}
+
+function documentInfo(item) {
+  return `<section id="lifecycle-document-inspector" class="inspector-section" data-source-id="${esc(item.id)}" data-editable="${Boolean(item.canEdit)}">
+    <div class="inspector-section-head"><h3>Состояние документа</h3>${documentBadge(item)}</div>
+    ${item.replacement ? `<button class="secondary-button" type="button" data-inspector-document="${esc(item.replacement.id)}">Открыть продолжение</button>` : ''}
+    ${item.archived_at ? `<p>${esc(dateLabel(item.archived_at))}${item.archive_reason ? ' · ' + esc(item.archive_reason) : ''}</p>` : ''}
+    <div class="source-note">Архивирование не удаляет файл, версии и историю изменений. Документы из корзины можно восстановить.</div>
+  </section>`;
+}
+
+function planControls(plan, row = false) {
+  if (plan.source_document_id && plan.source_lifecycle_status !== 'active') {
+    return row ? '' : `<div class="lifecycle-replacement-banner">Для работы с планом восстановите исходный документ.
+      <button class="secondary-button" type="button" data-inspector-document="${esc(plan.source_document_id)}">К документу</button>
+    </div>`;
+  }
+  const html = controls('plan', plan, row ? 'row' : 'detail');
+  if (row || !plan.replacement) return html;
+  return `<div class="lifecycle-replacement-banner">
+    <div><strong>Этот план заменён</strong><span>Продолжение — «${esc(plan.replacement.title)}».</span></div>
+    <button type="button" class="secondary-button" data-lifecycle-open-plan="${esc(plan.replacement.id)}">Открыть новый план</button>
+  </div>${html}`;
+}
+
+function refresh(kind, status, id) {
+  if (kind === 'document') {
+    lifecycleState.documentMode = status;
+    renderControls();
+    window.kafedraSetView('documents');
+  } else if (kind === 'plan') {
+    lifecycleState.planMode = status;
+    renderControls();
+    $l('#plans-lifecycle-status').dispatchEvent(new Event('change', { bubbles: true }));
+  } else {
+    window.dispatchEvent(new CustomEvent('directive-lifecycle-changed', { detail: { status, id } }));
+  }
+  window.dispatchEvent(new Event('kafedra:lifecycle-changed'));
+}
+
+let opening = 0;
+async function confirmMove(kind, id, action) {
+  const token = ++opening;
+  const collection = collections[kind];
   const impact = await api(`/api/${collection}/${encodeURIComponent(id)}/impact`);
-  const source = kind === 'document' ? impact.document : impact.plan;
-  const list = await api(kind === 'document'
+  const source = impact[kind];
+  const deleting = action === 'delete';
+  const replacement = !deleting && kind !== 'directive';
+  const list = replacement ? await api(kind === 'document'
     ? '/api/documents?lifecycle=active&limit=1000'
-    : '/api/plans?status=active&limit=1000');
-  const replacements = (list.items || []).filter((item) => item.id !== id);
-  const fieldName = kind === 'document' ? 'replacementDocumentId' : 'replacementPlanId';
+    : '/api/plans?status=active&limit=1000') : null;
+  if (token !== opening) return;
+  const options = (list?.items || []).filter(item => item.id !== id);
+  const destination = deleting ? 'в корзину' : 'в архив';
+  const title = deleting ? 'Удалить' : 'Переместить в архив';
   showModal(`
-    <header class="lifecycle-modal-head"><div><span>${kind === 'document' ? 'Документ' : 'План'}</span><h3>Убрать в архив</h3></div><button class="icon-button" type="button" data-lifecycle-close>×</button></header>
-    <form id="lifecycle-archive-form" class="lifecycle-modal-body" data-kind="${kind}" data-id="${esc(id)}">
-      <p>«${esc(source.title)}» исчезнет из рабочего списка, но останется в архиве со всей историей.</p>
-      <section class="lifecycle-impact"><h4>Останутся связаны с исходным объектом</h4><div class="lifecycle-impact-grid">${impactRows(kind, impact)}</div></section>
-      <label class="field"><span>${kind === 'document' ? 'Новый документ вместо этого' : 'Новый план вместо этого'} <small>необязательно</small></span><select name="${fieldName}">
-        <option value="">Не назначать замену</option>
-        ${replacements.map((item) => `<option value="${esc(item.id)}">${esc(item.title)}${item.period_key ? ` · ${esc(item.period_key)}` : ''}</option>`).join('')}
-      </select></label>
-      <label class="field"><span>Причина</span><textarea name="reason" rows="3" placeholder="Например: загружен ошибочно или заменён утверждённой версией"></textarea></label>
-      <div class="lifecycle-warning"><strong>Связи не переносятся молча.</strong><span>Замена создаёт переход к новому объекту. Старые пункты, сроки, отчёты и доказательства сохраняют прежний источник.</span></div>
-      <div class="lifecycle-modal-actions"><button class="secondary-button" type="button" data-lifecycle-close>Отмена</button><button class="primary-button" type="submit">Переместить в архив</button></div>
+    <header class="lifecycle-modal-head"><div><span>${names[kind]}</span><h3>${title}?</h3></div>
+      <button class="icon-button" aria-label="Закрыть" type="button" data-lifecycle-close>×</button></header>
+    <form id="lifecycle-${action}-form" class="lifecycle-modal-body" data-kind="${kind}" data-id="${esc(id)}" data-action="${action}" data-status="${esc(source.status)}">
+      <p>«${esc(source.title)}» переместится ${destination}. Исходник и история сохранятся. Запись можно восстановить.</p>
+      <section class="lifecycle-impact"><h4>Связанные данные</h4><div class="lifecycle-impact-grid">${impactRows(kind, impact)}</div>
+        <p class="lifecycle-helper">Связанные пункты и сроки исчезнут из текущей работы до восстановления.</p>
+      </section>
+      ${replacement ? `<label class="field"><span>${kind === 'document' ? 'Новый документ' : 'Новый план'} <small>необязательно</small></span>
+        <select name="${kind === 'document' ? 'replacementDocumentId' : 'replacementPlanId'}">
+          <option value="">Без замены</option>
+          ${options.map(item => `<option value="${esc(item.id)}">${esc(item.title)}${item.period_key ? ' · ' + esc(item.period_key) : ''}</option>`).join('')}
+        </select></label>
+        <small class="lifecycle-helper">Связи не переносятся молча. Замена добавит ссылку на новую запись.</small>
+        <label class="field"><span>Причина <small>необязательно</small></span><textarea name="reason" rows="2" maxlength="1000"></textarea></label>` : ''}
+      <div class="lifecycle-modal-actions"><button class="secondary-button" type="button" data-lifecycle-close>Отмена</button>
+        <button class="primary-button${deleting ? ' lifecycle-trash-submit' : ''}" type="submit">${title}</button>
+      </div>
     </form>
   `);
 }
 
-function refreshDocuments() {
-  if (typeof window.kafedraSetView === 'function') window.kafedraSetView('documents');
+async function changeState(kind, id, action, body = {}) {
+  const changed = await api(`/api/${collections[kind]}/${encodeURIComponent(id)}/${action}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const status = changed.lifecycle_status || changed.status;
+  closeModal();
+  refresh(kind, status, id);
+  notice(`${names[kind]} ${destinations[status]}.`);
 }
 
-function refreshPlans() {
-  $l('.nav-item[data-view="plans"]:not(.hidden), .mobile-tab[data-view="plans"]:not(.hidden)')?.click();
-}
-
-async function restore(kind, id) {
-  const collection = kind === 'document' ? 'documents' : 'plans';
-  await api(`/api/${collection}/${encodeURIComponent(id)}/restore`, { method: 'POST' });
-  if (kind === 'document') {
-    lifecycleState.documentMode = 'active';
-    refreshDocuments();
-  } else {
-    lifecycleState.planMode = 'active';
-    refreshPlans();
+async function submit(form) {
+  const data = new FormData(form);
+  if (form.dataset.action) {
+    return changeState(form.dataset.kind, form.dataset.id, form.dataset.action,
+      { ...Object.fromEntries(data), expectedStatus: form.dataset.status });
   }
-  notice(kind === 'document'
-    ? 'Документ восстановлен и снова находится в работе.'
-    : 'План восстановлен и снова находится в работе.');
+  const kind = form.dataset.documentId ? 'document' : 'plan';
+  const id = form.dataset.documentId || form.dataset.planId;
+  await api(`/api/${collections[kind]}/${encodeURIComponent(id)}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(data))
+  });
+  closeModal();
+  refresh(kind, 'active', id);
+  notice('Изменения сохранены.');
 }
 
-async function waitForStandardInspector(document) {
-  for (let attempt = 0; attempt < 80; attempt += 1) {
-    const inspector = $l('#ux-inspector');
-    const title = $l('#ux-inspector-title')?.textContent?.trim();
-    if (inspector && !inspector.classList.contains('hidden') && title === document.title) return true;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return false;
-}
-
-async function enhanceStandardInspector(id) {
-  const document = await api(`/api/documents/${encodeURIComponent(id)}`);
-  if (!(await waitForStandardInspector(document))) return;
-  const body = $l('#ux-inspector-body');
-  const actions = $l('#ux-inspector-actions');
-  if (!body || !actions) return;
-
-  $l('#lifecycle-document-inspector', body)?.remove();
-  body.insertAdjacentHTML('beforeend', `
-    <section id="lifecycle-document-inspector" class="inspector-section">
-      <div class="inspector-section-head"><h3>Жизненный цикл</h3><span class="lifecycle-badge ${document.lifecycle_status === 'archived' ? 'archived' : 'active'}">${esc(lifecycleLabel(document))}</span></div>
-      ${document.replacement ? `<div class="lifecycle-inspector-callout"><strong>Заменён документом «${esc(document.replacement.title)}»</strong><p>Старые планы, поручения, отчёты и доказательства продолжают ссылаться на этот исходник.</p><button class="secondary-button" type="button" data-lifecycle-document-open="${esc(document.replacement.id)}">Открыть продолжение</button></div>` : ''}
-      ${document.lifecycle_status === 'archived' ? `<p><strong>Архив:</strong> ${esc(document.archive_reason || 'причина не указана')} · ${esc(dateLabel(document.archived_at))}</p>` : ''}
-      <div class="source-note">Архивирование не удаляет файл, версии, извлечённые факты и историю изменений.</div>
-    </section>
-  `);
-
-  $$l('[data-lifecycle-inspector-action]', actions).forEach((element) => element.remove());
-  actions.insertAdjacentHTML('beforeend', `
-    <button class="secondary-button" type="button" data-lifecycle-inspector-action data-lifecycle-document-edit="${esc(document.id)}">Переименовать</button>
-    ${document.lifecycle_status === 'archived'
-      ? `<button class="primary-button" type="button" data-lifecycle-inspector-action data-lifecycle-document-restore="${esc(document.id)}">Восстановить</button>`
-      : `<button class="primary-button" type="button" data-lifecycle-inspector-action data-lifecycle-document-archive="${esc(document.id)}">В архив</button>`}
-  `);
-}
-
-async function openDocumentThroughStandardInspector(id) {
-  let title = $l(`#documents-table tr[data-document-id="${CSS.escape(id)}"] .document-open`);
-  if (!title) {
-    const document = await api(`/api/documents/${encodeURIComponent(id)}`);
-    lifecycleState.documentMode = document.lifecycle_status === 'archived' ? 'archived' : 'active';
-    refreshDocuments();
-    for (let attempt = 0; attempt < 60 && !title; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      title = $l(`#documents-table tr[data-document-id="${CSS.escape(id)}"] .document-open`);
+document.addEventListener('submit', async event => {
+  const form = event.target.closest('#lifecycle-modal form');
+  if (!form) return;
+  event.preventDefault();
+  if (form.hasAttribute('aria-busy')) return;
+  form.setAttribute('aria-busy', 'true');
+  const save = $l('[type="submit"]', form);
+  save.disabled = true;
+  try {
+    await submit(form);
+  } catch (error) {
+    let feedback = $l('[role="alert"]', form);
+    if (!feedback) {
+      feedback = document.createElement('p');
+      feedback.setAttribute('role', 'alert');
+      $l('.lifecycle-modal-actions', form).before(feedback);
     }
+    feedback.textContent = error.message;
+  } finally {
+    save.disabled = false;
+    form.removeAttribute('aria-busy');
   }
-  if (!title) throw new Error('Не удалось открыть документ в текущем списке.');
-  title.click();
-}
+}, true);
 
-const observer = new MutationObserver(schedulePatch);
-observer.observe(document.documentElement, { childList: true, subtree: true });
-
-document.addEventListener('click', (event) => {
+document.addEventListener('click', async event => {
   const mode = event.target.closest('[data-document-lifecycle]');
   if (mode) {
     lifecycleState.documentMode = mode.dataset.documentLifecycle;
     renderControls();
-    refreshDocuments();
-    return;
+    return window.kafedraSetView('documents');
   }
-
-  const ordinaryTitle = event.target.closest('.document-open');
-  if (ordinaryTitle && !event.target.closest('[data-lifecycle-document-open]')) {
-    const id = ordinaryTitle.closest('[data-document-id]')?.dataset.documentId;
-    if (id) setTimeout(() => enhanceStandardInspector(id).catch(() => {}), 0);
-    return;
+  if (event.target.closest('[data-lifecycle-close]') || event.target === $l('#lifecycle-modal-backdrop')) return closeModal();
+  const next = event.target.closest('[data-lifecycle-open-plan]');
+  if (next) {
+    lifecycleState.planMode = 'active';
+    renderControls();
+    return window.kafedraOpenPlan(next.dataset.lifecycleOpenPlan);
   }
-
-  const explicitOpen = event.target.closest('[data-lifecycle-document-open]');
-  if (explicitOpen) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    openDocumentThroughStandardInspector(explicitOpen.dataset.lifecycleDocumentOpen)
-      .catch((error) => notice(error.message));
-    return;
+  const button = event.target.closest('[data-lifecycle-command], [data-open-grade-source]');
+  if (!button || button.disabled) return;
+  const { lifecycleKind: kind, lifecycleCommand: action, lifecycleId: id, openGradeSource } = button.dataset;
+  if (action === 'open') return $l('.document-open', button.closest('tr'))?.click();
+  if (button.closest('#ux-inspector')) $l('#ux-inspector-close')?.click();
+  button.disabled = true;
+  try {
+    if (openGradeSource) {
+      await window.kafedraAcademicPerformance.openDocument(openGradeSource, button.dataset.originalName);
+    } else if (action === 'retry') {
+      await api(`/api/documents/${encodeURIComponent(id)}/reprocess`, { method: 'POST' });
+      refresh('document', 'active', id);
+      notice('Документ отправлен на повторное распознавание.');
+    } else if (action === 'edit') {
+      await ({ document: openDocumentEditor, plan: openPlanEditor, directive: window.kafedraEditDirective })[kind](id);
+    } else if (action === 'restore') {
+      await changeState(kind, id, action);
+    } else {
+      await confirmMove(kind, id, action);
+    }
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    button.disabled = false;
   }
-
-  const documentEdit = event.target.closest('[data-lifecycle-document-edit]');
-  if (documentEdit) {
-    $l('#ux-inspector-close')?.click();
-    openDocumentEditor(documentEdit.dataset.lifecycleDocumentEdit).catch((error) => notice(error.message));
-    return;
-  }
-  const documentArchive = event.target.closest('[data-lifecycle-document-archive]');
-  if (documentArchive) {
-    $l('#ux-inspector-close')?.click();
-    openArchive('document', documentArchive.dataset.lifecycleDocumentArchive).catch((error) => notice(error.message));
-    return;
-  }
-  const documentRestore = event.target.closest('[data-lifecycle-document-restore]');
-  if (documentRestore) {
-    $l('#ux-inspector-close')?.click();
-    restore('document', documentRestore.dataset.lifecycleDocumentRestore).catch((error) => notice(error.message));
-    return;
-  }
-
-  const planEdit = event.target.closest('[data-lifecycle-plan-edit]');
-  if (planEdit) return openPlanEditor(planEdit.dataset.lifecyclePlanEdit).catch((error) => notice(error.message));
-  const planArchive = event.target.closest('[data-lifecycle-plan-archive]');
-  if (planArchive) return openArchive('plan', planArchive.dataset.lifecyclePlanArchive).catch((error) => notice(error.message));
-  const planRestore = event.target.closest('[data-lifecycle-plan-restore]');
-  if (planRestore) return restore('plan', planRestore.dataset.lifecyclePlanRestore).catch((error) => notice(error.message));
-  const openPlan = event.target.closest('[data-lifecycle-open-plan]');
-  if (openPlan && typeof window.kafedraOpenPlan === 'function') return window.kafedraOpenPlan(openPlan.dataset.lifecycleOpenPlan);
-
-  if (event.target.closest('[data-lifecycle-close]') || event.target === $l('#lifecycle-modal-backdrop')) closeModal();
 }, true);
 
-document.addEventListener('input', (event) => {
-  if (!event.target.closest('#document-lifecycle-toolbar')) return;
+document.addEventListener('input', event => {
+  if (!event.target.closest('#document-lifecycle-toolbar input')) return;
   clearTimeout(lifecycleState.searchTimer);
-  lifecycleState.searchTimer = setTimeout(() => {
-    lifecycleState.documentQuery = event.target.value.trim();
-    refreshDocuments();
-  }, 250);
+  lifecycleState.documentQuery = event.target.value.trim();
+  lifecycleState.searchTimer = setTimeout(() => window.kafedraSetView('documents'), 250);
 }, true);
 
-document.addEventListener('change', (event) => {
+window.addEventListener('change', event => {
   if (event.target.id === 'plans-lifecycle-status') {
     lifecycleState.planMode = event.target.value;
-    refreshPlans();
+    window.kafedraOpenPlan();
+  }
+  if (event.target.id === 'plans-upload-input' && event.target.files?.length) {
+    lifecycleState.planMode = 'active';
+    renderControls();
+  }
+  if (event.target.id === 'file-input' && event.target.files?.length) {
+    lifecycleState.documentMode = 'active';
+    lifecycleState.documentQuery = '';
+    renderControls();
   }
 }, true);
 
-document.addEventListener('submit', (event) => {
-  if (event.target.id === 'lifecycle-document-edit-form') {
-    event.preventDefault();
-    const form = event.target;
-    const data = new FormData(form);
-    api(`/api/documents/${encodeURIComponent(form.dataset.documentId)}`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ title: data.get('title'), documentType: data.get('documentType') })
-    }).then(() => {
-      closeModal();
-      refreshDocuments();
-      notice('Сведения о документе обновлены. Исходный файл не изменён.');
-    }).catch((error) => notice(error.message));
-  }
+window.addEventListener('kafedra:plan-open', () => {
+  lifecycleState.planMode = 'active';
+  renderControls();
+});
 
-  if (event.target.id === 'lifecycle-plan-edit-form') {
-    event.preventDefault();
-    const form = event.target;
-    const data = new FormData(form);
-    api(`/api/plans/${encodeURIComponent(form.dataset.planId)}`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ title: data.get('title') })
-    }).then(() => {
-      closeModal();
-      refreshPlans();
-      notice('План переименован. Все связанные объекты сохранены.');
-    }).catch((error) => notice(error.message));
-  }
+window.addEventListener('kafedra:view-changed', () => {
+  clearTimeout(lifecycleState.searchTimer);
+  opening++;
+});
 
-  if (event.target.id === 'lifecycle-archive-form') {
-    event.preventDefault();
-    const form = event.target;
-    const data = new FormData(form);
-    const kind = form.dataset.kind;
-    const body = kind === 'document'
-      ? { replacementDocumentId: data.get('replacementDocumentId') || null, reason: data.get('reason') || null }
-      : { replacementPlanId: data.get('replacementPlanId') || null, reason: data.get('reason') || null };
-    const collection = kind === 'document' ? 'documents' : 'plans';
-    api(`/api/${collection}/${encodeURIComponent(form.dataset.id)}/archive`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body)
-    }).then(() => {
-      closeModal();
-      if (kind === 'document') {
-        lifecycleState.documentMode = 'archived';
-        refreshDocuments();
-      } else {
-        lifecycleState.planMode = 'archived';
-        refreshPlans();
-      }
-      notice(kind === 'document'
-        ? 'Документ перемещён в архив. Файл, версии и связи сохранены.'
-        : 'План перемещён в архив. Пункты, календарь, поручения и отчёты сохранены.');
-    }).catch((error) => notice(error.message));
-  }
-}, true);
-
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !$l('#lifecycle-modal')?.classList.contains('hidden')) closeModal();
-}, true);
-
+window.kafedraLifecycle = {
+  documentListUrl, documentTypeLabel, documentBadge, documentInfo, emptyDocuments, controls, planControls
+};
 ensureUi();
-schedulePatch();

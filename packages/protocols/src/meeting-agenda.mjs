@@ -1,4 +1,6 @@
 import { newId } from '../../core/src/ids.mjs';
+import { activePlanSql, visibleItemSql } from '../../plans/src/visibility.mjs';
+import { visibleSourceSql } from '../../work-management/src/visibility.mjs';
 import { clean, dateValue, fail, required, writeAudit } from './meeting-common.mjs';
 import { getMeeting, syncMeetingSearch } from './meeting-core.mjs';
 import { syncDecisionCalendar } from './decision-calendar.mjs';
@@ -98,6 +100,13 @@ export const STANDARD_AGENDA_TOPICS = Object.freeze([
   }
 ]);
 
+// Apply the same filters to suggestions and to stale selections submitted later.
+const activeItem = `${activePlanSql} AND ${visibleItemSql} AND pi.status <> 'cancelled'`;
+const activeTask = `${visibleSourceSql} AND r.item_kind = 'task'
+  AND r.status NOT IN ('completed', 'cancelled') AND r.source_kind <> 'plan_item'`;
+const activeMeeting = `NOT EXISTS (SELECT 1 FROM document_versions v JOIN documents d ON d.id = v.document_id
+  WHERE v.id = m.source_document_version_id AND d.lifecycle_status <> 'active')`;
+
 export function listAgendaSources(database, workspaceId, query = '', limit = 500) {
   const safeLimit = Math.min(1000, Math.max(1, Number(limit) || 500));
   const normalized = clean(query)?.toLocaleLowerCase('ru-RU') || '';
@@ -106,7 +115,7 @@ export function listAgendaSources(database, workspaceId, query = '', limit = 500
       pi.due_date, pi.starts_at, p.title AS plan_title, p.plan_kind, p.period_key
     FROM plan_items pi
     JOIN plans p ON p.id = pi.plan_id
-    WHERE p.workspace_id = ? AND pi.status <> 'cancelled'
+    WHERE p.workspace_id = ? AND ${activeItem}
     ORDER BY COALESCE(pi.due_date, pi.starts_at, '9999-12-31'), p.title, pi.item_no, pi.id
     LIMIT ?
   `, workspaceId, safeLimit).map((row) => ({
@@ -121,10 +130,8 @@ export function listAgendaSources(database, workspaceId, query = '', limit = 500
   }));
   const tasks = database.all(`
     SELECT id, title, description, source_kind, source_id, starts_at, category, status
-    FROM calendar_items
-    WHERE workspace_id = ? AND item_kind = 'task'
-      AND status NOT IN ('completed', 'cancelled')
-      AND source_kind <> 'plan_item'
+    FROM calendar_items r
+    WHERE r.workspace_id = ? AND ${activeTask}
     ORDER BY starts_at, title, id
     LIMIT ?
   `, workspaceId, safeLimit).map((row) => ({
@@ -142,7 +149,7 @@ export function listAgendaSources(database, workspaceId, query = '', limit = 500
       m.id AS meeting_id, m.protocol_number, m.meeting_date, m.title AS meeting_title
     FROM agenda_items ai
     JOIN meetings m ON m.id = ai.meeting_id
-    WHERE m.workspace_id = ?
+    WHERE m.workspace_id = ? AND ${activeMeeting}
     ORDER BY COALESCE(m.meeting_date, '9999-12-31') DESC, ai.item_no ASC
     LIMIT ?
   `, workspaceId, safeLimit).map((row) => ({
@@ -183,7 +190,7 @@ function agendaSource(database, workspaceId, sourceKind, sourceId) {
     const row = database.get(`
       SELECT pi.id, pi.title, pi.responsible_raw, p.title AS plan_title, pi.item_no
       FROM plan_items pi JOIN plans p ON p.id = pi.plan_id
-      WHERE p.workspace_id = ? AND pi.id = ?
+      WHERE p.workspace_id = ? AND pi.id = ? AND ${activeItem}
     `, workspaceId, sourceId);
     return row ? {
       kind: 'plan_item', id: row.id, title: row.title,
@@ -194,8 +201,8 @@ function agendaSource(database, workspaceId, sourceKind, sourceId) {
   }
   if (sourceKind === 'calendar_item') {
     const row = database.get(`
-      SELECT id, title FROM calendar_items
-      WHERE workspace_id = ? AND id = ? AND item_kind = 'task'
+      SELECT id, title FROM calendar_items r
+      WHERE r.workspace_id = ? AND r.id = ? AND ${activeTask}
     `, workspaceId, sourceId);
     return row ? {
       kind: 'calendar_item', id: row.id, title: row.title,
@@ -208,7 +215,7 @@ function agendaSource(database, workspaceId, sourceKind, sourceId) {
       SELECT ai.id, ai.title, ai.heard_text, ai.discussed_text, ai.decision_text, ai.item_no,
         m.protocol_number, m.meeting_date, m.title AS meeting_title
       FROM agenda_items ai JOIN meetings m ON m.id = ai.meeting_id
-      WHERE m.workspace_id = ? AND ai.id = ?
+      WHERE m.workspace_id = ? AND ai.id = ? AND ${activeMeeting}
     `, workspaceId, sourceId);
     return row ? {
       kind: 'agenda_item', id: row.id, title: row.title,

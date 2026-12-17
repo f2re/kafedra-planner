@@ -5,6 +5,7 @@ import { enqueueJob } from '../../storage/src/jobs.mjs';
 import { DOCUMENT_TASK } from './document-task.mjs';
 import { loadLlmSettings } from './llm-config-store.mjs';
 import { isLocalEndpoint } from './local-completion.mjs';
+import { effectiveDocumentText } from '../../storage/src/ocr-corrections.mjs';
 
 const keyPrefix = DOCUMENT_TASK.version + ':';
 const jobKey = (versionId) => keyPrefix + versionId;
@@ -30,7 +31,8 @@ export function analysisSource(database, workspaceId, versionId, { history = fal
   const row = database.get(`SELECT d.document_type, v.extracted_text ${history ? eligible : active}
     AND d.workspace_id = ? AND v.id = ?`, workspaceId, versionId);
   if (!row) return null;
-  return { text: row.extracted_text, type: row.document_type, hash: sourceHash(row.extracted_text) };
+  const text = effectiveDocumentText(database, workspaceId, versionId, row.extracted_text);
+  return { text, type: row.document_type, hash: sourceHash(text) };
 }
 
 export function activeDocumentModel(config = {}) {

@@ -1,3 +1,4 @@
+import { visibleSourceSql } from '../../work-management/src/visibility.mjs';
 import { search } from './search.mjs';
 
 const COMPLETE_STATUSES = new Set(['completed', 'cancelled', 'approved', 'confirmed']);
@@ -243,7 +244,7 @@ function candidateFragments(database, workspaceId, query, limit) {
     SELECT id, source_kind, source_id, document_version_id, title,
       content,
       substr(content, 1, 360) AS snippet, locator_json, 0 AS rank
-    FROM search_fragments WHERE workspace_id = ?
+    FROM search_fragments r WHERE workspace_id = ? AND ${visibleSourceSql}
     ORDER BY created_at DESC LIMIT ?
   `, workspaceId, limit);
 }

@@ -64,6 +64,37 @@ async function setup(t, auth = false) {
   return { db, ws, root, config, person, executor, controller, add, request, save, suggest, card, base };
 }
 
+test('Редактура пункта обновляет поиск и календарь, сохраняет источник и выдерживает удаление с возвратом', async t => {
+  const { add, db, request, card, save } = await setup(t);
+  const d = await card(add('11').id);
+  const [point] = d.assignments;
+  const source = () => db.get('SELECT evidence_json FROM assignments WHERE id=?', point.id).evidence_json;
+  const before = source();
+  const instructionText = 'Проверить анемометры в полевых условиях';
+  await save(d, point, { instructionText: '  ' }, 400);
+  await save(d, point, { instructionText, dueDate: '2027-01-15', controllerPersonId: 'gone' }, 400);
+  const edited = await save(d, point, { instructionText, dueDate: '2027-01-15' });
+  assert.equal(edited.title, instructionText);
+  const calendar = async () => (await request('calendar')).items.find(i => i.source_id === point.id);
+  const entry = await calendar();
+  assert.equal(entry.title, instructionText);
+  assert.equal(db.get(`SELECT COUNT(*) n FROM search_fts WHERE search_fts MATCH 'анемометры'`).n, 2);
+  const changed = await save(d, edited, { instructionText: 'Сверить показания анемометра' });
+  assert.equal((await calendar()).title, changed.title);
+  assert.equal(db.get(`SELECT COUNT(*) n FROM search_fts WHERE search_fts MATCH 'анемометры'`).n, 0);
+  assert.equal(source(), before);
+  for (const action of ['archive', 'delete']) {
+    await request(`directive-archive/${d.id}/${action}`, 'POST', {});
+    assert.equal(await calendar(), undefined);
+    await request(`assignments/${point.id}/progress`, 'POST', { status: 'completed' }, 409);
+    await save(d, changed, { instructionText: 'Устаревшая правка' }, 409);
+  }
+  await request(`directive-archive/${d.id}/restore`, 'POST', {});
+  assert.equal((await calendar()).id, entry.id);
+  assert.equal((await card(d.id)).assignments[0].instruction_text, changed.instruction_text);
+  assert.equal(source(), before);
+});
+
 test('Пункт изменяется атомарно, сохраняет источник, срок, роли и состояние выполнения', async t => {
   const { add, db, request, card, save, suggest, executor, controller } = await setup(t);
   const d = await card(add('10').id);

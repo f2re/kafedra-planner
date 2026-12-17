@@ -5,8 +5,10 @@ import { assignmentAccess, resolveObjectAccess } from '../../access-control/src/
 import { updateAssignmentResponsibility } from '../../work-management/src/responsibility.mjs';
 import { suggestDirectivePoint } from '../../ai/src/directive-point.mjs';
 import { loadLlmSettings } from '../../ai/src/llm-config-store.mjs';
+import { assignmentTitle } from '../../work-management/src/extractor.mjs';
+import { reindexDirective, reindexInstruction } from './search-index.mjs';
 
-const fields = ['relevance', 'dueDate', 'executorPersonId', 'controllerPersonId'];
+const fields = ['relevance', 'dueDate', 'executorPersonId', 'controllerPersonId', 'instructionText'];
 const decisionValues = [null, 'ours', 'not_ours', 'unimportant'];
 
 function directory(db, ws) {
@@ -53,6 +55,7 @@ export function directivePoints(db, ws, directiveId, id = null) {
 
 export function withPointAccess(db, ws, context, item) {
   const scope = rights(db, ws, context, item.id);
+  if (item.status !== 'active' || item.source_lifecycle_status !== 'active') scope.edit = false;
   const readable = item.assignments.filter(point => scope.direct || assignmentAccess(db, ws, context, point.id).allowed);
   const visible = new Set(readable.map(point => point.id));
   const materials = item.materials.filter(material => !material.assignment_id || visible.has(material.assignment_id));
@@ -64,6 +67,12 @@ export function withPointAccess(db, ws, context, item) {
 }
 
 function currentPoint(db, ws, context, directiveId, id) {
+  const state = db.get(`SELECT d.status, doc.lifecycle_status FROM directives d
+    JOIN document_versions dv ON dv.id = d.source_document_version_id JOIN documents doc ON doc.id = dv.document_id
+    WHERE d.workspace_id = ? AND d.id = ?`, ws, directiveId);
+  if (state && (state.status !== 'active' || state.lifecycle_status !== 'active')) {
+    throw new AppError('directive_inactive', 'Распоряжение больше не в работе.', 409);
+  }
   const point = directivePoints(db, ws, directiveId, id)[0];
   if (!point) throw new AppError('point_not_found', 'В распоряжении нет такого пункта.', 404);
   const permissions = pointRights(db, ws, context, rights(db, ws, context, directiveId), id);
@@ -165,7 +174,7 @@ export function updatePoint(db, ws, context, directiveId, id, body) {
     const point = currentPoint(db, ws, context, directiveId, id);
     assertRevision(point, body.revision);
     if (!point.canControl && fields.slice(1).some((key) => Object.hasOwn(body, key))) {
-      throw new AppError('point_control', 'Нет права менять ответственных и срок.', 403);
+      throw new AppError('point_control', 'Нет права менять текст, ответственных и срок.', 403);
     }
     const now = new Date().toISOString();
     const actorPersonId = context?.personId || null;
@@ -181,7 +190,22 @@ export function updatePoint(db, ws, context, directiveId, id, body) {
     }
     const dueChanged = Object.hasOwn(body, 'dueDate') && body.dueDate !== point.due_date;
     const peopleChanged = Object.keys(roles).length > 0;
-    if (!dueChanged && !peopleChanged && relevance === point.directive_relevance) return point;
+    const textChanged = Object.hasOwn(body, 'instructionText') && body.instructionText !== point.instruction_text;
+    if (!dueChanged && !peopleChanged && !textChanged && relevance === point.directive_relevance) return point;
+    if (textChanged) {
+      if (typeof body.instructionText !== 'string' || !body.instructionText.trim()) {
+        throw new AppError('point_text_invalid', 'Введите текст пункта.', 400);
+      }
+      const text = body.instructionText.trim();
+      const title = assignmentTitle(text);
+      db.run('UPDATE assignments SET title = ?, instruction_text = ? WHERE workspace_id = ? AND id = ?', title, text, ws, id);
+      db.run(`UPDATE calendar_items SET title = ?, description = ?, revision = revision + ?, updated_at = ?
+        WHERE workspace_id = ? AND source_kind = 'assignment' AND source_id = ?`, title, text, dueChanged ? 0 : 1, now, ws, id);
+      db.run(`UPDATE review_items SET explanation = ? WHERE workspace_id = ? AND source_kind = 'assignment'
+        AND source_id = ? AND status = 'open' AND explanation = ?`, text, ws, id, point.instruction_text);
+      reindexInstruction(db, ws, point, title, text);
+      reindexDirective(db, ws, directiveId);
+    }
     if (dueChanged) setDeadline(db, ws, point, body.dueDate, now);
     if (peopleChanged) {
       try {
@@ -195,6 +219,7 @@ export function updatePoint(db, ws, context, directiveId, id, body) {
     db.run('UPDATE assignments SET directive_relevance = ?, updated_at = ? WHERE id = ? AND workspace_id = ?',
       relevance, now, id, ws);
     const details = { before: point.directive_relevance, relevance, dueChanged,
+      ...(textChanged ? { previousText: point.instruction_text, instructionText: body.instructionText.trim() } : {}),
       ...(dueChanged ? { previousDueDate: point.due_date, dueDate: body.dueDate } : {}) };
     db.run(`INSERT INTO audit_log(id,workspace_id,actor,action,subject_kind,subject_id,details_json,created_at)
       VALUES (?,?,?,'directive.point_changed','assignment',?,?,?)`,

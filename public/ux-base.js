@@ -1,5 +1,7 @@
 import { setWizardStep, clearTemplateFields } from './app.js';
 import { rememberPanel, releasePanel } from './workspace-dialogs.js';
+import { renderPreview } from './preview-next.js';
+import { loadDocumentStructure } from './structure-next.js';
 import { watchDocumentAnalysis } from './document-analysis.js';
 const nativeFetch = window.fetch.bind(window);
 
@@ -178,7 +180,6 @@ function ensureUx() {
 
   renderFilterState();
   annotateCalendarItems();
-  annotateDocumentRows();
 }
 
 function renderFilterState() {
@@ -241,6 +242,7 @@ function openInspector(title, eyebrow, body, actions = '') {
 function closeInspector() {
   stopDocumentUpdates();
   $('#ux-inspector').classList.add('hidden');
+  $('#ux-inspector-actions').replaceChildren();
   document.body.classList.remove('inspector-open');
   uxState.inspected = null;
   releasePanel($('#ux-inspector'));
@@ -360,18 +362,24 @@ async function openDocumentInspector(documentId) {
       <small>${escapeHtml(document.detected_format)} · ${escapeHtml(formatBytes(document.size_bytes))}</small>
     </div>
     <dl class="inspector-facts">
-      <div><dt>Тип</dt><dd>${document.document_type === 'unknown' ? 'Вид не определён' : escapeHtml(document.document_type)}</dd></div>
+      <div><dt>Тип</dt><dd>${escapeHtml(window.kafedraLifecycle.documentTypeLabel(document.document_type))}</dd></div>
       <div><dt>SHA-256</dt><dd class="mono">${escapeHtml(String(document.sha256).slice(0, 16))}…</dd></div>
       <div><dt>Загружен</dt><dd>${escapeHtml(dateLabel(document.uploaded_at || document.created_at))}</dd></div>
       <div><dt>Вопросы</dt><dd>${openReviews.length}</dd></div>
     </dl>
     <section class="inspector-section" id="document-analysis" hidden></section>
+    ${window.kafedraLifecycle.documentInfo(document)}
     ${extractions || '<section class="inspector-section"><h3>Извлечённые поля</h3><p class="muted">Сохранённый шаблон ещё не применялся.</p></section>'}
     ${meetings}
     ${openReviews.length ? `<section class="inspector-section"><h3>Требует внимания</h3>${openReviews.map((item) => `<p>${escapeHtml(item.title)}: ${escapeHtml(item.proposed_action)}</p>`).join('')}</section>` : ''}
   `, `
-    ${['processed', 'needs_review'].includes(document.processing_status) ? `<button type="button" class="primary-button" data-inspector-template="${escapeHtml(document.id)}">Создать шаблон</button>` : ''}
+    ${window.kafedraLifecycle.controls('document', document)}
+    ${document.lifecycle_status === 'active' && ['processed', 'needs_review'].includes(document.processing_status) ? `<button type="button" class="primary-button" data-inspector-template="${escapeHtml(document.id)}">Создать шаблон</button>` : ''}
   `);
+  renderPreview(document);
+  loadDocumentStructure(document.id).catch(error => {
+    if (uxState.inspected?.document?.id === document.id) showUndo(error.message, null);
+  });
   uxState.stopAnalysis = watchDocumentAnalysis($('#document-analysis'), document, {
     onProcessing(status) {
       const badge = $('.document-inspector-summary .status');
@@ -391,28 +399,6 @@ function annotateCalendarItems() {
     element.draggable = true;
     element.classList.add('ux-draggable');
   });
-}
-
-async function annotateDocumentRows() {
-  const table = $('#documents-table tbody');
-  if (!table) return;
-  const rows = [...table.querySelectorAll('tr')];
-  if (!rows.length || rows.every((row) => row.dataset.documentId)) return;
-  try {
-    const { items } = await api('/api/documents?limit=500');
-    rows.forEach((row, index) => {
-      const item = items[index];
-      if (!item) return;
-      row.dataset.documentId = item.id;
-      const title = $('.document-title', row);
-      if (title) {
-        title.classList.add('document-open');
-        title.tabIndex = 0;
-        title.setAttribute('role', 'button');
-        title.setAttribute('aria-label', `Открыть ${item.title}`);
-      }
-    });
-  } catch {}
 }
 
 function preserveTime(oldValue, date) {
@@ -661,7 +647,6 @@ window.addEventListener('kafedra:template-saved', event => {
 const observer = new MutationObserver(() => {
   ensureUx();
   annotateCalendarItems();
-  annotateDocumentRows();
   detectTemplateSource();
 });
 observer.observe(document.documentElement, { childList: true, subtree: true });
@@ -693,13 +678,8 @@ document.addEventListener('click', async (event) => {
   const complete = event.target.closest('[data-inspector-complete]');
   if (complete) return toggleInspectedTask(complete.dataset.inspectorComplete);
   const sourceDocument = event.target.closest('[data-inspector-document]');
-  if (sourceDocument) return openDocumentInspector(sourceDocument.dataset.inspectorDocument);
-  const template = event.target.closest('[data-inspector-template]');
-  if (template) {
-    closeInspector();
-    const existing = $(`[data-create-template="${CSS.escape(template.dataset.inspectorTemplate)}"]`);
-    existing?.click();
-  }
+  if (sourceDocument) return openDocumentInspector(sourceDocument.dataset.inspectorDocument).catch(error => showUndo(error.message, null));
+  if (event.target.closest('[data-inspector-template]')) closeInspector();
 
   if (event.target.closest('#ux-inspector-close')) closeInspector();
   if (event.target.closest('#resume-template-draft')) restoreDraft($('#template-draft-banner')._draft);

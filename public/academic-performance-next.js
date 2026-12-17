@@ -5,21 +5,21 @@ import {
   closeModal,
   ensureUi,
   exportUrl,
+  modalError,
   selectedRun,
   showView
 } from './academic-performance-state.js';
-import { renderAcademicPerformance } from './academic-performance-view.js';
 import {
-  archiveSelectedAcademicRun,
+  changeAcademicLifecycle,
   openAcademicDetails,
   refreshAcademicPerformance,
-  restoreSelectedAcademicRun,
   selectAcademicRun,
   setAcademicTotalSelection
 } from './academic-performance-actions.js';
 import {
   backToAcademicUpload,
   beginAcademicImport,
+  openAcademicDocument,
   saveAcademicImport,
   saveAcademicUpload
 } from './academic-performance-import.js';
@@ -84,11 +84,11 @@ function markSelectedAcademicFile(input) {
   const form = input?.closest?.('[data-academic-upload-form]');
   const file = input?.files?.[0];
   if (!form || !file) return;
+  modalError(form, '');
 
   if (academicState.documentId) {
     academicState.documentId = null;
     academicState.analysis = null;
-    academicState.uploadedName = '';
     academicState.mappingDraft = null;
   }
 
@@ -133,7 +133,7 @@ document.addEventListener('click', (event) => {
   }
   if (event.target.closest('[data-academic-finish]')) {
     closeModal();
-    refreshAcademicPerformance(academicState.selectedId);
+    $ap('.academic-summary-head')?.scrollIntoView({ block: 'nearest' });
     return;
   }
   const runButton = event.target.closest('[data-academic-run]');
@@ -171,8 +171,15 @@ document.addEventListener('click', (event) => {
     });
     return;
   }
-  if (event.target.closest('[data-academic-archive]')) return archiveSelectedAcademicRun();
-  if (event.target.closest('[data-academic-restore]')) return restoreSelectedAcademicRun();
+  if (event.target.closest('[data-academic-edit]')) {
+    const run = selectedRun();
+    return openAcademicDocument(run?.source_document_id, run?.source_name, run);
+  }
+  if (event.target.closest('[data-academic-archive]')) return changeAcademicLifecycle('archive');
+  if (event.target.closest('[data-academic-delete]')) return changeAcademicLifecycle('delete');
+  if (event.target.closest('[data-academic-restore]')) return changeAcademicLifecycle('restore');
+  const undo = event.target.closest('[data-academic-undo]');
+  if (undo) return changeAcademicLifecycle('restore', undo.dataset.academicUndo);
 }, true);
 
 document.addEventListener('change', (event) => {
@@ -202,6 +209,19 @@ document.addEventListener('submit', (event) => {
 }, true);
 
 document.addEventListener('keydown', (event) => {
+  if (event.target.closest?.('dialog[open]')) return;
+  const panel = $ap('.academic-modal:not(.hidden)');
+  if (panel && event.key === 'Tab') {
+    const focusable = [...panel.querySelectorAll('button, input, select, [tabindex="0"], summary')]
+      .filter(node => !node.disabled && node.getClientRects().length);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (document.activeElement === (event.shiftKey ? first : last) || !focusable.includes(document.activeElement)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }
   if (event.key === 'Escape') {
     closeModal();
     closeDetails();
@@ -215,6 +235,8 @@ document.addEventListener('keydown', (event) => {
 
 window.addEventListener('kafedra:view-changed', (event) => {
   if (event.detail?.view !== 'academic-performance') {
+    closeModal();
+    closeDetails();
     $ap('#create-button')?.classList.remove('hidden');
   }
 });
@@ -236,6 +258,10 @@ window.kafedraAcademicPerformance = {
   open: () => {
     showView();
     return refreshAcademicPerformance();
+  },
+  openDocument: (documentId, name) => {
+    showView();
+    return openAcademicDocument(documentId, name);
   },
   beginImport: () => {
     showView();

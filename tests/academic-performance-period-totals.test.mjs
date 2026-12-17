@@ -151,6 +151,20 @@ test('сводка выбранных актуальных групп счита
     ).body);
     assert.equal(json.report.totals[0].average_grade, 2.5);
     assert.deepEqual(json.report.selectedGroups.map((item) => item.groupCode), ['ИВТ-31', 'ИВТ-32']);
+    const subject = await importAcademicPerformance(env.database, env.workspace.id, {
+      documentId: await addCsv(env.database, env.workspace.id, env.root, 'topics', 'ФИО;Тема 1;Тема 2\nИванов Иван;5;4'),
+      metadata: metadata('ИВТ-31'), idempotencyKey: 'topics',
+      profile: { sheetName: 'Таблица', headerRow: 1, studentColumn: 1, mode: 'topics', disciplineName: 'Математика',
+        disciplines: [{ column: 2, name: 'Тема 1' }, { column: 3, name: 'Тема 2' }] }
+    }, env.actor.id);
+    const [combined] = academicPeriodTotals(env.database, env.workspace.id, {
+      importIds: [secondA.id, subject.id, groupB.id]
+    }).rows;
+    assert.equal(combined.students_with_values, 2);
+    assert.equal(combined.group_count, 2);
+    assert.equal(combined.recorded_values, 4);
+    assert.equal(combined.average_grade, 3.5);
+    assert.equal(combined.import_ids.length, 3);
     assert.deepEqual(env.database.foreignKeyCheck(), []);
     assert.equal(env.database.quickCheck(), true);
   } finally {

@@ -67,6 +67,7 @@ def parse_tsv(tsv, page=1):
         absolute_page = 1
     groups = {}
     order = []
+    page_bounds = {}
     for row in rows[1:]:
         if not row.strip():
             continue
@@ -77,6 +78,11 @@ def parse_tsv(tsv, page=1):
             level = int(columns[index["level"]] or 0)
         except ValueError:
             continue
+        if level == 1:
+            page_bounds[absolute_page] = {
+                "width": int(float(columns[index["width"]] or 1)),
+                "height": int(float(columns[index["height"]] or 1)),
+            }
         if level != 5:
             continue
         text = clean_text(columns[index["text"]])
@@ -107,7 +113,6 @@ def parse_tsv(tsv, page=1):
         groups[key]["words"].append(word)
 
     raw = [groups[key] for key in order]
-    page_bounds = {}
     for group in raw:
         bounds = page_bounds.setdefault(group["page"], {"width": 1, "height": 1})
         for word in group["words"]:
@@ -125,6 +130,18 @@ def parse_tsv(tsv, page=1):
         confidences = [word["confidence"] for word in words if word["confidence"] >= 0]
         page_line[group["page"]] = page_line.get(group["page"], 0) + 1
         bounds = page_bounds[group["page"]]
+        offset = 0
+        spans = []
+        for word in words:
+            # Offsets apply to the JavaScript string rendered by the editor.
+            length = len(word["text"].encode("utf-16-le")) // 2
+            spans.append({
+                "start": offset, "end": offset + length,
+                "confidence": word["confidence"] if word["confidence"] >= 0 else None,
+                "x": word["left"], "y": word["top"],
+                "width": word["width"], "height": word["height"],
+            })
+            offset += length + 1
         blocks.append({
             "type": "ocr_line",
             "text": " ".join(word["text"] for word in words),
@@ -139,6 +156,7 @@ def parse_tsv(tsv, page=1):
             },
             "metadata": {
                 "ocr": True,
+                "words": spans,
                 "confidence": round(sum(confidences) / len(confidences), 2) if confidences else None,
             },
         })

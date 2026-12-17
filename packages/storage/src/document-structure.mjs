@@ -1,3 +1,4 @@
+import { AppError } from '../../core/src/errors.mjs';
 import { newId } from '../../core/src/ids.mjs';
 
 function parseJson(value, fallback) {
@@ -198,7 +199,7 @@ export function setExtractionValueOverride(database, workspaceId, extractionId, 
   actor = 'operator'
 }, now = new Date().toISOString()) {
   const extraction = database.get(`
-    SELECT te.id, te.document_version_id, d.id AS document_id, t.fields_json
+    SELECT te.id, te.document_version_id, d.id AS document_id, d.lifecycle_status, t.fields_json
     FROM template_extractions te
     JOIN document_templates t ON t.id = te.template_id
     JOIN document_versions dv ON dv.id = te.document_version_id
@@ -206,6 +207,7 @@ export function setExtractionValueOverride(database, workspaceId, extractionId, 
     WHERE te.id = ? AND d.workspace_id = ?
   `, extractionId, workspaceId);
   if (!extraction) return null;
+  if (extraction.lifecycle_status !== 'active') throw new AppError('document_inactive', 'Сначала восстановите документ.', 409);
   const knownField = parseJson(extraction.fields_json, []).some((field) => field.key === fieldKey);
   if (!knownField) return null;
 

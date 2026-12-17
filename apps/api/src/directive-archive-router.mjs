@@ -5,6 +5,7 @@ import { storeIncomingStream } from '../../../packages/document-intake/src/blob-
 import { registerDocument } from '../../../packages/storage/src/documents.mjs';
 import { directiveByHash, directiveKindKey } from '../../../packages/directive-archive/src/identity.mjs';
 import { withPointAccess, updatePoint, pointSuggestion } from '../../../packages/directive-archive/src/points.mjs';
+import { canManageDirective, canManageDocument } from '../../../packages/lifecycle/src/service.mjs';
 import { markArchiveCopies } from '../../../packages/directive-archive/src/copies.mjs';
 import { materializeDirectivePoints } from '../../../packages/work-management/src/service.mjs';
 import {
@@ -82,8 +83,37 @@ function mappedError(error) {
 }
 
 function assertDirectiveAccess(database, workspaceId, context, directiveId, action = 'read') {
-  if (!context?.enabled) return true;
-  return assertObjectAccess(database, workspaceId, context, 'directive', directiveId, action);
+  if (context?.enabled) assertObjectAccess(database, workspaceId, context, 'directive', directiveId, action);
+  if (action === 'edit') {
+    const record = database.get(`SELECT d.status, doc.lifecycle_status FROM directives d
+      JOIN document_versions dv ON dv.id = d.source_document_version_id
+      JOIN documents doc ON doc.id = dv.document_id
+      WHERE d.workspace_id = ? AND d.id = ?`, workspaceId, directiveId);
+    if (!record) throw new AppError('directive_not_found', 'Распоряжение не найдено.', 404);
+    if (record.status !== 'active' || record.lifecycle_status !== 'active') {
+      throw new AppError('directive_inactive', 'Сначала верните распоряжение и исходник в работу.', 409);
+    }
+  }
+}
+
+function archivePermissions(db, ws, context, item) {
+  const active = item.status === 'active' && (!item.source_lifecycle_status || item.source_lifecycle_status === 'active');
+  return {
+    canManage: item.source_lifecycle_status === 'active' && (!context?.enabled || canManageDirective(db, ws, context, item.id)),
+    canEdit: active && (!context?.enabled || resolveObjectAccess(db, ws, context, 'directive', item.id, 'edit').allowed),
+    canCorrectText: active && canManageDocument(db, ws, context, item.source_document_id)
+  };
+}
+
+function presentEntry(db, ws, context, item) {
+  const result = withPointAccess(db, ws, context, item);
+  if (item.source_processing_status === 'extracting') {
+    const progress = db.get(`SELECT json_extract(result_json, '$.ocrProgress') AS data
+      FROM extraction_runs WHERE document_version_id = ? AND status = 'running'
+      ORDER BY started_at DESC, rowid DESC LIMIT 1`, item.source_document_version_id);
+    if (progress?.data) result.ocrProgress = JSON.parse(progress.data);
+  }
+  return { ...result, ...archivePermissions(db, ws, context, item) };
 }
 
 function visibleArchive(database, workspaceId, context, payload) {
@@ -138,6 +168,9 @@ function saveIntake(database, workspaceId, context, intake, fields) {
     if (existing) {
       assertDirectiveAccess(database, workspaceId, context, existing.id);
       if (context?.enabled) assertObjectAccess(database, workspaceId, context, 'document', existing.document_id);
+      if (existing.lifecycle_status !== 'active') {
+        throw new AppError('source_inactive', 'Файл уже загружен. Восстановите его в разделе «Документы».', 409);
+      }
       if (!context?.enabled || resolveObjectAccess(database, workspaceId, context, 'directive', existing.id, 'edit').allowed) {
         materializeDirectivePoints(database, workspaceId, existing.id);
       }
@@ -180,6 +213,8 @@ export function createDirectiveArchiveRouter({ database, config, logger }) {
     if (method === 'GET' && path === '/api/directive-archive') {
       const payload = listDirectiveArchive(database, workspace.id, archiveFilters(url));
       const visible = visibleArchive(database, workspace.id, context, payload);
+      visible.maxUploadBytes = config.maxUploadBytes;
+      for (const item of visible.items) Object.assign(item, archivePermissions(database, workspace.id, context, item));
       markArchiveCopies(database, workspace.id, visible.items);
       return sendJson(response, 200, visible);
     }
@@ -211,7 +246,7 @@ export function createDirectiveArchiveRouter({ database, config, logger }) {
         documentId: result.document.documentId, versionId: result.document.versionId
       });
       return sendJson(response, result.duplicate ? 200 : 201, {
-        ...result, item: withPointAccess(database, workspace.id, context, result.item)
+        ...result, item: presentEntry(database, workspace.id, context, result.item)
       });
     }
 
@@ -274,7 +309,7 @@ export function createDirectiveArchiveRouter({ database, config, logger }) {
       assertDirectiveAccess(database, workspace.id, context, directiveId, 'edit');
       const item = detachDirectiveMaterial(database, workspace.id, directiveId, materialId);
       if (!item) throw new AppError('directive_material_not_found', 'Отчётный материал не найден.', 404);
-      return sendJson(response, 200, { item: withPointAccess(database, workspace.id, context, item) });
+      return sendJson(response, 200, { item: presentEntry(database, workspace.id, context, item) });
     }
 
     const materialsMatch = path.match(/^\/api\/directive-archive\/([^/]+)\/materials$/u);
@@ -282,6 +317,7 @@ export function createDirectiveArchiveRouter({ database, config, logger }) {
       const directiveId = decodeURIComponent(materialsMatch[1]);
       assertDirectiveAccess(database, workspace.id, context, directiveId, 'edit');
       const intake = await acceptFile(request, config, 'directive_report_material', header(request, 'x-material-title'));
+      assertDirectiveAccess(database, workspace.id, context, directiveId, 'edit');
       const document = registerDocument(database, {
         workspaceId: workspace.id,
         title: intake.title,
@@ -318,7 +354,7 @@ export function createDirectiveArchiveRouter({ database, config, logger }) {
       logger.info('directive report material attached', {
         requestId, workspaceId: workspace.id, directiveId, documentId: document.documentId
       });
-      return sendJson(response, document.duplicateRequest ? 200 : 201, { item: withPointAccess(database, workspace.id, context, item), document });
+      return sendJson(response, document.duplicateRequest ? 200 : 201, { item: presentEntry(database, workspace.id, context, item), document });
     }
 
     const directiveMatch = path.match(/^\/api\/directive-archive\/([^/]+)$/u);
@@ -328,15 +364,22 @@ export function createDirectiveArchiveRouter({ database, config, logger }) {
         assertDirectiveAccess(database, workspace.id, context, directiveId, 'read');
         const item = getDirectiveArchiveEntry(database, workspace.id, directiveId);
         if (!item) throw new AppError('directive_not_found', 'Распоряжение не найдено.', 404);
-        return sendJson(response, 200, { item: withPointAccess(database, workspace.id, context, item) });
+        return sendJson(response, 200, { item: presentEntry(database, workspace.id, context, item) });
       }
       if (method === 'PATCH') {
-        assertDirectiveAccess(database, workspace.id, context, directiveId, 'edit');
         let item;
-        try { item = updateDirectiveArchiveEntry(database, workspace.id, directiveId, await readJson(request)); }
+        const changes = await readJson(request);
+        assertDirectiveAccess(database, workspace.id, context, directiveId, 'edit');
+        if (!canManageDirective(database, workspace.id, context, directiveId)) {
+          throw new AppError('directive_access_forbidden', 'Нет права редактировать всё распоряжение.', 403);
+        }
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes) || Object.hasOwn(changes, 'status')) {
+          throw new AppError('directive_status', 'Используйте действие в карточке распоряжения.', 400);
+        }
+        try { item = updateDirectiveArchiveEntry(database, workspace.id, directiveId, changes); }
         catch (error) { throw mappedError(error); }
         if (!item) throw new AppError('directive_not_found', 'Распоряжение не найдено.', 404);
-        return sendJson(response, 200, { item: withPointAccess(database, workspace.id, context, item) });
+        return sendJson(response, 200, { item: presentEntry(database, workspace.id, context, item) });
       }
     }
 

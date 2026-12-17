@@ -26,7 +26,7 @@ let nextNotificationSweep = 0;
 let pendingLlm = null;
 let analysisCursor = 0;
 let nextAnalysisSweep = 0;
-const optionalKinds = ['enrich_plan', 'enrich_document'];
+const optionalKinds = ['enrich_plan', 'enrich_document', 'classify_plan'];
 
 function finishOptionalJob(job, error = null) {
   return database.transaction(() => {

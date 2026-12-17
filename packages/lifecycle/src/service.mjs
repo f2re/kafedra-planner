@@ -1,3 +1,5 @@
+import { resolveObjectAccess } from '../../access-control/src/service.mjs';
+import { conflictingDirective } from '../../directive-archive/src/identity.mjs';
 import { AppError } from '../../core/src/errors.mjs';
 import { newId } from '../../core/src/ids.mjs';
 
@@ -42,8 +44,10 @@ function documentRow(database, workspaceId, documentId) {
 
 function planRow(database, workspaceId, planId) {
   return database.get(`
-    SELECT p.*, replacement.title AS replacement_title
+    SELECT p.*, replacement.title AS replacement_title, src.lifecycle_status AS source_lifecycle_status
     FROM plans p
+    LEFT JOIN document_versions v ON v.id = p.source_document_version_id
+    LEFT JOIN documents src ON src.id = v.document_id AND src.workspace_id = p.workspace_id
     LEFT JOIN plans replacement ON replacement.id = p.replacement_plan_id
     WHERE p.workspace_id = ? AND p.id = ?
   `, workspaceId, planId) || null;
@@ -94,7 +98,7 @@ function validatePlanReplacement(database, workspaceId, planId, replacementId) {
   if (!replacement) {
     throw new AppError('replacement_plan_not_found', 'Заменяющий план не найден в этом рабочем пространстве.', 404);
   }
-  if (replacement.status !== 'active') {
+  if (replacement.status !== 'active' || (replacement.source_document_version_id && replacement.source_lifecycle_status !== 'active')) {
     throw new AppError('replacement_plan_archived', 'Заменяющий план должен находиться в работе.', 409);
   }
   const visited = new Set([planId]);
@@ -115,32 +119,57 @@ function count(database, sql, ...params) {
 
 export function documentImpact(database, workspaceId, documentId) {
   const document = ensureDocument(database, workspaceId, documentId);
-  const versionScope = `SELECT id FROM document_versions WHERE document_id = ?`;
-  const planScope = `SELECT id FROM plans WHERE source_document_version_id IN (${versionScope})`;
-  const itemScope = `SELECT id FROM plan_items WHERE plan_id IN (${planScope})`;
-  const assignmentScope = `SELECT assignment_id FROM plan_item_assignments WHERE plan_item_id IN (${itemScope})`;
-  const directiveScope = `SELECT id FROM directives WHERE source_document_version_id IN (${versionScope})`;
-  const meetingScope = `SELECT id FROM meetings WHERE source_document_version_id IN (${versionScope})`;
-  return {
-    document: { id: document.id, title: document.title },
-    versions: count(database, 'SELECT COUNT(*) AS count FROM document_versions WHERE document_id = ?', documentId),
-    plans: count(database, `SELECT COUNT(*) AS count FROM plans WHERE source_document_version_id IN (${versionScope})`, documentId),
-    planItems: count(database, `SELECT COUNT(*) AS count FROM plan_items WHERE plan_id IN (${planScope})`, documentId),
-    calendarItems: count(database, `SELECT COUNT(*) AS count FROM calendar_items WHERE source_kind = 'plan_item' AND source_id IN (${itemScope})`, documentId),
-    assignments: count(database, `SELECT COUNT(*) AS count FROM assignments WHERE id IN (${assignmentScope})`, documentId),
-    activeAssignments: count(database, `SELECT COUNT(*) AS count FROM assignments WHERE id IN (${assignmentScope}) AND status NOT IN ('completed','cancelled')`, documentId),
-    directives: count(database, `SELECT COUNT(*) AS count FROM directives WHERE source_document_version_id IN (${versionScope})`, documentId),
-    directiveAssignments: count(database, `SELECT COUNT(*) AS count FROM assignments WHERE directive_id IN (${directiveScope})`, documentId),
-    meetings: count(database, `SELECT COUNT(*) AS count FROM meetings WHERE source_document_version_id IN (${versionScope})`, documentId),
-    decisions: count(database, `SELECT COUNT(*) AS count FROM decisions WHERE agenda_item_id IN (SELECT id FROM agenda_items WHERE meeting_id IN (${meetingScope}))`, documentId),
-    extractionTemplates: count(database, `SELECT COUNT(*) AS count FROM document_templates WHERE source_document_version_id IN (${versionScope})`, documentId),
-    planTemplates: count(database, `SELECT COUNT(*) AS count FROM plan_document_templates WHERE source_document_version_id IN (${versionScope})`, documentId),
-    assignmentReports: count(database, `SELECT COUNT(*) AS count FROM assignment_evidence WHERE document_version_id IN (${versionScope})`, documentId),
-    scientificRecords: count(database, `SELECT COUNT(DISTINCT scientific_item_id) AS count FROM scientific_item_evidence WHERE document_version_id IN (${versionScope})`, documentId)
-      + count(database, `SELECT COUNT(*) AS count FROM scientific_items WHERE source_document_version_id IN (${versionScope})`, documentId),
-    supportingDocuments: count(database, `SELECT COUNT(*) AS count FROM supporting_documents WHERE document_version_id IN (${versionScope})`, documentId),
-    generatedPlans: count(database, 'SELECT COUNT(*) AS count FROM plan_generation_runs WHERE generated_document_id = ?', documentId)
-  };
+  const totals = database.get(`
+    WITH versions AS (SELECT id FROM document_versions WHERE document_id = :documentId),
+    linked_plans AS (SELECT id FROM plans WHERE source_document_version_id IN versions),
+    items AS (SELECT id FROM plan_items WHERE plan_id IN linked_plans),
+    orders AS (SELECT id FROM directives WHERE source_document_version_id IN versions),
+    sessions AS (SELECT id FROM meetings WHERE source_document_version_id IN versions),
+    agenda AS (SELECT id FROM agenda_items WHERE meeting_id IN sessions),
+    resolutions AS (SELECT id FROM decisions WHERE agenda_item_id IN agenda),
+    tasks AS (
+      SELECT id, status, directive_id FROM assignments WHERE workspace_id = :workspaceId
+        AND (directive_id IN orders OR id IN (
+          SELECT assignment_id FROM plan_item_assignments WHERE plan_item_id IN items
+        ))
+    ),
+    sources(kind, id) AS (
+      SELECT 'document', :documentId
+      UNION ALL SELECT 'document_version', id FROM versions
+      UNION ALL SELECT 'plan', id FROM linked_plans
+      UNION ALL SELECT 'plan_item', id FROM items
+      UNION ALL SELECT 'directive', id FROM orders
+      UNION ALL SELECT 'assignment', id FROM tasks
+      UNION ALL SELECT 'meeting', id FROM sessions
+      UNION ALL SELECT 'agenda_item', id FROM agenda
+      UNION ALL SELECT 'decision', id FROM resolutions
+    )
+    SELECT
+      (SELECT COUNT(*) FROM versions) AS versions,
+      (SELECT COUNT(*) FROM linked_plans) AS plans,
+      (SELECT COUNT(*) FROM items) AS planItems,
+      (SELECT COUNT(*) FROM orders) AS directives,
+      (SELECT COUNT(*) FROM sessions) AS meetings,
+      (SELECT COUNT(*) FROM resolutions) AS decisions,
+      (SELECT COUNT(*) FROM tasks WHERE directive_id IN orders) AS directiveAssignments,
+      (SELECT COUNT(*) FROM tasks) AS assignments,
+      (SELECT COUNT(*) FROM tasks WHERE status NOT IN ('completed','cancelled')) AS activeAssignments,
+      (SELECT COUNT(*) FROM calendar_items c JOIN sources s ON s.kind = c.source_kind AND s.id = c.source_id
+        WHERE c.workspace_id = :workspaceId) AS calendarItems,
+      (SELECT COUNT(*) FROM academic_grade_imports WHERE source_document_version_id IN versions) AS gradeImports,
+      (SELECT COUNT(*) FROM document_templates WHERE source_document_version_id IN versions) AS extractionTemplates,
+      (SELECT COUNT(*) FROM plan_document_templates WHERE source_document_version_id IN versions) AS planTemplates,
+      (SELECT COUNT(*) FROM assignment_evidence WHERE document_version_id IN versions) AS assignmentReports,
+      (SELECT COUNT(*) FROM (
+        SELECT scientific_item_id FROM scientific_item_evidence WHERE document_version_id IN versions
+        UNION SELECT id FROM scientific_items WHERE source_document_version_id IN versions
+      )) AS scientificRecords,
+      (SELECT COUNT(*) FROM supporting_documents WHERE document_version_id IN versions OR id IN (
+        SELECT supporting_document_id FROM supporting_document_links WHERE target_kind = 'document' AND target_id = :documentId
+      )) AS supportingDocuments,
+      (SELECT COUNT(*) FROM plan_generation_runs WHERE generated_document_id = :documentId) AS generatedPlans
+  `, { ':workspaceId': workspaceId, ':documentId': documentId });
+  return { document: { id: document.id, title: document.title, status: document.lifecycle_status }, ...totals };
 }
 
 export function planImpact(database, workspaceId, planId) {
@@ -148,7 +177,7 @@ export function planImpact(database, workspaceId, planId) {
   const itemScope = 'SELECT id FROM plan_items WHERE plan_id = ?';
   const assignmentScope = `SELECT assignment_id FROM plan_item_assignments WHERE plan_item_id IN (${itemScope})`;
   return {
-    plan: { id: plan.id, title: plan.title },
+    plan: { id: plan.id, title: plan.title, status: plan.status },
     items: count(database, 'SELECT COUNT(*) AS count FROM plan_items WHERE plan_id = ?', planId),
     completedItems: count(database, "SELECT COUNT(*) AS count FROM plan_items WHERE plan_id = ? AND status = 'completed'", planId),
     calendarItems: count(database, `SELECT COUNT(*) AS count FROM calendar_items WHERE source_kind = 'plan_item' AND source_id IN (${itemScope})`, planId),
@@ -161,6 +190,7 @@ export function planImpact(database, workspaceId, planId) {
 
 export function updateDocumentMetadata(database, workspaceId, documentId, body, actorPersonId = null, now = new Date().toISOString()) {
   const current = ensureDocument(database, workspaceId, documentId);
+  requireActive(current.lifecycle_status);
   const title = Object.prototype.hasOwnProperty.call(body, 'title') ? requiredTitle(body.title) : current.title;
   const documentType = Object.prototype.hasOwnProperty.call(body, 'documentType')
     ? normalizedDocumentType(body.documentType) : current.document_type;
@@ -180,6 +210,10 @@ export function updateDocumentMetadata(database, workspaceId, documentId, body, 
 
 export function updatePlanMetadata(database, workspaceId, planId, body, actorPersonId = null, now = new Date().toISOString()) {
   const current = ensurePlan(database, workspaceId, planId);
+  if (current.source_document_version_id && current.source_lifecycle_status !== 'active') {
+    throw new AppError('source_inactive', 'Сначала восстановите исходник в разделе «Документы».', 409);
+  }
+  requireActive(current.status);
   const title = Object.prototype.hasOwnProperty.call(body, 'title') ? requiredTitle(body.title) : current.title;
   if (title === current.title) return current;
   database.transaction(() => {
@@ -194,6 +228,7 @@ export function updatePlanMetadata(database, workspaceId, planId, body, actorPer
 
 export function archiveDocument(database, workspaceId, documentId, body = {}, actorPersonId = null, now = new Date().toISOString()) {
   const current = ensureDocument(database, workspaceId, documentId);
+  if (current.lifecycle_status === 'deleted') requireActive(current.lifecycle_status);
   const replacementId = value(body.replacementDocumentId, 120);
   const replacement = validateDocumentReplacement(database, workspaceId, documentId, replacementId);
   const reason = value(body.reason, 1000);
@@ -218,6 +253,11 @@ export function restoreDocument(database, workspaceId, documentId, actorPersonId
   const current = ensureDocument(database, workspaceId, documentId);
   if ((current.lifecycle_status || 'active') === 'active' && !current.replacement_document_id) return current;
   database.transaction(() => {
+    if (current.lifecycle_status === 'deleted') {
+      const directives = database.all(`SELECT d.* FROM directives d JOIN document_versions v ON v.id = d.source_document_version_id
+        WHERE v.document_id = ? AND d.workspace_id = ? AND d.status <> 'deleted'`, documentId, workspaceId);
+      for (const row of directives) checkRestoredDirective(database, workspaceId, row);
+    }
     database.run(`
       UPDATE documents
       SET lifecycle_status = 'active', archived_at = NULL, archived_by_person_id = NULL,
@@ -225,7 +265,7 @@ export function restoreDocument(database, workspaceId, documentId, actorPersonId
       WHERE workspace_id = ? AND id = ?
     `, now, workspaceId, documentId);
     audit(database, workspaceId, actorPersonId, 'document.restored', 'document', documentId, {
-      previousReplacementDocumentId: current.replacement_document_id || null
+      previous: current.lifecycle_status, previousReplacementDocumentId: current.replacement_document_id || null
     }, now);
   });
   return documentRow(database, workspaceId, documentId);
@@ -233,6 +273,7 @@ export function restoreDocument(database, workspaceId, documentId, actorPersonId
 
 export function archivePlan(database, workspaceId, planId, body = {}, actorPersonId = null, now = new Date().toISOString()) {
   const current = ensurePlan(database, workspaceId, planId);
+  if (current.status === 'deleted') requireActive(current.status);
   const replacementId = value(body.replacementPlanId, 120);
   const replacement = validatePlanReplacement(database, workspaceId, planId, replacementId);
   const reason = value(body.reason, 1000);
@@ -264,8 +305,104 @@ export function restorePlan(database, workspaceId, planId, actorPersonId = null,
       WHERE workspace_id = ? AND id = ?
     `, now, workspaceId, planId);
     audit(database, workspaceId, actorPersonId, 'plan.restored', 'plan', planId, {
-      previousReplacementPlanId: current.replacement_plan_id || null
+      previous: current.status, previousReplacementPlanId: current.replacement_plan_id || null
     }, now);
   });
   return planRow(database, workspaceId, planId);
+}
+
+// Inheriting one task gives rights on that task. Moving its entire source
+// requires an explicit editor grant or responsibility for the whole object.
+export function canManageLifecycle(access) {
+  return Boolean(access?.allowed && (
+    access.role === 'admin' || access.reason === 'policy_owner' ||
+    access.reason === 'explicit_grant' || access.reason?.startsWith('manager_of_owner:')
+  ));
+}
+
+export function canManageDirective(database, workspaceId, context, directiveId) {
+  return canManageLifecycle(resolveObjectAccess(database, workspaceId, context, 'directive', directiveId, 'edit'));
+}
+
+export function canManageDocument(database, workspaceId, context, documentId) {
+  return canManageLifecycle(resolveObjectAccess(database, workspaceId, context, 'document', documentId, 'edit'));
+}
+
+function requireActive(status) {
+  if (status !== 'active') throw new AppError('lifecycle_inactive', 'Сначала восстановите запись.', 409);
+}
+
+function directiveRow(database, workspaceId, directiveId) {
+  const row = database.get(`
+    SELECT d.id, d.title, d.status, d.issued_at, d.document_number, d.directive_kind, d.issuer_raw,
+      d.updated_at, doc.lifecycle_status AS source_status
+    FROM directives d JOIN document_versions dv ON dv.id = d.source_document_version_id
+    JOIN documents doc ON doc.id = dv.document_id AND doc.workspace_id = d.workspace_id
+    WHERE d.workspace_id = ? AND d.id = ?
+  `, workspaceId, directiveId);
+  if (!row) throw new AppError('directive_not_found', 'Распоряжение не найдено.', 404);
+  return row;
+}
+
+export function directiveImpact(database, workspaceId, directiveId) {
+  const row = directiveRow(database, workspaceId, directiveId);
+  const points = 'SELECT id FROM assignments WHERE directive_id = ?';
+  return {
+    directive: { id: row.id, title: row.title, status: row.status },
+    assignments: count(database, 'SELECT COUNT(*) AS count FROM assignments WHERE directive_id = ?', directiveId),
+    activeAssignments: count(database, `SELECT COUNT(*) AS count FROM assignments WHERE directive_id = ?
+      AND status NOT IN ('completed', 'cancelled')`, directiveId),
+    calendarItems: count(database, `SELECT COUNT(*) AS count FROM calendar_items
+      WHERE (source_kind = 'directive' AND source_id = ?)
+      OR (source_kind = 'assignment' AND source_id IN (${points}))`, directiveId, directiveId),
+    materials: count(database, 'SELECT COUNT(*) AS count FROM directive_report_materials WHERE directive_id = ?', directiveId)
+      + count(database, `SELECT COUNT(*) AS count FROM assignment_evidence WHERE assignment_id IN (${points})`, directiveId)
+  };
+}
+
+function checkRestoredDirective(database, workspaceId, row) {
+  const conflict = conflictingDirective(database, workspaceId, {
+    issuedAt: row.issued_at, documentNumber: row.document_number, directiveKind: row.directive_kind, issuerRaw: row.issuer_raw
+  }, row.id);
+  if (conflict) throw new AppError('directive_identity_conflict',
+    'Уже есть другое распоряжение с этими реквизитами. Сверьте номер, дату и издателя перед восстановлением.', 409);
+}
+
+export function changeDirectiveLifecycle(database, workspaceId, id, action, actorPersonId, now = new Date().toISOString()) {
+  const status = { archive: 'archived', delete: 'deleted', restore: 'active' }[action];
+  if (!['active', 'deleted', 'archived'].includes(status)) throw new AppError('invalid_lifecycle', 'Неизвестное действие.', 400);
+  return database.transaction(() => {
+    const current = directiveRow(database, workspaceId, id);
+    if (current.status === status) return current;
+    if (current.source_status !== 'active') {
+      throw new AppError('source_inactive', 'Сначала восстановите исходник в разделе «Документы».', 409);
+    }
+    if (action === 'archive') requireActive(current.status);
+    if (action === 'restore') checkRestoredDirective(database, workspaceId, current);
+    const impact = directiveImpact(database, workspaceId, id);
+    database.run('UPDATE directives SET status = ?, updated_at = ? WHERE workspace_id = ? AND id = ?', status, now, workspaceId, id);
+    audit(database, workspaceId, actorPersonId, 'directive.' + (status === 'active' ? 'restored' : status), 'directive', id,
+      { previous: current.status, status, impact }, now);
+    return directiveRow(database, workspaceId, id);
+  });
+}
+
+// A trash entry remains the same object, including its source and all links.
+// A distinct state keeps accidental uploads out of normal archive searches.
+export function moveToTrash(database, workspaceId, kind, id, actorPersonId, now = new Date().toISOString()) {
+  if (!['document', 'plan'].includes(kind)) throw new AppError('invalid_lifecycle', 'Неизвестный объект.', 400);
+  const document = kind === 'document';
+  const find = document ? ensureDocument : ensurePlan;
+  return database.transaction(() => {
+    const current = find(database, workspaceId, id);
+    const previous = document ? current.lifecycle_status : current.status;
+    if (previous === 'deleted') return current;
+    const impact = (document ? documentImpact : planImpact)(database, workspaceId, id);
+    const target = document ? 'documents SET lifecycle_status' : 'plans SET status';
+    database.run(`UPDATE ${target} = 'deleted', archived_at = ?, archived_by_person_id = ?, updated_at = ?
+      WHERE workspace_id = ? AND id = ?`, now, actorPersonId || null, now, workspaceId, id);
+    audit(database, workspaceId, actorPersonId, kind + '.deleted', kind, id,
+      { previous, impact, previousReason: current.archive_reason }, now);
+    return find(database, workspaceId, id);
+  });
 }

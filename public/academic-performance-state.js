@@ -1,13 +1,18 @@
+import { normalizeIdempotencyHeader } from './http-headers.js';
+
 export const academicState = {
   items: [],
   hierarchy: [],
   selectedId: null,
   analysis: null,
   documentId: null,
-  uploadedName: '',
   mappingDraft: null,
   includeHistory: false,
-  loading: false,
+  listRequest: 0,
+  editing: null,
+  importRequest: 0,
+  detailsRequest: 0,
+  transition: null,
   selectedTotalIds: [],
   totals: null,
   totalsLoading: false,
@@ -65,8 +70,24 @@ export function gradeLabel(value, raw = '') {
 export async function academicApi(path, options = {}) {
   const response = await fetch(path, options);
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload?.error?.message || `Ошибка HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(payload?.error?.message || `Ошибка HTTP ${response.status}`);
+    error.code = payload?.error?.code;
+    throw error;
+  }
   return payload;
+}
+
+export function submitAcademic(payload) {
+  const idempotencyKey = normalizeIdempotencyHeader('academic-import:' + JSON.stringify(payload));
+  return academicApi('/api/academic-performance', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...payload, idempotencyKey })
+  });
+}
+
+export function canCorrect(run) {
+  return Boolean(run?.canEdit && run.is_current && run.lifecycle_status === 'active');
 }
 
 function ensureStyles() {
@@ -95,13 +116,14 @@ function screenMarkup() {
   return `
     <section class="view academic-performance-view" data-view-panel="academic-performance">
       <header class="academic-page-head">
-        <div><h2>Успеваемость</h2><p>Ведомости сгруппированы по учебным годам, семестрам и группам. Каждая цифра раскрывается до исходной ячейки.</p></div>
+        <div><h2>Успеваемость</h2><p>Оценки по группам, дисциплинам и темам</p></div>
         <div class="academic-head-actions">
           <button class="secondary-button" type="button" data-academic-export-all>Выгрузить общую таблицу</button>
           <button class="primary-button" type="button" data-academic-import-open>Загрузить ведомость</button>
         </div>
       </header>
       <p class="academic-inline-error hidden" data-academic-page-error role="alert"></p>
+      <div class="academic-status hidden" data-academic-status role="status"></div>
       <div class="academic-layout">
         <aside class="academic-period-panel">
           <header><strong>Учебные периоды</strong><button class="quiet-button academic-history-toggle" type="button" data-academic-history>История</button></header>
@@ -141,6 +163,8 @@ export function showView() {
   const subtitle = $ap('#page-subtitle');
   if (title) title.textContent = 'Учебный процесс';
   if (subtitle) subtitle.textContent = 'Учебный год → семестр → группа → дисциплины';
+  $ap('#calendar-mode-switch')?.classList.add('hidden');
+  document.body.classList.remove('mobile-sidebar-open');
   $ap('#create-button')?.classList.add('hidden');
   window.dispatchEvent(new CustomEvent('kafedra:view-changed', {
     detail: { view: 'academic-performance' }
@@ -151,6 +175,14 @@ export function pageError(message = '') {
   const target = $ap('[data-academic-page-error]');
   if (!target) return;
   target.textContent = message;
+  target.classList.toggle('hidden', !message);
+}
+
+export function pageStatus(message, restoreId) {
+  const target = $ap('[data-academic-status]');
+  if (!target) return;
+  target.innerHTML = `<span>${esc(message)}</span>${restoreId
+    ? `<button type="button" class="quiet-button" data-academic-undo="${esc(restoreId)}">Вернуть</button>` : ''}`;
   target.classList.toggle('hidden', !message);
 }
 
@@ -177,15 +209,30 @@ export function selectedTotalRuns() {
 export function modal(html, wide = false) {
   ensureUi();
   const target = $ap('[data-academic-modal]');
+  if (target.classList.contains('hidden')) target.returnFocus = document.activeElement;
   target.classList.toggle('academic-modal-wide', wide);
   target.innerHTML = html;
   target.classList.remove('hidden');
   $ap('[data-academic-backdrop]')?.classList.remove('hidden');
   document.body.classList.add('academic-modal-open');
+  focusHeading(target);
+}
+
+export function focusHeading(target) {
+  const title = $ap('h3', target);
+  if (title) {
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+  }
 }
 
 export function closeModal() {
-  $ap('[data-academic-modal]')?.classList.add('hidden');
+  ++academicState.importRequest;
+  const panel = $ap('[data-academic-modal]');
+  if (!panel || panel.classList.contains('hidden')) return;
+  panel.classList.add('hidden');
+  panel.returnFocus?.focus({ preventScroll: true });
+  panel.replaceChildren();
   if ($ap('[data-academic-details]')?.classList.contains('hidden')) {
     $ap('[data-academic-backdrop]')?.classList.add('hidden');
     document.body.classList.remove('academic-modal-open');
@@ -193,7 +240,12 @@ export function closeModal() {
 }
 
 export function closeDetails() {
-  $ap('[data-academic-details]')?.classList.add('hidden');
+  ++academicState.detailsRequest;
+  const panel = $ap('[data-academic-details]');
+  if (!panel || panel.classList.contains('hidden')) return;
+  panel.classList.add('hidden');
+  panel.returnFocus?.focus({ preventScroll: true });
+  panel.replaceChildren();
   if ($ap('[data-academic-modal]')?.classList.contains('hidden')) {
     $ap('[data-academic-backdrop]')?.classList.add('hidden');
     document.body.classList.remove('academic-modal-open');

@@ -180,7 +180,15 @@ function explicitGrant(database, workspaceId, objectKind, objectId, personId) {
 function bestDynamicRole(database, workspaceId, context, objectKind, objectId, policy) {
   if (!context?.authenticated) return { role: 'none', reason: 'not_authenticated' };
   if (!context.enabled || context.role === 'admin') return { role: 'admin', reason: 'administrator' };
-  if (policy?.owner_person_id === context.personId) return { role: 'owner', reason: 'policy_owner' };
+  if (context.personId && policy?.owner_person_id === context.personId) return { role: 'owner', reason: 'policy_owner' };
+  // General upload assigns an owner to the source before the worker creates its directive.
+  // A separate directive policy, when present, always takes precedence.
+  if (objectKind === 'directive' && !policy && context.personId) {
+    const source = objectRow(database, workspaceId, objectKind, objectId)?.source_document_id;
+    if (source && getObjectPolicy(database, workspaceId, 'document', source)?.owner_person_id === context.personId) {
+      return { role: 'owner', reason: 'policy_owner' };
+    }
+  }
   const grant = explicitGrant(database, workspaceId, objectKind, objectId, context.personId);
   if (grant) return { role: grant.access_role, reason: 'explicit_grant', grantId: grant.id };
   if (policy?.access_scope === 'workspace') return { role: 'reader', reason: 'workspace_scope' };

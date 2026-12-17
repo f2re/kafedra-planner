@@ -9,7 +9,7 @@ function parseJson(value, fallback) {
 function reprocessRequestedType(documentType, uploadKey) {
   if (String(uploadKey || '').startsWith('protocol-year:')) return 'protocol';
   if (documentType === 'department_protocol') return 'protocol';
-  if (['directive', 'order', 'decree'].includes(documentType)) return documentType;
+  if (['directive', 'order', 'decree', 'academic_performance'].includes(documentType)) return documentType;
   if (['plan', 'department_plan', 'faculty_plan', 'personal_plan', 'unit_plan', 'organization_plan'].includes(documentType)) return documentType;
   if (['article', 'conference', 'grant', 'patent', 'project', 'nir_report', 'science'].includes(documentType)) return documentType;
   return 'auto';
@@ -167,6 +167,7 @@ export function listDocuments(database, workspaceId, limit = 100) {
     JOIN document_versions dv ON dv.id = d.current_version_id
     JOIN file_blobs fb ON fb.sha256 = dv.blob_sha256
     WHERE d.workspace_id = ?
+      AND d.lifecycle_status = 'active'
       AND d.document_type NOT IN ('meeting_template_profile', 'meeting_template_test')
     ORDER BY d.updated_at DESC
     LIMIT ?

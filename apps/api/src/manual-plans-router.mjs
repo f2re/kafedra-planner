@@ -1,5 +1,6 @@
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { assertObjectAccess, assertAssignmentAccess } from '../../../packages/access-control/src/service.mjs';
+import { assertWorkingItem } from '../../../packages/plans/src/visibility.mjs';
 import { assertPlanAccess, assertPlanItemAccess } from '../../../packages/plans/src/access.mjs';
 import {
   claimOpenPlanItem, createManualPlan, createManualPlanItem, planGenerationInput,
@@ -101,11 +102,25 @@ function assertMeetingAccess(database, workspaceId, context, meetingId, action) 
   throw new AppError('meeting_access_forbidden', 'Нет доступа к заседанию.', 403);
 }
 
+function assertDocumentActive(database, workspaceId, id) {
+  if (!database.get("SELECT 1 FROM documents WHERE id = ? AND workspace_id = ? AND lifecycle_status = 'active'", id, workspaceId)) {
+    throw new AppError('document_inactive', 'Сначала восстановите документ.', 409);
+  }
+}
+
 function assertTargetAccess(database, workspaceId, context, targetKind, targetId, action = 'read') {
-  if (targetKind === 'document') return assertObjectAccess(database, workspaceId, context, 'document', targetId, action);
+  if (targetKind === 'document') {
+    const access = assertObjectAccess(database, workspaceId, context, 'document', targetId, action);
+    if (action !== 'read') assertDocumentActive(database, workspaceId, targetId);
+    return access;
+  }
   if (targetKind === 'scientific_item') return assertObjectAccess(database, workspaceId, context, 'scientific_item', targetId, action);
   if (targetKind === 'assignment') return assertAssignmentAccess(database, workspaceId, context, targetId, action === 'manage' ? 'control' : action);
-  if (targetKind === 'plan_item') return assertPlanItemAccess(database, workspaceId, context, targetId, action);
+  if (targetKind === 'plan_item') {
+    const access = assertPlanItemAccess(database, workspaceId, context, targetId, action);
+    if (action !== 'read') assertWorkingItem(database, workspaceId, targetId);
+    return access;
+  }
   if (targetKind === 'meeting') return assertMeetingAccess(database, workspaceId, context, targetId, action);
   throw new AppError('supporting_document_target_invalid', 'Не указан объект, к которому относится документ.', 400);
 }
@@ -268,6 +283,7 @@ export function createManualPlansRouter({ database, config }) {
       }
       if (fileDocumentId) {
         assertObjectAccess(database, workspace.id, context, 'document', fileDocumentId, 'read');
+        assertDocumentActive(database, workspace.id, fileDocumentId);
       }
       try {
         const item = createSupportingDocument(database, workspace.id, body, actorPersonId);

@@ -378,13 +378,6 @@ function decorateInspector() {
   const context = supportingState.inspectorContext;
   const inspector = $sd('#ux-inspector');
   if (!context || !inspector || inspector.classList.contains('hidden')) return;
-  if (context.kind === 'document') {
-    const actions = $sd('#document-native-preview .preview-actions');
-    if (actions && !$sd('[data-supporting-open][data-target-kind="document"]', actions)) {
-      actions.insertAdjacentHTML('beforeend', supportButton(context, 'Сопроводительные'));
-    }
-    return;
-  }
   if (context.kind === 'scientific_item') {
     const section = $sd('#ux-inspector-body > .inspector-section, #ux-inspector-body .inspector-section');
     if (section && !$sd('[data-supporting-open][data-target-kind="scientific_item"]', section)) {
@@ -435,18 +428,6 @@ document.addEventListener('click', (event) => {
       label: $sd('strong', science)?.textContent || 'Научный материал'
     };
     setTimeout(decorateInspector, 80);
-  }
-  const documentTitle = event.target.closest('.document-open');
-  const documentSource = event.target.closest('[data-inspector-document]');
-  const documentId = documentTitle?.closest('[data-document-id]')?.dataset.documentId
-    || documentSource?.dataset.inspectorDocument;
-  if (documentId) {
-    supportingState.inspectorContext = {
-      kind: 'document',
-      id: documentId,
-      label: documentTitle?.textContent?.trim() || 'Документ'
-    };
-    setTimeout(decorateInspector, 100);
   }
   if (event.target.closest('#ux-inspector-close')) supportingState.inspectorContext = null;
 }, true);

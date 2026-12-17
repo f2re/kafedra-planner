@@ -1,25 +1,31 @@
 id	source	context	label	acceptance	status
-UI-2f799000b1	public/academic-performance-actions.js:115:208	openAcademicDetails	×	C01	запланировано
-UI-7e451de964	public/academic-performance-actions.js:119:104	openAcademicDetails	×	C01	запланировано
-UI-fb42b6b8b9	public/academic-performance-import.js:12:129	uploadMarkup	×	C01	запланировано
-UI-9048ab9507	public/academic-performance-import.js:18:43	uploadMarkup	Отмена	C01	запланировано
-UI-f78d9df972	public/academic-performance-import.js:18:121	uploadMarkup	Проверить файл	C01	запланировано
-UI-fc4ec68b15	public/academic-performance-import.js:109:134	mappingMarkup	×	C01	запланировано
-UI-f856c05524	public/academic-performance-import.js:125:43	mappingMarkup	Назад	C01	запланировано
-UI-66dbe43df9	public/academic-performance-import.js:125:119	mappingMarkup	Импортировать	C01	запланировано
-UI-0fc539eecb	public/academic-performance-import.js:281:130	saveAcademicImport	×	C01	запланировано
-UI-05c9b38cd9	public/academic-performance-import.js:286:45	saveAcademicImport	Открыть сводку	C01	запланировано
-UI-1f2567305c	public/academic-performance-next.js:57:20	stabilizeAcademicUploadLayout	Выбрать другой	C01	запланировано
-UI-8d77c1605c	public/academic-performance-state.js:83:18	navButton	динамическая подпись	C01	запланировано
-UI-3bec4cc453	public/academic-performance-state.js:100:11	screenMarkup	Выгрузить общую таблицу	C01	запланировано
-UI-42e53202ba	public/academic-performance-state.js:101:11	screenMarkup	Загрузить ведомость	C01	запланировано
-UI-5d0b5c52fc	public/academic-performance-state.js:107:51	screenMarkup	История	C01	запланировано
-UI-8c007374bc	public/academic-performance-view.js:20:64	hierarchyMarkup / callback@15 / callback@18	CSV	C01	запланировано
-UI-12d7bdaace	public/academic-performance-view.js:22:13	hierarchyMarkup / callback@15 / callback@18 / callback@21	{dynamic} {dynamic} студентов · {dynamic} дисциплин {dynamic}	C01	запланировано
-UI-8225f81a56	public/academic-performance-view.js:34:5	historyMarkup / callback@33	{dynamic} · {dynamic} семестр · {dynamic} {dynamic} {dynamic}	C01	запланировано
-UI-ec4ba712fb	public/academic-performance-view.js:95:9	periodTotalsMarkup	Скачать выбранное	C01	запланировано
-UI-5b2a687c72	public/academic-performance-view.js:116:24	summaryMarkup	В архив	C02	запланировано
-UI-21253cfbb7	public/academic-performance-view.js:116:110	summaryMarkup	Сделать актуальной	C02	запланировано
-UI-884e4cb282	public/academic-performance-view.js:117:11	summaryMarkup	Скачать CSV	C01	запланировано
-UI-2cacdbe3c1	public/academic-performance-view.js:118:11	summaryMarkup	JSON	C01	запланировано
-UI-8daae60012	public/academic-performance-view.js:119:11	summaryMarkup	Источники	C01	запланировано
+UI-a3e66819e6	public/academic-performance-actions.js:138:7	openAcademicDetails	Закрыть	C01	запланировано
+UI-bceb56dadc	public/academic-performance-cells.js:54:7	renderGradeDetails	Закрыть	C01	запланировано
+UI-0868cd531e	public/academic-performance-cells.js:61:22	renderGradeDetails	Исправить ФИО и оценки	C01	запланировано
+UI-51777706b6	public/academic-performance-cells.js:62:11	renderGradeDetails	Сохранить изменения	C01	запланировано
+UI-125e95f92d	public/academic-performance-import.js:9:22	module	Закрыть	C01	запланировано
+UI-eb6f4a8eab	public/academic-performance-import.js:18:43	uploadMarkup	Отмена	C01	запланировано
+UI-189d44719a	public/academic-performance-import.js:18:121	uploadMarkup	Проверить файл	C01	запланировано
+UI-90178e23cd	public/academic-performance-import.js:195:9	mappingMarkup	{dynamic}	C01	запланировано
+UI-f97deb2f9e	public/academic-performance-import.js:196:9	mappingMarkup	{dynamic}	C01	запланировано
+UI-bf847da373	public/academic-performance-import.js:317:18	suggestScanCorrection	Исправить распознанный текст	C01	запланировано
+UI-8e53f796d9	public/academic-performance-import.js:350:9	openAcademicDocument	Выбрать другой файл	C01	запланировано
+UI-c8845f48a4	public/academic-performance-import.js:351:9	openAcademicDocument	Повторить	C01	запланировано
+UI-e692b11d0b	public/academic-performance-import.js:456:45	saveAcademicImport	Открыть сводку	C01	запланировано
+UI-b6464e36d9	public/academic-performance-next.js:57:20	stabilizeAcademicUploadLayout	Выбрать другой	C01	запланировано
+UI-ebe2f5affd	public/academic-performance-state.js:104:18	navButton	динамическая подпись	C01	запланировано
+UI-c87a266c9c	public/academic-performance-state.js:121:11	screenMarkup	Выгрузить общую таблицу	C01	запланировано
+UI-47aa4b56d2	public/academic-performance-state.js:122:11	screenMarkup	Загрузить ведомость	C01	запланировано
+UI-7d65046842	public/academic-performance-state.js:129:51	screenMarkup	История	C01	запланировано
+UI-5cf0aa9629	public/academic-performance-state.js:185:8	pageStatus	Вернуть	C01	запланировано
+UI-3dc1fea78c	public/academic-performance-view.js:22:64	hierarchyMarkup / callback@17 / callback@20	CSV	C01	запланировано
+UI-e173b68c90	public/academic-performance-view.js:24:13	hierarchyMarkup / callback@17 / callback@20 / callback@23	{dynamic} {dynamic} · студентов — {dynamic} {dynamic}	C01	запланировано
+UI-8be4102261	public/academic-performance-view.js:36:5	historyMarkup / callback@35	{dynamic} · {dynamic} семестр · {dynamic} {dynamic} {dynamic} {dynamic}	C01	запланировано
+UI-d64d6f73eb	public/academic-performance-view.js:104:9	periodTotalsMarkup	Скачать выбранное	C01	запланировано
+UI-79385a184b	public/academic-performance-view.js:124:32	summaryMarkup	Изменить ведомость	C01	запланировано
+UI-061e4ce5d9	public/academic-performance-view.js:125:41	summaryMarkup	Архивировать	C02	запланировано
+UI-c9c142113d	public/academic-performance-view.js:126:92	summaryMarkup	{dynamic}	C02	запланировано
+UI-65e0581aa6	public/academic-performance-view.js:127:49	summaryMarkup	Удалить	C02	запланировано
+UI-8a0872491a	public/academic-performance-view.js:141:22	summaryMarkup	Скачать CSV	C01	запланировано
+UI-3f82c725ed	public/academic-performance-view.js:142:11	summaryMarkup	JSON	C01	запланировано
+UI-723d13c6ce	public/academic-performance-view.js:143:11	summaryMarkup	Источники	C01	запланировано

@@ -217,7 +217,7 @@ export function classifyDirection(text) {
   return rules.find(([, pattern]) => pattern.test(value))?.[0] || 'organizational';
 }
 
-function assignmentTitle(text) {
+export function assignmentTitle(text) {
   const clean = text.replace(/\s+/g, ' ').trim();
   return clean.length <= 140 ? clean : `${clean.slice(0, 137).trim()}…`;
 }

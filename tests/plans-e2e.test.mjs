@@ -47,6 +47,12 @@ test('сквозной импорт плана: документ → worker → 
   const worker = spawn(process.execPath, ['apps/worker/src/main.mjs'], { cwd: resolve('.'), env, stdio: 'ignore' });
   try {
     await waitFor(`http://127.0.0.1:${port}/api/system/health`, (body) => body.status === 'ok');
+    const department = 'Кафедра метеорологии';
+    const unit = await fetch(`http://127.0.0.1:${port}/api/organization/units`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: department, unitKind: 'department', validFrom: '2020-01-01' })
+    });
+    assert.equal(unit.status, 201);
     const fixture = await readFile(new URL('./fixtures/plan.txt', import.meta.url));
     const upload = await fetch(`http://127.0.0.1:${port}/api/documents`, {
       method: 'POST',
@@ -72,6 +78,9 @@ test('сквозной импорт плана: документ → worker → 
     assert.equal(plans.items[0].item_count, 4);
     const plan = await (await fetch(`http://127.0.0.1:${port}/api/plans/${plans.items[0].id}`)).json();
     assert.equal(plan.items.length, 4);
+    const selection = await waitFor(`http://127.0.0.1:${port}/api/plans/${plan.id}/relevance`, data => data.generation === 1);
+    assert.equal(selection.department, department);
+    assert.ok(plan.items.every(item => selection.items.some(candidate => candidate.id === item.id)));
     assert.ok(plan.items.some((item) => item.due_date === '2026-10-20'));
     assert.ok(plan.items.some((item) => item.starts_at === null && item.due_date === null));
 

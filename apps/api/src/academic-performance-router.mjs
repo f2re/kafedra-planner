@@ -1,8 +1,11 @@
 import { AppError } from '../../../packages/core/src/errors.mjs';
-import { assertObjectAccess } from '../../../packages/access-control/src/service.mjs';
+import { canManageDocument } from '../../../packages/lifecycle/src/service.mjs';
+import { loadLlmSettings } from '../../../packages/ai/src/llm-config-store.mjs';
+import { assertObjectAccess, resolveObjectAccess } from '../../../packages/access-control/src/service.mjs';
 import {
   academicDisciplineDetails,
   academicHierarchy,
+  academicRestoreTarget,
   analyzeAcademicPerformance,
   archiveAcademicImport,
   getAcademicImport,
@@ -25,32 +28,19 @@ function workspaceId(database, request) {
   return database.get('SELECT id FROM workspaces ORDER BY created_at LIMIT 1')?.id || null;
 }
 
-function requireManager(context) {
-  if (!context?.enabled) return;
-  if (!['admin', 'manager'].includes(context.role)) {
-    throw new AppError(
-      'academic_access_forbidden',
-      'Ведомости загружает руководитель или администратор.',
-      403
-    );
-  }
-}
-
-function canReadRun(database, workspace, context, run) {
-  if (!run?.source_document_id) return false;
-  try {
-    assertObjectAccess(database, workspace, context, 'document', run.source_document_id, 'read');
-    return true;
-  } catch {
-    return false;
-  }
+function withRights(database, workspace, context, run) {
+  const source = run.source_document_id;
+  const canEdit = !context.enabled || resolveObjectAccess(database, workspace, context, 'document', source, 'edit').allowed;
+  const canManage = !context.enabled || canManageDocument(database, workspace, context, source);
+  return { ...run, canEdit, canManage,
+    restoreWillReplace: canManage ? academicRestoreTarget(database, workspace, run, context) : null };
 }
 
 function requireReadableRun(database, workspace, context, importId) {
   const run = getAcademicImport(database, workspace, importId);
   if (!run) throw new AppError('academic_import_not_found', 'Ведомость не найдена.', 404);
   assertObjectAccess(database, workspace, context, 'document', run.source_document_id, 'read');
-  return run;
+  return withRights(database, workspace, context, run);
 }
 
 function filteredAccessibleRuns(database, workspace, context, url, { includeHistory = false } = {}) {
@@ -60,7 +50,9 @@ function filteredAccessibleRuns(database, workspace, context, url, { includeHist
     semester: url.searchParams.get('semester') || null,
     groupCode: url.searchParams.get('groupCode') || null,
     limit: url.searchParams.get('limit') || 500
-  }).filter((run) => canReadRun(database, workspace, context, run));
+  }).filter(run => !context.enabled ||
+    resolveObjectAccess(database, workspace, context, 'document', run.source_document_id, 'read').allowed)
+    .map(run => withRights(database, workspace, context, run));
 }
 
 
@@ -106,7 +98,7 @@ function sendExport(response, output, fileName) {
   response.end(output.body);
 }
 
-export function createAcademicPerformanceRouter({ database }) {
+export function createAcademicPerformanceRouter({ database, config = {} }) {
   return async function routeAcademicPerformance(request, response, url) {
     const path = url.pathname;
     if (!path.startsWith('/api/academic-performance')) return false;
@@ -129,31 +121,28 @@ export function createAcademicPerformanceRouter({ database }) {
     }
 
     if (path === '/api/academic-performance/analyze' && method === 'POST') {
-      requireManager(context);
       const body = await readJson(request);
       if (!body.documentId) {
         throw new AppError('academic_document_required', 'Выберите ведомость.', 400);
       }
       assertObjectAccess(database, workspace, context, 'document', body.documentId, 'read');
-      return sendJson(
-        response,
-        200,
-        await analyzeAcademicPerformance(database, workspace, body.documentId)
-      );
+      const analysis = await analyzeAcademicPerformance(database, workspace, body.documentId,
+        { ...config, ...loadLlmSettings(config.dataDir, config) });
+      assertObjectAccess(database, workspace, context, 'document', body.documentId, 'read');
+      return sendJson(response, 200, analysis);
     }
 
     if (path === '/api/academic-performance' && method === 'POST') {
-      requireManager(context);
       const body = await readJson(request);
       if (!body.documentId) {
         throw new AppError('academic_document_required', 'Выберите ведомость.', 400);
       }
-      assertObjectAccess(database, workspace, context, 'document', body.documentId, 'read');
-      const result = await importAcademicPerformance(database, workspace, body, actorPersonId);
+      assertObjectAccess(database, workspace, context, 'document', body.documentId, 'edit');
+      const result = await importAcademicPerformance(database, workspace, body, actorPersonId, context);
       return sendJson(
         response,
         result.processing_status === 'completed_with_review' ? 207 : 201,
-        result,
+        withRights(database, workspace, context, result),
         { location: `/api/academic-performance/${result.id}` }
       );
     }
@@ -176,42 +165,22 @@ export function createAcademicPerformanceRouter({ database }) {
     const disciplineMatch = path.match(/^\/api\/academic-performance\/([^/]+)\/disciplines\/([^/]+)$/u);
     if (disciplineMatch && method === 'GET') {
       const importId = decodeURIComponent(disciplineMatch[1]);
-      requireReadableRun(database, workspace, context, importId);
-      return sendJson(
-        response,
-        200,
-        academicDisciplineDetails(
-          database,
-          workspace,
-          importId,
-          decodeURIComponent(disciplineMatch[2])
-        )
-      );
+      const run = requireReadableRun(database, workspace, context, importId);
+      const detail = academicDisciplineDetails(database, workspace, importId, decodeURIComponent(disciplineMatch[2]));
+      return sendJson(response, 200, { ...detail, run });
     }
 
-    const archiveMatch = path.match(/^\/api\/academic-performance\/([^/]+)\/archive$/u);
-    if (archiveMatch && method === 'POST') {
-      requireManager(context);
-      const importId = decodeURIComponent(archiveMatch[1]);
-      requireReadableRun(database, workspace, context, importId);
+    const actionMatch = path.match(/^\/api\/academic-performance\/([^/]+)\/(archive|delete|restore)$/u);
+    if (actionMatch && method === 'POST') {
+      const importId = decodeURIComponent(actionMatch[1]);
+      const action = actionMatch[2];
       const body = await readJson(request);
-      return sendJson(
-        response,
-        200,
-        archiveAcademicImport(database, workspace, importId, actorPersonId, body.reason || null)
-      );
-    }
-
-    const restoreMatch = path.match(/^\/api\/academic-performance\/([^/]+)\/restore$/u);
-    if (restoreMatch && method === 'POST') {
-      requireManager(context);
-      const importId = decodeURIComponent(restoreMatch[1]);
-      requireReadableRun(database, workspace, context, importId);
-      return sendJson(
-        response,
-        200,
-        restoreAcademicImport(database, workspace, importId, actorPersonId)
-      );
+      const run = requireReadableRun(database, workspace, context, importId);
+      if (!run.canManage) throw new AppError('academic_access_forbidden', 'Нет права управлять ведомостью.', 403);
+      const result = action === 'restore'
+        ? restoreAcademicImport(database, workspace, importId, actorPersonId, context, body.replaceCurrent)
+        : archiveAcademicImport(database, workspace, importId, actorPersonId, body.reason || null, action === 'delete');
+      return sendJson(response, 200, withRights(database, workspace, context, result));
     }
 
     const detailMatch = path.match(/^\/api\/academic-performance\/([^/]+)$/u);

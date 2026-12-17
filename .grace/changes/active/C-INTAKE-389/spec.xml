@@ -1,0 +1,18 @@
+<GraceChangeSpec graceVersion="4.0" status="approved">
+  <C-INTAKE-389>
+    <Summary>Recognize and correct academic sheets, university plans and scanned sources in an offline department.</Summary>
+    <Problem>Repeated headers block grades, topics turn into subjects, all plan items become work and erroneous uploads are hard to correct or retire.</Problem>
+    <Goals><Goal>Recognize group assessment layouts, people and topics, keep independent grades and handle repeated headings automatically.</Goal><Goal>Provide reversible edit, archive, delete and restore controls within object permissions.</Goal><Goal>Handle scans of 100 MB, preserve good pages, offer reviewable OCR corrections and classify department plan items with optional local inference.</Goal></Goals>
+    <Constraints><Constraint>Issue 389, main 241ca4750e05780d9feb064fcf1bfec74d0b157f. Archive C-DIRECTIVES-387-V2 by status only. Append schema after 034 for academic topics, plan decisions, corrections and lifecycle as required.</Constraint><Constraint>Keep original file versions, text, locators, progress and manual history. Authorized operations only. No remote exports. Inference never confirms a fact or destructive decision. Keep existing stack and stable desktop/mobile geometry.</Constraint></Constraints>
+    <NonGoals><NonGoal>Permanent deletion, model training, remote dependencies, release or production deployment.</NonGoal></NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>Group by subject and show grades by topic with source coordinates. Preserve multi-subject input. Infer name and grade columns from content and headers with optional local validation. Resolve duplicate headers without user prompts.</Criterion>
+      <Criterion>Authorized users and administrators can correct and retire documents, directives, grade imports and plans. Restore preserves relationships. Readers cannot change others' work.</Criterion>
+      <Criterion>Large scan upload, page recovery, OCR review with original and corrected values, persistent decisions, scoped AI and deterministic fallback.</Criterion>
+      <Criterion>Imported plans separate unrelated items from active work. Review and restore are available without losing source rows.</Criterion>
+      <Criterion>Upgrade and recovery checks pass with representative data and targeted desktop and mobile interactions.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-API /><M-WORKER /><M-DATABASE /><M-BACKUP /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>npm run check</ExpectedCommand><ExpectedCommand>npm test</ExpectedCommand><ExpectedCommand>npm run smoke</ExpectedCommand><ExpectedEvidence>Domain, permissions, recovery and browser tests. Project CI and GRACE final risk gates.</ExpectedEvidence></VerificationIntent>
+  </C-INTAKE-389>
+</GraceChangeSpec>

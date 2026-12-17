@@ -73,7 +73,10 @@ export function resolveReviewItem(database, workspaceId, reviewId, resolution = 
   if (review.source_kind === 'meeting') {
     targetMeetingId = review.source_id;
   } else if (review.source_kind === 'document_version'
-      && !review.issue_code?.startsWith('directive_')
+      && !/^(?:directive|plan|academic|ocr)_/.test(review.issue_code)
+      && !database.get(`SELECT 1 FROM document_versions dv JOIN documents d ON d.id = dv.document_id
+        WHERE dv.id = ? AND d.workspace_id = ? AND (d.document_type = 'academic_performance'
+          OR EXISTS (SELECT 1 FROM plans p WHERE p.source_document_version_id = dv.id))`, review.source_id, workspaceId)
       && !database.get('SELECT 1 FROM directives WHERE workspace_id = ? AND source_document_version_id = ?', workspaceId, review.source_id)) {
     const existingMeeting = database.get('SELECT id FROM meetings WHERE source_document_version_id = ? AND workspace_id = ?', review.source_id, workspaceId);
     if (existingMeeting) {

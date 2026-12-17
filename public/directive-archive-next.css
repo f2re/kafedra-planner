@@ -618,3 +618,26 @@
   .directive-notice { bottom: 90px; width: calc(100% - 32px); }
   [data-directive-points] :is(button, select, input, summary) { min-height: 44px; }
 }
+
+.directive-view-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.directive-view-controls .directive-archive-segmented { margin: 0; }
+.directive-list-entry { border-bottom: 1px solid var(--border, #e3e6eb); }
+.directive-list-entry .directive-row { border-bottom: 0; padding-bottom: 8px; overflow-wrap: anywhere; }
+.directive-list-entry .lifecycle-row-actions { padding: 0 15px 12px; }
+.directive-list-entry .directive-row.active + .lifecycle-row-actions {
+  background: rgba(0, 113, 227, .065);
+  box-shadow: inset 3px 0 0 #0071e3;
+}
+@media (max-width: 760px) {
+  .directive-archive-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .directive-archive-stats .directive-stat { display: grid; align-content: start; padding: 8px; overflow-wrap: anywhere; }
+  .directive-archive-stats .directive-stat span { font-size: 11px; }
+  .directive-detail-actions > * { flex: 1 1 auto; }
+}

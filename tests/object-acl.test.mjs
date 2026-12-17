@@ -50,6 +50,7 @@ test('ACL ограничивает прямой документ, поиск и 
     addPerson(database, workspace.id, 'outsider', 'Посторонний');
     addDocument(database, workspace.id, 'doc-staff', 'ver-staff', 'Личный отчёт');
     addDocument(database, workspace.id, 'doc-outsider', 'ver-outsider', 'Чужой отчёт');
+    assert.equal(resolveObjectAccess(database, workspace.id, context(undefined), 'document', 'doc-staff', 'edit').allowed, false);
 
     ensureObjectPolicy(database, {
       workspaceId: workspace.id, objectKind: 'document', objectId: 'doc-staff',
@@ -123,6 +124,13 @@ test('поручение, распоряжение и научный матер�
     assert.equal(resolveObjectAccess(database, workspace.id, context('manager', 'manager'), 'directive', 'directive-1').role, 'controller');
     assert.equal(resolveObjectAccess(database, workspace.id, context('staff'), 'scientific_item', 'science-1').role, 'owner');
     assert.equal(resolveObjectAccess(database, workspace.id, context('manager', 'manager'), 'scientific_item', 'science-1').role, 'controller');
+    ensureObjectPolicy(database, { workspaceId: workspace.id, objectKind: 'document', objectId: 'directive-doc',
+      ownerPersonId: 'outsider', accessScope: 'restricted' });
+    const owner = () => resolveObjectAccess(database, workspace.id, context('outsider'), 'directive', 'directive-1', 'edit');
+    assert.equal(owner().role, 'owner');
+    ensureObjectPolicy(database, { workspaceId: workspace.id, objectKind: 'directive', objectId: 'directive-1',
+      ownerPersonId: 'manager', accessScope: 'restricted' });
+    assert.equal(owner().allowed, false);
   } finally {
     database.close();
     rmSync(root, { recursive: true, force: true });

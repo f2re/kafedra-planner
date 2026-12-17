@@ -106,7 +106,19 @@ test('заседание: вопрос из плана → нумерация �
     assert.equal(meeting.secretary_raw, 'Петрова Анна Сергеевна');
     assert.equal(database.get("SELECT COUNT(*) AS c FROM calendar_items WHERE source_kind='meeting' AND source_id=?", meeting.id).c, 1);
 
-    meeting = addAgendaItem(database, workspace.id, meeting.id, { sourceKind: 'plan_item', sourceId: 'plan_article' }, 'person_secretary');
+    const addArticle = () => addAgendaItem(database, workspace.id, meeting.id,
+      { sourceKind: 'plan_item', sourceId: 'plan_article' }, 'person_secretary');
+    function assertHidden() {
+      assert.ok(!listAgendaSources(database, workspace.id).some(row => row.id === article.id));
+      assert.throws(addArticle, /agenda_source_not_found/u);
+    }
+    database.run("INSERT INTO plan_item_relevance VALUES ('plan_article', 'not_ours', '{}')");
+    assertHidden();
+    database.run("UPDATE plan_item_relevance SET department_relevance = 'ours' WHERE plan_item_id = 'plan_article'");
+    database.run("UPDATE documents SET lifecycle_status = 'deleted' WHERE id = ?", protocolTemplate.documentId);
+    assertHidden();
+    database.run("UPDATE documents SET lifecycle_status = 'active' WHERE id = ?", protocolTemplate.documentId);
+    meeting = addArticle();
     assert.equal(meeting.agenda[0].source_id, 'plan_article');
     assert.match(meeting.agenda[0].title, /научной статьи/u);
     assert.throws(() => addAgendaItem(

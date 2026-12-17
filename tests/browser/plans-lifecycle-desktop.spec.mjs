@@ -32,6 +32,7 @@ test('desktop plans switch current/archive through the existing server lifecycle
   const bridge = page.locator('#plans-lifecycle-status');
   const current = segment.getByRole('tab', { name: 'Текущие' });
   const archive = segment.getByRole('tab', { name: 'Архив' });
+  const trash = segment.getByRole('tab', { name: 'Корзина' });
 
   await expect(segment).toBeVisible();
   await expect(segment).toHaveAttribute('role', 'tablist');
@@ -57,8 +58,8 @@ test('desktop plans switch current/archive through the existing server lifecycle
 
   await current.focus();
   await page.keyboard.press('End');
-  await expect(archive).toBeFocused();
-  await expect(bridge).toHaveValue('archived');
+  await expect(trash).toBeFocused();
+  await expect(bridge).toHaveValue('deleted');
   await page.keyboard.press('Home');
   await expect(current).toBeFocused();
   await expect(bridge).toHaveValue('active');

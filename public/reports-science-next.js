@@ -78,6 +78,10 @@ async function loadScience() {
   renderScience(rs.science);
 }
 
+window.addEventListener('kafedra:lifecycle-changed', () => {
+  if (one('[data-view-panel="science"].active')) loadScience().catch(error => console.warn(error.message));
+});
+
 async function showScience(id) {
   const item = await rsApi(`/api/science/${encodeURIComponent(id)}`);
   const inspector = one('#ux-inspector'); const body = one('#ux-inspector-body');

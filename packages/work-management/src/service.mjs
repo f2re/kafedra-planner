@@ -1,5 +1,6 @@
 import { extractDirective } from './extractor.mjs';
-import { visibleAssignmentSql } from './visibility.mjs';
+import { effectiveDocumentText } from '../../storage/src/ocr-corrections.mjs';
+import { assertActiveAssignment, visibleAssignmentSql } from './visibility.mjs';
 import { conflictingDirective, directiveByHash } from '../../directive-archive/src/identity.mjs';
 import { reindexDirective } from '../../directive-archive/src/service.mjs';
 import { newId } from '../../core/src/ids.mjs';
@@ -175,7 +176,7 @@ export function materializeDirectivePoints(database, workspaceId, directiveId) {
     if (!row?.extracted_text) return 0;
     const directive = saveDirective(database, {
       workspaceId, documentVersionId: row.id, documentTitle: row.title,
-      result: extractDirective(row.extracted_text)
+      result: extractDirective(effectiveDocumentText(database, workspaceId, row.id, row.extracted_text))
     });
     return directive.assignments?.length || 0;
   });
@@ -324,7 +325,8 @@ function directiveWhere(filters, params) {
   if (filters.from) { clauses.push('d.issued_at >= ?'); params.push(filters.from); }
   if (filters.to) { clauses.push('d.issued_at <= ?'); params.push(filters.to); }
   if (filters.direction) { clauses.push('d.direction = ?'); params.push(filters.direction); }
-  if (filters.status) { clauses.push('d.status = ?'); params.push(filters.status); }
+  clauses.push('d.status = ?', "doc.lifecycle_status = 'active'");
+  params.push(filters.status || 'active');
   if (filters.q) {
     clauses.push('(d.title LIKE ? OR d.summary LIKE ? OR d.document_number LIKE ? OR d.issuer_raw LIKE ?)');
     const value = `%${filters.q}%`;
@@ -351,6 +353,7 @@ export function listDirectives(database, workspaceId, filters = {}) {
       (SELECT COUNT(*) FROM assignments a WHERE a.directive_id = d.id AND ${visibleAssignmentSql} AND a.status NOT IN ('completed','cancelled')) AS open_assignment_count
     FROM directives d
     JOIN document_versions dv ON dv.id = d.source_document_version_id
+    JOIN documents doc ON doc.id = dv.document_id AND doc.workspace_id = d.workspace_id
     WHERE ${clauses.join(' AND ')}
     ORDER BY COALESCE(d.issued_at, '0000-00-00') DESC, d.created_at DESC
     LIMIT ?
@@ -406,6 +409,7 @@ export function addAssignmentProgress(database, workspaceId, assignmentId, body,
   const progress = body.progressPercent === null || body.progressPercent === undefined
     ? null : Math.max(0, Math.min(100, Number(body.progressPercent)));
   return database.transaction(() => {
+    assertActiveAssignment(database, workspaceId, assignmentId);
     database.run(`
       INSERT INTO assignment_updates(id, assignment_id, actor_person_id, status, progress_percent, note, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -433,6 +437,7 @@ export function attachAssignmentReport(database, workspaceId, assignmentId, body
   `, workspaceId, body.documentId);
   if (!version) return null;
   database.transaction(() => {
+    assertActiveAssignment(database, workspaceId, assignmentId);
     database.run(`
       INSERT INTO assignment_evidence(
         id, assignment_id, document_version_id, evidence_kind, note, locator_json, created_at
