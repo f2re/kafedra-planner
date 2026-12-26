@@ -1,3 +1,4 @@
+import { transitionCalendarProjection } from './calendar-completion.mjs';
 import { distinctDirectiveDates } from '../../../packages/directive-archive/src/copies.mjs';
 import { basename } from 'node:path';
 import { AppError } from '../../../packages/core/src/errors.mjs';
@@ -445,7 +446,9 @@ export function createRouter({ database, config, logger }) {
     }
     if (method === 'PATCH' && calendarMatch) {
       const body = await readJson(request);
-      const item = updateCalendarItem(database, workspace.id, decodeURIComponent(calendarMatch[1]), body);
+      const calendarId = decodeURIComponent(calendarMatch[1]);
+      const item = transitionCalendarProjection(database, workspace.id, request.auth, calendarId, body)
+        ?? updateCalendarItem(database, workspace.id, calendarId, body);
       if (!item) throw new AppError('calendar_item_not_found', 'Событие или задача не найдены.', 404);
       return sendJson(response, 200, item);
     }

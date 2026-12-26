@@ -951,6 +951,7 @@ export async function importAcademicPerformance(database, workspaceId, input = {
   const metadata = resolveMetadata(tables, input.metadata || {});
   const corrections = validateCorrections(input.corrections ?? {}, table, profile);
   const replacesImportId = text(input.replacesImportId, 200);
+  if (input.automatic && replacesImportId) problem('academic_edit_conflict', 'Изменение ведомости требует проверки.', 409);
   const originalValues = {};
   for (const address of Object.keys(corrections)) {
     const { row, column } = parseCellAddress(address);
@@ -1025,6 +1026,12 @@ export async function importAcademicPerformance(database, workspaceId, input = {
     const group = ensureGroup(database, workspaceId, metadata.groupCode.value, now);
     const period = ensurePeriod(database, workspaceId, metadata.academicYear.value, metadata.semester.value, now);
     const current = activeInSlot(database, workspaceId, group.id, period.id, subjectKey, context, prior?.id);
+    // Check the destination again in the write transaction, after processing and ACL checks.
+    if (!prior && current?.lifecycle_status === 'active' &&
+        (input.automatic || (Object.hasOwn(input, 'expectedCurrentId') && input.expectedCurrentId !== current.id))) {
+      problem('academic_slot_occupied', 'Для этой группы, периода и предмета уже есть действующая ведомость.',
+        409, { currentId: current.id });
+    }
     if (prior && current?.lifecycle_status === 'active' && current.id !== prior.id) {
       problem('academic_edit_conflict', 'На этот период и предмет уже есть другая действующая ведомость.', 409);
     }
@@ -1054,9 +1061,13 @@ export async function importAcademicPerformance(database, workspaceId, input = {
     if (current && current.lifecycle_status !== 'active') supersede(database, workspaceId, current.id, null, now);
     if (prior || current?.lifecycle_status === 'active') supersede(database, workspaceId, (prior || current).id, importId, now);
     processRows(database, { workspaceId, source, profile, table, group, period, disciplines, importId, now, corrections });
+    const result = getAcademicImport(database, workspaceId, importId);
+    if (input.automatic && (result.review_cells || result.issue_count || result.empty_cells || !result.accepted_cells)) {
+      problem('academic_check_mapping', 'Проверьте разметку. В ведомости есть пропуски или неоднозначные строки.', 409);
+    }
     audit(database, workspaceId, prior ? 'academic.corrected' : 'academic.imported', importId, actorPersonId,
       { replacesImportId, cells: Object.keys(corrections), sourceDocumentVersionId: source.version_id }, now);
-    return getAcademicImport(database, workspaceId, importId);
+    return result;
   });
 }
 

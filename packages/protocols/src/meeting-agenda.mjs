@@ -269,7 +269,9 @@ function createManualDecision(database, workspaceId, agendaId, agendaTitle, inpu
 export function addAgendaItem(database, workspaceId, meetingId, input, actorPersonId = null, now = new Date().toISOString()) {
   const meeting = database.get('SELECT * FROM meetings WHERE workspace_id = ? AND id = ?', workspaceId, meetingId);
   if (!meeting) fail('meeting_not_found');
-  const sourceKind = clean(input?.sourceKind);
+  const kind = clean(input?.sourceKind);
+  const sourceKind = kind === 'manual' ? null : kind;
+  const draft = input?.proposal === true || ['standard_template', 'agenda_item', 'manual'].includes(kind);
   const sourceId = clean(input?.sourceId);
   const source = sourceKind || sourceId ? agendaSource(database, workspaceId, sourceKind, sourceId) : null;
   if ((sourceKind || sourceId) && !source) fail('agenda_source_not_found');
@@ -279,11 +281,22 @@ export function addAgendaItem(database, workspaceId, meetingId, input, actorPers
     'SELECT id FROM agenda_items WHERE meeting_id = ? AND source_kind = ? AND source_id = ?',
     meetingId, source.kind, source.id
   )) fail('agenda_source_duplicate');
+  if (draft && !source && database.get('SELECT id FROM agenda_items WHERE meeting_id = ? AND title = ?', meetingId, title)) {
+    fail('agenda_source_duplicate');
+  }
   const itemNo = nextAgendaNumber(database, meetingId);
   const id = newId('agenda');
-  const heardText = clean(input?.heardText) || source?.heardText || null;
-  const discussedText = clean(input?.discussedText) || source?.discussedText || null;
-  const decisionText = clean(input?.decisionText) || source?.decisionText || null;
+  // A source supplies wording to consider. Only a later operator edit can
+  // record what was heard or decided at this meeting.
+  const wording = {
+    heardText: clean(input?.heardText) || source?.heardText || null,
+    discussedText: clean(input?.discussedText) || source?.discussedText || null,
+    decisionText: clean(input?.decisionText) || source?.decisionText || null
+  };
+  const evidence = { kind: 'operator', source: source ? 'linked_item' : 'manual' };
+  if (draft) evidence.proposal = { ...wording, origin: input?.proposal || !source ? 'assistant' : source.kind };
+  const { heardText, discussedText, decisionText } = draft
+    ? { heardText: null, discussedText: null, decisionText: null } : wording;
   database.transaction(() => {
     database.run(`
       INSERT INTO agenda_items(
@@ -291,13 +304,13 @@ export function addAgendaItem(database, workspaceId, meetingId, input, actorPers
         evidence_json, created_at, source_kind, source_id, source_label, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, id, meetingId, itemNo, title, heardText, discussedText,
-    decisionText, JSON.stringify({ kind: 'operator', source: source ? 'linked_item' : 'manual' }),
+    decisionText, JSON.stringify(evidence),
     now, source?.kind || null, source?.id || null, source?.label || null, now);
     const decisionInput = { ...input, decisionText };
-    const decision = createManualDecision(database, workspaceId, id, title, decisionInput, actorPersonId, now);
+    const decision = draft ? null : createManualDecision(database, workspaceId, id, title, decisionInput, actorPersonId, now);
     database.run('UPDATE meetings SET updated_at = ? WHERE id = ?', now, meetingId);
     syncMeetingSearch(database, workspaceId, meetingId);
-    resolveMeetingReviews(database, workspaceId, meetingId, {
+    if (!draft) resolveMeetingReviews(database, workspaceId, meetingId, {
       scope: 'agenda', agendaItemId: id, decisionId: decision?.id || null,
       touchedFields: ['title', 'heardText', 'discussedText', 'decisionText', 'responsibleRaw', 'dueDate'],
       values: { title, heardText, discussedText, decisionText,

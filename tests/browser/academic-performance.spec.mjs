@@ -75,6 +75,11 @@ test('Успеваемость: ячейки метаполей → ручная
 
   await mapping.locator('[data-meta-mode="groupCode"]').selectOption('manual');
   await mapping.locator('[data-meta-manual="groupCode"]').fill('ИВТ-31');
+  // Desktop and mobile share the same test workspace and reporting period.
+  page.once('dialog', async dialog => {
+    expect(dialog.message()).toContain('Заменить её?');
+    await dialog.accept();
+  });
   await mapping.locator('button[type="submit"]').click();
 
   await expect(page.getByRole('heading', { name: 'Сводка готова' })).toBeVisible({ timeout: 25_000 });
@@ -170,4 +175,33 @@ test('Успеваемость: reduced motion даёт нулевую длит�
   expect(motion.animationDuration).toBe('0s');
   expect(motion.animationName).toBe('none');
   await expect(page.getByRole('heading', { name: 'Загрузить ведомость' })).toBeVisible();
+});
+
+test('Однозначная ведомость открывается сразу, занятый период требует решения, возврат сохраняет разметку', async ({ page }, info) => {
+  const nav = info.project.name === 'mobile' ? '.mobile-tab' : '#navigation .nav-item';
+  const code = info.project.name === 'mobile' ? 'ГЕО-821' : 'ГЕО-822';
+  await page.goto('/');
+  await page.locator(nav + '[data-view="academic-performance"]').click();
+  async function upload(grade) {
+    await page.locator('[data-academic-import-open]').click();
+    const form = page.locator('[data-academic-upload-form]');
+    await form.locator('[type=file]').setInputFiles({
+      name: code + '-' + grade + '.csv', mimeType: 'text/csv',
+      buffer: Buffer.from(['Учебный год;2029/2030', 'Семестр;1', 'Группа;' + code, '№;ФИО;Метеорология',
+        '1;Петров Пётр;' + grade, '2;Соколова Мария;4'].join('\n'))
+    });
+    await form.locator('[type=submit]').click();
+  }
+  await upload(5);
+  const summary = page.locator('.academic-summary-head');
+  await expect(summary).toContainText(code + '-5.csv', { timeout: 25_000 });
+  await upload(3);
+  const mapping = page.locator('[data-academic-mapping-form]');
+  await expect(mapping.locator('[data-academic-error]')).toContainText('уже есть', { timeout: 25_000 });
+  await expect(summary).toContainText(code + '-5.csv');
+  await mapping.locator('[data-meta-mode="groupCode"]').selectOption('manual');
+  await mapping.locator('[data-meta-manual="groupCode"]').fill('ГЕО-901');
+  await mapping.locator('[data-academic-back]').click();
+  await page.getByRole('button', { name: 'Вернуться к разметке' }).click();
+  await expect(mapping.locator('[data-meta-manual="groupCode"]')).toHaveValue('ГЕО-901');
 });

@@ -1,4 +1,4 @@
-import { meetingsState, $m, escMeeting, meetingDate, settingsReady } from './meetings-state.js';
+import { agendaProposal, meetingsState, $m, escMeeting, meetingDate, settingsReady } from './meetings-state.js';
 
 export function renderSettingsSummary() {
   const target = $m('#meeting-settings-summary');
@@ -87,6 +87,7 @@ function agendaPreview(item) {
     decision?.responsible_raw ? `<div><b>Ответственный</b><span>${escMeeting(decision.responsible_raw)}</span></div>` : null,
     decision?.due_date ? `<div><b>Срок</b><span>${escMeeting(meetingDate(decision.due_date))}</span></div>` : null
   ].filter(Boolean).join('');
+  if (!pieces && agendaProposal(item)) return '<span class="agenda-empty-copy">Проект вопроса. Решение не зафиксировано.</span>';
   return pieces || '<span class="agenda-empty-copy">Содержание вопроса ещё не заполнено.</span>';
 }
 
@@ -98,7 +99,7 @@ function agendaItemHtml(item, index, total) {
   return `<article class="agenda-item ${review ? 'needs-review' : ''} ${highlighted ? 'agenda-item-highlighted' : ''}" data-agenda-item="${escMeeting(item.id)}">
     <label class="agenda-select" title="Включить вопрос в выписку"><input type="checkbox" data-extract-item="${escMeeting(item.id)}" ${checked}><span>${Number(item.item_no)}</span></label>
     <div class="agenda-copy">
-      ${item.source_label ? `<small class="agenda-source">Из источника: ${escMeeting(item.source_label)}</small>` : '<small class="agenda-source">Добавлен вручную</small>'}
+      ${item.source_label ? `<small class="agenda-source">Из источника: ${escMeeting(item.source_label)}</small>` : agendaProposal(item)?.origin === 'assistant' ? '<small class="agenda-source">Предложено помощником</small>' : '<small class="agenda-source">Добавлен вручную</small>'}
       ${review ? '<span class="agenda-review-label">Нужно проверить</span>' : ''}
       <h4>${escMeeting(item.title)}</h4>
       <div class="agenda-sections">${agendaPreview(item)}</div>

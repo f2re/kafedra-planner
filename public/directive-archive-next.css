@@ -641,3 +641,21 @@
   .directive-archive-stats .directive-stat span { font-size: 11px; }
   .directive-detail-actions > * { flex: 1 1 auto; }
 }
+
+.circulation { min-width: 0; overflow-wrap: anywhere; }
+.circulation summary { cursor: pointer; padding-block: 10px; font-weight: 600; }
+.circulation form, .circulation label:not(:has(input[type=checkbox])) { display: grid; gap: 8px; min-width: 0; }
+.circulation form { margin-block: 10px; }
+.circulation label:has(input[type=checkbox]) { display: flex; align-items: center; gap: 9px; min-height: 40px; }
+.circulation input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+.circulation fieldset, .circulation textarea, .circulation input:not([type=checkbox]) {
+  min-width: 0; max-width: 100%; padding: 10px; border: 1px solid var(--border,#d8dee6); border-radius: 10px; font: inherit;
+}
+.circulation-text { white-space: pre-wrap; }
+.circulation-people { max-height: 16rem; overflow: auto; }
+.circulation-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.circulation [role=status]:empty { display: none; }
+@media (max-width:720px) {
+  .circulation-actions > * { width: 100%; text-align: center; }
+  .circulation label:has(input[type=checkbox]) { min-height: 44px; }
+}

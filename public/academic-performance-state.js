@@ -7,6 +7,7 @@ export const academicState = {
   analysis: null,
   documentId: null,
   mappingDraft: null,
+  sheetDrafts: new Map(),
   includeHistory: false,
   listRequest: 0,
   editing: null,
@@ -73,6 +74,7 @@ export async function academicApi(path, options = {}) {
   if (!response.ok) {
     const error = new Error(payload?.error?.message || `Ошибка HTTP ${response.status}`);
     error.code = payload?.error?.code;
+    error.details = payload?.error?.details;
     throw error;
   }
   return payload;

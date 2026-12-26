@@ -133,6 +133,11 @@ test('ведомость группируется по учебному году
     assert.equal(analysis.metadata.semester.preferred.cell, 'B2');
     assert.equal(analysis.metadata.groupCode.preferred.cell, 'B3');
 
+    await assert.rejects(importAcademicPerformance(database, workspace.id, {
+      documentId, metadata: cellMetadata(), profile: profile(), idempotencyKey: 'academic-first-auto', automatic: true
+    }, actor.id), error => error.code === 'academic_check_mapping');
+    assert.equal(database.get('SELECT COUNT(*) AS total FROM academic_grade_imports').total, 0);
+
     const run = await importAcademicPerformance(database, workspace.id, {
       documentId,
       metadata: cellMetadata(),
@@ -240,11 +245,14 @@ test('новая успешная версия заменяет прежнюю �
       '1;Иванов Иван;3;3',
       '2;Петрова Анна;2;н/а'
     ].join('\n'));
+    const guarded = { documentId: secondDocument, metadata: manualMetadata(), profile: profile(), idempotencyKey: 'academic-version-2' };
+    for (const guard of [{ automatic: true }, { expectedCurrentId: null }, { expectedCurrentId: 'stale' }]) {
+      await assert.rejects(importAcademicPerformance(database, workspace.id, { ...guarded, ...guard }, actor.id),
+        error => error.code === 'academic_slot_occupied' && error.details.currentId === first.id);
+      assert.equal(getAcademicImport(database, workspace.id, first.id).is_current, true);
+    }
     const second = await importAcademicPerformance(database, workspace.id, {
-      documentId: secondDocument,
-      metadata: manualMetadata(),
-      profile: profile(),
-      idempotencyKey: 'academic-version-2'
+      ...guarded, expectedCurrentId: first.id
     }, actor.id);
 
     const old = getAcademicImport(database, workspace.id, first.id);

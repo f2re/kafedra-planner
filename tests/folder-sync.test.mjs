@@ -276,3 +276,18 @@ test('HTTP API /api/folder-sync управляет папками и запус�
   }
 }));
 
+
+test('Ручной режим переживает сохранение и не запускается таймером', async () => {
+  const { startFolderSyncDaemon } = await import('../packages/folder-sync/src/folder-sync-daemon.mjs');
+  await withFixture(async ({ database, workspace, dir, blobDir, watchedDir }) => {
+    await writeFile(join(watchedDir, 'sample.txt'), 'Один документ');
+    const f = saveWatchedFolder(dir, { folderPath: watchedDir, intervalSeconds: 0 });
+    assert.equal(getWatchedFolder(dir, f.id).intervalSeconds, 0);
+    const daemon = startFolderSyncDaemon({ database, workspaceId: workspace.id, dataDir: dir, blobDir });
+    try {
+      await daemon.syncNow();
+      assert.equal(database.get('SELECT COUNT(*) AS n FROM documents').n, 0);
+      assert.equal((await daemon.syncNow(f.id)).added, 1);
+    } finally { daemon.stop(); }
+  });
+});

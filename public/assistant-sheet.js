@@ -8,6 +8,45 @@ const HISTORY_KEY = 'kafedra.assistant.history';
 const FAVORITES_KEY = 'kafedra.assistant.favorites';
 const MAX_HISTORY = 30;
 
+// Never assign unscoped data from an older installation to the next login.
+function profileStorage(auth, ready) {
+  const pending = new Map();
+  let storage;
+  let prefix;
+  const store = {
+    getItem: key => storage ? storage.getItem(prefix + key) : pending.get(key),
+    setItem: (key, value) => storage ? storage.setItem(prefix + key, value) : pending.set(key, value),
+    removeItem: key => storage ? storage.removeItem(prefix + key) : pending.delete(key)
+  };
+  try {
+    if (auth?.authEnabled === false) {
+      storage = localStorage;
+      prefix = 'local:';
+    } else if (auth?.authenticated && auth.user?.workspaceId && auth.user.id) {
+      const scope = JSON.stringify([auth.user.workspaceId, auth.user.id]);
+      if (auth.authMode === 'accounts') {
+        storage = localStorage;
+        prefix = scope + ':';
+      } else if (auth.authMode === 'pin' && auth.csrfToken && window.crypto?.subtle) {
+        // A shared PIN account does not identify an individual. Keep a draft
+        // across reloads only within this login and never persist the token.
+        const bytes = new TextEncoder().encode('assistant:' + auth.csrfToken);
+        window.crypto.subtle.digest('SHA-256', bytes).then(hash => {
+          if (assistantStorage !== store) return;
+          prefix = scope + ':' + Array.from(new Uint8Array(hash)).join('.') + ':';
+          storage = sessionStorage;
+          for (const [key, value] of pending) storage.setItem(prefix + key, value);
+          pending.clear();
+          ready();
+        }).catch(() => { storage = null; });
+      }
+    }
+  } catch { /* Storage disabled. Keep only this page's values. */ }
+  return store;
+}
+
+let assistantStorage;
+
 const PRESETS = {
   'table-extract': [
     { label: '📋 Поручения и сроки', text: 'Поручить доценту Сидорову подготовить методические указания к 25 ноября. Профессору Иванову проверить готовность рабочих программ до 1 декабря.' },
@@ -63,7 +102,7 @@ const PRESETS = {
 
 function getHistory() {
   try {
-    return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    return JSON.parse(assistantStorage.getItem(HISTORY_KEY) || '[]');
   } catch {
     return [];
   }
@@ -73,7 +112,7 @@ function saveHistoryItem(item) {
   try {
     const list = getHistory();
     list.unshift({ ...item, id: `h_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, timestamp: Date.now() });
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, MAX_HISTORY)));
+    assistantStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, MAX_HISTORY)));
   } catch {
     // quota exceeded or private mode
   }
@@ -81,13 +120,13 @@ function saveHistoryItem(item) {
 
 function clearHistory() {
   try {
-    localStorage.removeItem(HISTORY_KEY);
+    assistantStorage.removeItem(HISTORY_KEY);
   } catch {}
 }
 
 function getFavorites() {
   try {
-    return JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]');
+    return JSON.parse(assistantStorage.getItem(FAVORITES_KEY) || '[]');
   } catch {
     return [];
   }
@@ -107,7 +146,7 @@ function toggleFavorite(item) {
     } else {
       favs.unshift({ ...item, id: `fav_${Date.now()}`, starredAt: Date.now() });
     }
-    localStorage.setItem(FAVORITES_KEY, JSON.stringify(favs));
+    assistantStorage.setItem(FAVORITES_KEY, JSON.stringify(favs));
   } catch {}
 }
 
@@ -286,7 +325,7 @@ export function createAssistantSheet() {
         </div>
 
         <div class="assistant-input-card">
-          <textarea id="assistant-input" class="assistant-textarea" placeholder="Вставьте сюда текст или напишите запрос..."></textarea>
+          <textarea id="assistant-input" autocomplete="off" class="assistant-textarea" placeholder="Вставьте сюда текст или напишите запрос..."></textarea>
           <div class="assistant-input-footer">
             <span id="assistant-char-count">0 символов</span>
             <span>Ctrl + Enter для запуска</span>
@@ -330,6 +369,7 @@ export function createAssistantSheet() {
     contextBannerEl = sheetEl.querySelector('#assistant-context-banner');
     updatePlaceholder();
     renderPresets();
+    selectProfile(window.kafedraAuthContext);
     chat = createAssistantChat(sheetEl.querySelector('#assistant-chat'), fetchAssistant);
     plugins = createAssistantPlugins(sheetEl.querySelector('#assistant-plugins'), fetchAssistant);
     for (const button of sheetEl.querySelectorAll('.assistant-sections button')) {
@@ -424,8 +464,25 @@ export function createAssistantSheet() {
     window.addEventListener('pagehide', resetSession);
   }
 
-  function resetSession() {
+  function selectProfile(auth) {
+    assistantStorage = profileStorage(auth, () => {
+      if (currentMode === 'history') renderHistoryView();
+      else restoreDraft();
+    });
+    restoreDraft();
+  }
+
+  function resetSession(event) {
     close();
+    resultsContainerEl.replaceChildren();
+    contextBannerEl.textContent = '';
+    sheetEl.querySelector('#assistant-custom-system-prompt').value = '';
+    sheetEl.querySelector('#assistant-setting-apikey').value = '';
+    activeHistoryFilter = 'all';
+    customPromptsCache = null;
+    currentMode = 'table-extract';
+    selectProfile(event?.detail);
+    setMode(currentMode);
     chat.reset();
     plugins.reset();
     section = 'chat';
@@ -724,18 +781,16 @@ export function createAssistantSheet() {
 
   function saveDraft() {
     try {
-      localStorage.setItem(`${DRAFT_KEY}.${currentMode}`, textareaEl.value);
+      assistantStorage.setItem(`${DRAFT_KEY}.${currentMode}`, textareaEl.value);
     } catch {}
   }
 
   function restoreDraft() {
+    textareaEl.value = '';
     try {
-      const saved = localStorage.getItem(`${DRAFT_KEY}.${currentMode}`);
-      if (saved) {
-        textareaEl.value = saved;
-        updateCharCount();
-      }
+      textareaEl.value = assistantStorage.getItem(`${DRAFT_KEY}.${currentMode}`) || '';
     } catch {}
+    updateCharCount();
   }
 
   async function checkStatus() {
@@ -796,7 +851,10 @@ export function createAssistantSheet() {
       return;
     }
 
+    if (processBtn.disabled) return;
     abortController = new AbortController();
+    const controller = abortController;
+    const profile = assistantStorage;
     processBtn.disabled = true;
     cancelBtn.classList.remove('hidden');
     resultsContainerEl.classList.remove('hidden');
@@ -907,6 +965,7 @@ export function createAssistantSheet() {
         signal: abortController.signal
       });
 
+      if (profile !== assistantStorage || controller.signal.aborted) return;
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status}`);
       }
@@ -920,6 +979,7 @@ export function createAssistantSheet() {
 
       for (;;) {
         const { value, done } = await reader.read();
+        if (profile !== assistantStorage || controller.signal.aborted) return;
         if (done) break;
 
         buffer += decoder.decode(value, { stream: true });
@@ -1081,6 +1141,7 @@ export function createAssistantSheet() {
         });
       }
     } catch (err) {
+      if (profile !== assistantStorage || controller.signal.aborted) return;
       clearInterval(timerInterval);
       processBtn.textContent = 'Обработать';
       processBtn.disabled = false;
@@ -1098,6 +1159,10 @@ export function createAssistantSheet() {
 
   function handleCancel() {
     if (abortController) {
+      clearInterval(timerInterval);
+      processBtn.disabled = false;
+      processBtn.textContent = 'Обработать';
+      cancelBtn.classList.add('hidden');
       abortController.abort();
       abortController = null;
     }
@@ -1244,7 +1309,7 @@ export function createAssistantSheet() {
       }
     } catch {}
     try {
-      const saved = JSON.parse(localStorage.getItem(CUSTOM_PROMPTS_KEY) || '[]');
+      const saved = JSON.parse(assistantStorage.getItem(CUSTOM_PROMPTS_KEY) || '[]');
       customPromptsCache = [...DEFAULT_CUSTOM_PROMPTS, ...saved];
     } catch {
       customPromptsCache = [...DEFAULT_CUSTOM_PROMPTS];
@@ -1270,12 +1335,12 @@ export function createAssistantSheet() {
       }
     } catch {}
     const id = item.id || `user_${Date.now()}`;
-    const saved = JSON.parse(localStorage.getItem(CUSTOM_PROMPTS_KEY) || '[]');
+    const saved = JSON.parse(assistantStorage.getItem(CUSTOM_PROMPTS_KEY) || '[]');
     const idx = saved.findIndex((p) => p.id === id);
     const full = { ...item, id };
     if (idx >= 0) saved[idx] = full;
     else saved.unshift(full);
-    localStorage.setItem(CUSTOM_PROMPTS_KEY, JSON.stringify(saved));
+    assistantStorage.setItem(CUSTOM_PROMPTS_KEY, JSON.stringify(saved));
     await fetchPromptsList();
     return full;
   }
@@ -1285,9 +1350,9 @@ export function createAssistantSheet() {
       await fetch(`/api/assistant/prompts/${encodeURIComponent(id)}`, { method: 'DELETE' });
     } catch {}
     try {
-      const saved = JSON.parse(localStorage.getItem(CUSTOM_PROMPTS_KEY) || '[]');
+      const saved = JSON.parse(assistantStorage.getItem(CUSTOM_PROMPTS_KEY) || '[]');
       const filtered = saved.filter((p) => p.id !== id);
-      localStorage.setItem(CUSTOM_PROMPTS_KEY, JSON.stringify(filtered));
+      assistantStorage.setItem(CUSTOM_PROMPTS_KEY, JSON.stringify(filtered));
     } catch {}
     await fetchPromptsList();
   }
@@ -1309,11 +1374,11 @@ export function createAssistantSheet() {
       if (item) {
         item.isFavorite = !item.isFavorite;
         try {
-          const saved = JSON.parse(localStorage.getItem(CUSTOM_PROMPTS_KEY) || '[]');
+          const saved = JSON.parse(assistantStorage.getItem(CUSTOM_PROMPTS_KEY) || '[]');
           const s = saved.find((p) => p.id === id);
           if (s) s.isFavorite = item.isFavorite;
           else saved.push({ ...item });
-          localStorage.setItem(CUSTOM_PROMPTS_KEY, JSON.stringify(saved));
+          assistantStorage.setItem(CUSTOM_PROMPTS_KEY, JSON.stringify(saved));
         } catch {}
       }
     }
@@ -1332,10 +1397,10 @@ export function createAssistantSheet() {
         return data;
       }
     } catch {}
-    const saved = JSON.parse(localStorage.getItem(CUSTOM_PROMPTS_KEY) || '[]');
+    const saved = JSON.parse(assistantStorage.getItem(CUSTOM_PROMPTS_KEY) || '[]');
     const incoming = Array.isArray(pack) ? pack : pack?.prompts || [];
     const merged = [...incoming, ...saved];
-    localStorage.setItem(CUSTOM_PROMPTS_KEY, JSON.stringify(merged));
+    assistantStorage.setItem(CUSTOM_PROMPTS_KEY, JSON.stringify(merged));
     await fetchPromptsList();
     return { success: true, installed: incoming.length };
   }

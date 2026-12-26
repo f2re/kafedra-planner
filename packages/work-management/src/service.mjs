@@ -113,7 +113,7 @@ function assignmentRow(database, workspaceId, assignmentId) {
       SELECT au.*, p.display_name AS actor_name
       FROM assignment_updates au
       LEFT JOIN people p ON p.id = au.actor_person_id
-      WHERE au.assignment_id = ? ORDER BY au.created_at DESC
+      WHERE au.assignment_id = ? ORDER BY au.created_at DESC, au.rowid DESC
     `, row.id)
   };
 }
@@ -454,8 +454,12 @@ export function addAssignmentProgress(database, workspaceId, assignmentId, body,
   const current = assignmentRow(database, workspaceId, assignmentId);
   if (!current) return null;
   const status = body.status || current.status;
-  const progress = body.progressPercent === null || body.progressPercent === undefined
-    ? null : Math.max(0, Math.min(100, Number(body.progressPercent)));
+  // A direct reopen has no new measurement. Reuse the last unfinished value.
+  const previous = status === 'open' && current.status === 'completed'
+    ? current.updates.find(row => row.status !== 'completed' && row.progress_percent != null && row.progress_percent < 100)?.progress_percent ?? 0
+    : null;
+  const progress = body.progressPercent == null ? previous : Math.max(0, Math.min(100, Number(body.progressPercent)));
+  const completedAt = status === 'completed' ? current.completed_at || now : null;
   return database.transaction(() => {
     assertActiveAssignment(database, workspaceId, assignmentId);
     database.run(`
@@ -466,11 +470,11 @@ export function addAssignmentProgress(database, workspaceId, assignmentId, body,
     database.run(`
       UPDATE assignments SET status = ?, completed_at = ?, updated_at = ?
       WHERE id = ? AND workspace_id = ?
-    `, status, status === 'completed' ? now : current.completed_at, now, assignmentId, workspaceId);
+    `, status, completedAt, now, assignmentId, workspaceId);
     database.run(`
       UPDATE calendar_items SET status = ?, completed_at = ?, revision = revision + 1, updated_at = ?
       WHERE source_kind = 'assignment' AND source_id = ? AND workspace_id = ?
-    `, status, status === 'completed' ? now : null, now, assignmentId, workspaceId);
+    `, status, completedAt, now, assignmentId, workspaceId);
     return assignmentRow(database, workspaceId, assignmentId);
   });
 }

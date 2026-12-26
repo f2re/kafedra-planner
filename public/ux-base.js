@@ -1,4 +1,4 @@
-import { setWizardStep, clearTemplateFields } from './app.js';
+import { setWizardStep, clearTemplateFields, runCalendarLoad } from './app.js';
 import { rememberPanel, releasePanel } from './workspace-dialogs.js';
 import { renderPreview } from './preview-next.js';
 import { loadDocumentStructure } from './structure-next.js';
@@ -196,8 +196,7 @@ function renderFilterState() {
 }
 
 function refreshCalendar() {
-  const active = $('[data-calendar-mode].active') || $('[data-calendar-mode="month"]');
-  active?.click();
+  runCalendarLoad();
 }
 
 function updateKindFilter(kind) {
@@ -237,6 +236,11 @@ function openInspector(title, eyebrow, body, actions = '') {
   $('#ux-inspector').classList.remove('hidden');
   document.body.classList.add('inspector-open');
   requestAnimationFrame(() => $('#ux-inspector-close').focus());
+}
+
+export function openWorkInspector(title, eyebrow, content) {
+  uxState.inspected = null;
+  openInspector(title, eyebrow, content);
 }
 
 function closeInspector() {
@@ -320,14 +324,15 @@ function openEventEditor(item) {
 }
 
 async function toggleInspectedTask(itemId) {
-  const item = await api(`/api/calendar/${encodeURIComponent(itemId)}`);
+  const item = uxState.inspected?.item;
+  if (!item || item.id !== itemId) return;
   await api(`/api/calendar/${encodeURIComponent(itemId)}`, {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ status: item.status === 'completed' ? 'open' : 'completed', action: 'status' })
   });
-  closeInspector();
-  refreshCalendar();
+  if (uxState.inspected?.item === item) closeInspector();
+  window.dispatchEvent(new CustomEvent('kafedra:work-updated'));
 }
 
 function formatBytes(value) {
@@ -682,7 +687,13 @@ document.addEventListener('click', async (event) => {
   const edit = event.target.closest('[data-inspector-edit]');
   if (edit) return openEventEditor(uxState.inspected?.item || await api(`/api/calendar/${encodeURIComponent(edit.dataset.inspectorEdit)}`));
   const complete = event.target.closest('[data-inspector-complete]');
-  if (complete) return toggleInspectedTask(complete.dataset.inspectorComplete);
+  if (complete && !complete.disabled) {
+    complete.disabled = true;
+    try { await toggleInspectedTask(complete.dataset.inspectorComplete); }
+    catch (error) { showUndo(error.message, null); }
+    finally { complete.disabled = false; }
+    return;
+  }
   const backButton = event.target.closest('[data-inspector-back]');
   if (backButton) {
     event.preventDefault();

@@ -12,7 +12,7 @@ export function startFolderSyncDaemon({ database, workspaceId, dataDir, blobDir,
       const folders = listWatchedFolders(dataDir);
       const now = Date.now();
       for (const folder of folders) {
-        if (!folder.enabled) continue;
+        if (!folder.enabled || folder.intervalSeconds === 0) continue;
         const lastSync = folder.lastSyncedAt ? Date.parse(folder.lastSyncedAt) : 0;
         const intervalMsFolder = Math.max(10, Number(folder.intervalSeconds || 30)) * 1000;
         if (now - lastSync >= intervalMsFolder) {

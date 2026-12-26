@@ -97,10 +97,11 @@ function canResolve(row, data, context, change) {
   }
   if (code === 'protocol_number_missing') return Boolean(meeting.protocol_number);
   if (code === 'meeting_date_missing') return Boolean(meeting.meeting_date);
-  if (code === 'agenda_missing') return context.agenda.length > 0;
-  if (code === 'empty_text' || code.startsWith('ocr_')) {
-    return change?.scope === 'agenda'
-      && Boolean(meeting.protocol_number && meeting.meeting_date && context.agenda.length > 0);
+  if (code === 'agenda_missing' || code === 'empty_text' || code.startsWith('ocr_')) {
+    const hasContent = context.agenda.some(item => !parseJson(item.evidence_json, {})?.proposal
+      || item.heard_text || item.discussed_text || item.decision_text);
+    if (code === 'agenda_missing') return hasContent;
+    return change?.scope === 'agenda' && Boolean(meeting.protocol_number && meeting.meeting_date && hasContent);
   }
   if (code === 'protocol_year_mismatch') {
     return Boolean(data.importYear && yearOf(meeting.meeting_date) === Number(data.importYear));
@@ -156,6 +157,7 @@ export function resolveMeetingReviews(
     ORDER BY created_at, id
   `, workspaceId);
   for (const row of rows) {
+    if (change?.reviewId && change.reviewId !== row.id) continue;
     if (!relatedToMeeting(row, context, meetingId)) continue;
     const data = parseJson(row.context_json, {});
     if (!canResolve(row, data, context, change)) continue;

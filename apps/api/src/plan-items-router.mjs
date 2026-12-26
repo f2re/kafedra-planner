@@ -1,3 +1,4 @@
+import { transitionCalendarProjection } from './calendar-completion.mjs';
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { assertObjectAccess } from '../../../packages/access-control/src/service.mjs';
 import { assertPlanItemAccess } from '../../../packages/plans/src/access.mjs';
@@ -126,6 +127,11 @@ export function createPlanItemsRouter({ database }) {
         });
       }
       const body = await readJson(request);
+      const updated = transitionCalendarProjection(database, workspace.id, context, calendarId, body);
+      if (updated) return sendJson(response, 200, updated);
+      if (Object.hasOwn(body, 'status')) {
+        throw new AppError('calendar_item_not_found', 'Обновите календарь и откройте пункт заново.', 409);
+      }
       const patch = calendarPatch(projection, body);
       if (!Object.keys(patch).length) return sendJson(response, 200, projection);
       try {

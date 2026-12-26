@@ -112,3 +112,73 @@ test('combined transition still rejects mutation of the archived contract', () =
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+function prepareLegacyPair(t, { existingNext = false } = {}) {
+  const root = createRepository();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const ids = ['C-FIRST', 'C-SECOND'];
+  for (const id of ids) {
+    const text = id === ids[1]
+      ? '<Command>npm run check && npm test && npm run smoke</Command>'
+        + '<Command>one &amp;&amp; two</Command><!-- <Command>a && b</Command> -->'
+      : '';
+    write(root, `.grace/changes/active/${id}/spec.xml`, spec(id));
+    write(root, `.grace/changes/active/${id}/plan.xml`, plan(id).replace('<ObservedWriteScope>', text + '<ObservedWriteScope>'));
+  }
+  if (existingNext) addNewChange(root, 'C-NEW');
+  write(root, 'docs/change.md', 'baseline\n');
+  const base = commitAll(root, 'legacy parallel active contracts');
+  for (const id of ids) archiveOldChange(root, id);
+  const second = join(root, '.grace/changes/archive/C-SECOND/plan.xml');
+  const escaped = readFileSync(second, 'utf8').replace('check && npm test && npm', 'check &amp;&amp; npm test &amp;&amp; npm');
+  writeFileSync(second, escaped);
+  return { root, base, second, escaped };
+}
+
+test('two independent terminal moves allow command escaping alongside one new approved contract', t => {
+  const { root, base } = prepareLegacyPair(t);
+  addNewChange(root, 'C-NEW');
+  const head = commitAll(root, 'archive two and implement next');
+  const result = runPolicy({ root, base, head, mode: 'pr' });
+  assert.equal(result.changeId, 'C-NEW');
+  assert.equal(result.assertionMode, 'final');
+  assert.deepEqual(result.archivedChanges, [
+    { changeId: 'C-FIRST', status: 'applied' },
+    { changeId: 'C-SECOND', status: 'applied' }
+  ]);
+  assert.deepEqual(result.governed, ['docs/change.md']);
+  write(root, 'docs/outside.md', 'not included');
+  const outside = commitAll(root, 'outside active scope');
+  assert.throws(() => runPolicy({ root, base, head: outside }), /outside C-NEW scope/u);
+});
+
+test('both terminal moves are immutable, including command text, comments and already escaped XML', t => {
+  const { root, base, second, escaped } = prepareLegacyPair(t);
+  addNewChange(root, 'C-NEW');
+  for (const mutation of [
+    escaped.replace('npm test', 'npm run other'),
+    escaped.replace('one &amp;&amp; two', 'one && two'),
+    escaped.replace('a && b', 'a &amp;&amp; b'),
+    escaped.replace('docs/change.md', 'docs/other.md')
+  ]) {
+    writeFileSync(second, mutation);
+    const head = commitAll(root, 'invalid second archive');
+    assert.throws(() => runPolicy({ root, base, head }), /C-SECOND: plan\.xml changed during archive transition/u);
+  }
+  writeFileSync(second, escaped);
+  write(root, '.grace/changes/archive/C-FIRST/extra.md', 'unapproved');
+  const head = commitAll(root, 'invalid first archive');
+  assert.throws(() => runPolicy({ root, base, head }), /C-FIRST: archive must preserve the exact bundle file set/u);
+});
+
+test('several archives need a new complete contract, not an absent or pre-existing one', t => {
+  for (const existingNext of [false, true]) {
+    const { root, base } = prepareLegacyPair(t, { existingNext });
+    if (existingNext) {
+      write(root, '.grace/changes/active/C-NEW/spec.xml', spec('C-NEW').replace('>x<', '>changed<'));
+      write(root, 'docs/change.md', 'unrelated\n');
+    }
+    const head = commitAll(root, 'no new contract');
+    assert.throws(() => runPolicy({ root, base, head, mode: 'branch' }), /require exactly one new active/u);
+  }
+});

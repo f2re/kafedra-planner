@@ -89,7 +89,23 @@ test('Планы: DOCX → новый период → календарь → и
     await expect(page.locator('#plan-generate-modal')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('#plan-generation-period')).toHaveValue('2026');
     await expect(page.locator('[data-generation-row]').first().locator('[name="startsAt"]')).toHaveValue('2026-08-15');
+    const first = page.locator('[data-generation-row]').first();
+    await first.locator('[name="responsibleRaw"]').fill('Петров Пётр Петрович');
+    await first.locator('[name="endsAt"]').fill('2026-08-17');
+    await page.locator('[data-generation-add]').click();
+    await page.locator('[data-generation-row]').last().locator('[name="title"]').fill('Дополнительный пункт');
+    await page.locator('#plan-generation-period').fill('2027');
+    await page.locator('#plan-generation-period').blur();
+    await expect(first.locator('[name="startsAt"]')).toHaveValue('2027-08-15');
+    await expect(first.locator('[name="endsAt"]')).toHaveValue('2026-08-17');
+    await expect(page.locator('[data-generation-row]').last().locator('[name="title"]')).toHaveValue('Дополнительный пункт');
+    await page.locator('[data-generation-remove]').last().click();
+    await page.locator('#plan-generation-period').fill('2026');
+    await page.locator('#plan-generation-period').blur();
+    await expect(first.locator('[name="responsibleRaw"]')).toHaveValue('Петров Пётр Петрович');
+    const generate = page.waitForRequest(request => request.url().endsWith('/generate') && request.method() === 'POST');
     await page.locator('#plan-generation-form button[type="submit"]').click();
+    expect((await generate).postDataJSON().items[0].endsAt).toBe('2026-08-17');
 
     await expect(page.locator('#plan-detail')).toContainText('2026', { timeout: 30_000 });
     await page.locator('#plans-period').selectOption('2026');

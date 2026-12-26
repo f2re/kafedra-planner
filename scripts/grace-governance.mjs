@@ -236,6 +236,13 @@ export function normalizeLifecycleArtifact(xml, rootTag) {
   );
 }
 
+// Legacy shell conjunctions are invalid literal XML. Only encode the base
+// Command text, never comments, CDATA, other elements, or the archived side.
+function escapeLegacyPlanCommands(xml) {
+  return xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<Command>[^<]*<\/Command>/gu,
+    part => part.startsWith('<Command>') ? part.replaceAll(' && ', ' &amp;&amp; ') : part);
+}
+
 export function evaluateArchiveTransition({
   entries,
   changeId,
@@ -332,7 +339,7 @@ export function evaluateArchiveTransition({
     const archivedText = rootTag
       ? normalizeLifecycleArtifact(archivedArtifacts[name], rootTag)
       : String(archivedArtifacts[name]);
-    if (baseText !== archivedText) {
+    if (baseText !== archivedText && !(name === 'plan.xml' && escapeLegacyPlanCommands(baseText) === archivedText)) {
       errors.push(`${changeId}: ${name} changed during archive transition; only root lifecycle status may change.`);
     }
   }

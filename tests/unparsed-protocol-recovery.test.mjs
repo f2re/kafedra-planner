@@ -86,7 +86,7 @@ test('ручные реквизиты создают заседание, сох�
   }
 ));
 
-test('resolveReviewItem для нераспознанного протокола создаёт заседание и обогащает список source_excerpt', () => fixture(
+test('Проверка скана не создаёт заседание и не меняет результат распознавания', () => fixture(
   'kafedra-review-resolve-recovery-', async (database, workspace, dir) => {
     const { documentId, versionId, reviewId } = await createFailedDocument(database, workspace.id, dir, 'scan-2');
 
@@ -98,19 +98,20 @@ test('resolveReviewItem для нераспознанного протокола
     assert.equal(item.preview_status, 'failed');
     assert.ok(item.source_excerpt.includes('Скан протокола'));
 
-    // Разрешаем review_item напрямую
+    assert.equal(item.repairField, null);
+    assert.throws(() => resolveReviewItem(database, workspace.id, reviewId, {
+      action: 'applied', appliedValue: '12'
+    }), { code: 'review_field_unsupported' });
+    assert.equal(database.get('SELECT status FROM review_items WHERE id = ?', reviewId).status, 'open');
+
     const ok = resolveReviewItem(database, workspace.id, reviewId, { comment: 'Подтверждено оператором' });
     assert.equal(ok, true);
     const review = database.get('SELECT status FROM review_items WHERE id = ?', reviewId);
     assert.equal(review.status, 'resolved');
 
-    // Проверяем, что заседание создалось
-    const meeting = database.get('SELECT * FROM meetings WHERE source_document_version_id = ?', versionId);
-    assert.ok(meeting);
-    assert.equal(meeting.status, 'confirmed_auto');
-
-    // Проверяем статус документа
-    const doc = database.get('SELECT status FROM documents WHERE id = ?', documentId);
-    assert.equal(doc.status, 'processed');
+    assert.equal(database.get('SELECT id FROM meetings WHERE source_document_version_id = ?', versionId), undefined);
+    assert.equal(database.get('SELECT status FROM documents WHERE id = ?', documentId).status, 'failed');
+    assert.equal(database.get('SELECT processing_status FROM document_versions WHERE id = ?', versionId).processing_status, 'failed');
+    assert.equal(resolveReviewItem(database, workspace.id, reviewId, { action: 'acknowledged' }), false);
   }
 ));

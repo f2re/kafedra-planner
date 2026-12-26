@@ -90,6 +90,9 @@ function markSelectedAcademicFile(input) {
     academicState.documentId = null;
     academicState.analysis = null;
     academicState.mappingDraft = null;
+    academicState.sheetDrafts.clear();
+    input.required = true;
+    $ap('[type=submit]', form).textContent = 'Загрузить и рассчитать';
   }
 
   const state = $ap('[data-academic-upload-state]', form);

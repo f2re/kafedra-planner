@@ -264,6 +264,14 @@ export function undoCalendarItem(database, workspaceId, itemId, now = new Date()
   if (!revision) return null;
   let previous;
   try { previous = JSON.parse(revision.previous_json); } catch { return null; }
+  // An older drag/edit snapshot must never undo a later domain transition.
+  if (['assignment', 'periodic_task', 'periodic_task_plan', 'plan_item'].includes(current.source_kind)) {
+    let changed;
+    try { changed = JSON.parse(revision.current_json); } catch { return null; }
+    if (!changed || !previous || changed.status !== previous.status || changed.completed_at !== previous.completed_at) return null;
+    previous.status = current.status;
+    previous.completed_at = current.completed_at;
+  }
 
   return database.transaction(() => {
     if (!canChangeItem(database, current)) return null;
