@@ -87,19 +87,37 @@ test('POST /api/assistant/extract-header извлекает реквизиты �
       ) VALUES (?, ?, 'document_version', ?, 'missing_meeting_date', 'Отсутствует дата заседания', 'Пояснение', 'action', 'warning', 'open', '{}', ?)
     `, reviewId, workspace.id, versionId, now);
 
+    database.run(`INSERT INTO meetings(id, workspace_id, source_document_version_id, title, status, protocol_number, evidence_json, created_at, updated_at)
+      VALUES('m-test', ?, ?, 'Протокол 14', 'draft', '14', '{"original":true}', ?, ?)`, workspace.id, versionId, now, now);
+    database.run(`INSERT INTO review_items(id, workspace_id, source_kind, source_id, issue_code, title,
+      explanation, proposed_action, severity, status, context_json, created_at)
+      VALUES('other', ?, 'document_version', ?, 'protocol_meeting_match_ambiguous', 'Соответствие', 'Пояснение', 'action', 'warning', 'open', '{}', ?)`,
+      workspace.id, versionId, now);
     const applyRes = await fetch(`${base}/api/assistant/review-repair-apply-all`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         items: [
-          { reviewId, appliedValue: '2026-11-25', issueCode: 'missing_meeting_date' }
+          { reviewId, appliedValue: '2026-02-30' },
+          { reviewId: 'other', appliedValue: '2026-11-25', issueCode: 'missing_meeting_date' },
+          { reviewId, appliedValue: '2026-11-25' },
+          { reviewId, appliedValue: '2026-11-26' }
         ]
       })
     });
 
     assert.equal(applyRes.status, 200);
     const applyBody = await applyRes.json();
-    assert.equal(applyBody.ok, true);
+    assert.equal(applyBody.ok, false);
+    assert.deepEqual(applyBody.results.map(r => r.code || r.ok),
+      ['meeting_date_invalid', 'review_field_unsupported', true, 'review_unavailable']);
+    assert.equal(database.get("SELECT status FROM review_items WHERE id = 'other'").status, 'open');
+    const meeting = database.get("SELECT * FROM meetings WHERE id = 'm-test'");
+    assert.equal(meeting.meeting_date, '2026-11-25');
+    assert.equal(meeting.status, 'draft');
+    assert.equal(JSON.parse(meeting.evidence_json).original, true);
+    assert.equal(JSON.parse(meeting.evidence_json).manualCorrections.length, 1);
+    assert.match(database.get("SELECT starts_at FROM calendar_items WHERE source_id = 'm-test'").starts_at, /^2026-11-25/u);
     assert.equal(applyBody.resolvedCount, 1);
 
     const updatedReview = database.get('SELECT status FROM review_items WHERE id = ?', reviewId);

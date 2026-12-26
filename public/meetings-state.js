@@ -272,3 +272,11 @@ export function settingsReady() {
   return Boolean(s?.protocol_template_version_id && s?.extract_template_version_id
     && s?.chairperson_person_id && s?.secretary_person_id && Number(s?.quorum) > 0);
 }
+
+export function agendaProposal(item) {
+  try {
+    return JSON.parse(item?.evidence_json || '{}')?.proposal || null;
+  } catch {
+    return null;
+  }
+}

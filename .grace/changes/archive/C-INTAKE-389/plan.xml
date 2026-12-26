@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-INTAKE-389>
     <IntentSummary>Make source intake and subsequent correction usable without rewriting the source.</IntentSummary>
     <BaselineAssertions><MustExist><Value>migrations/034_directive_points.sql</Value></MustExist><MustExist><Value>packages/academic-performance/src/service.mjs</Value></MustExist></BaselineAssertions>

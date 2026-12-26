@@ -169,3 +169,20 @@ test('пользовательский DOCX-образец остаётся не
     await closeFixture(env);
   }
 });
+
+test('Повтор той же формы после изменения выборки даёт новый снимок', async () => {
+  const env = await fixture();
+  try {
+    const { actor } = await seed(env);
+    const run = key => generateScienceReport(env.database, env.workspace.id,
+      { title: 'Итоги', format: 'csv', idempotencyKey: key }, env.config, actor.id);
+    const first = await run('annual');
+    createScientificItem(env.database, env.workspace.id, {
+      title: 'Новая публикация', kind: 'article', authors: ['Автор Отчёта'], publicationYear: 2026
+    });
+    const second = await run('annual');
+    assert.equal(second.row_count, first.row_count + 1);
+    assert.notEqual(second.generated_document_id, first.generated_document_id);
+    assert.equal((await run(second.idempotency_key)).generated_document_id, second.generated_document_id);
+  } finally { await closeFixture(env); }
+});

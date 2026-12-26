@@ -53,3 +53,42 @@ test('явно выбранный оператором тип имеет при�
   assert.equal(result.kind, 'order');
   assert.ok(result.evidence.kind);
 });
+
+test('Довести и Ознакомить сохраняют текст и сроки, ссылки на приказ и подпись не создают ложных сроков', () => {
+  const source = [
+    'РАСПОРЯЖЕНИЕ № 22', 'О работе кафедры',
+    'Довести приказ № 14 от 01.09.2026 до сотрудников кафедры.',
+    'Срок доведения — 10 сентября 2026 года.',
+    'Ознакомить преподавателей с приказом от 02.09.2026.',
+    'С распоряжением ознакомлены', 'Довести копию до архива.'
+  ].join('\n');
+  assert.ok(looksLikeDirective(source));
+  const result = extractDirective(source);
+  assert.equal(result.issuedAt, null);
+  assert.deepEqual(result.assignments.map(item => item.dueDate), ['2026-09-10', null]);
+  assert.equal(result.assignments[0].evidence.fields.dueDate.raw, '10 сентября 2026 года');
+  assert.deepEqual(result.assignments[0].evidence.locator, { startLine: 3, endLine: 4 });
+  assert.match(result.assignments[1].expectedResult, /^Ознакомить/u);
+  assert.equal(looksLikeDirective('ПРИКАЗ\nНе довести до сведения'), false);
+});
+
+test('Срок выбирается по указанию в поручении, конфликт разных сроков остаётся на проверку', () => {
+  const result = extractDirective([
+    'ПРИКАЗ', 'ПРИКАЗЫВАЮ:',
+    '1. Ознакомить сотрудников с приказом от 01.02.2027 не позднее 10.02.2027.',
+    '2. Подготовить выписку из приказа от 05.02.2027.',
+    '3. Довести до 15.02.2027 и представить отчёт до 16.02.2027.'
+  ].join('\n'));
+  assert.deepEqual(result.assignments.map(item => item.dueDate), ['2027-02-10', null, null]);
+});
+
+test('Ненумерованные указания до и после списка не получают номер или срок соседнего пункта', () => {
+  const { assignments } = extractDirective([
+    'ПРИКАЗ', 'ПРИКАЗЫВАЮ:', 'Довести', 'до всех сотрудников кафедры до 03.09.2027.',
+    '1. Подготовить отчёт до 12.09.2027.', 'Ознакомить преподавателей с приложением.',
+    '2. Провести проверку до 15.09.2027.'
+  ].join('\n'));
+  assert.deepEqual(assignments.map(item => item.itemNo), [null, '1', null, '2']);
+  assert.deepEqual(assignments.map(item => item.dueDate), ['2027-09-03', '2027-09-12', null, '2027-09-15']);
+  assert.deepEqual(assignments[0].evidence.locator, { startLine: 3, endLine: 4 });
+});

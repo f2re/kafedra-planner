@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-INTAKE-389>
     <Summary>Recognize and correct academic sheets, university plans and scanned sources in an offline department.</Summary>
     <Problem>Repeated headers block grades, topics turn into subjects, all plan items become work and erroneous uploads are hard to correct or retire.</Problem>

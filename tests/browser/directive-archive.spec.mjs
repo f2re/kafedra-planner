@@ -24,6 +24,7 @@ test('Архив распоряжений: загрузка, материал, �
     name: `directive-${suffix}.txt`, mimeType: 'text/plain',
     buffer: Buffer.from(`Распоряжение № ${number}\n${title}\nПредставить итоговый отчёт.`, 'utf8')
   });
+  await createForm.locator('[data-directive-manual] summary').click();
   await createForm.locator('input[name="number"]').fill(number);
   await createForm.locator('input[name="issuedAt"]').fill('2026-08-25');
   await createForm.locator('input[name="title"]').fill(title);
@@ -107,6 +108,7 @@ test('Распоряжение открывается один раз, кажд�
     await page.locator('#directive-add').click();
     const form = page.locator('#directive-create-form');
     await form.locator('[name=file]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(contents) });
+    await form.locator('[data-directive-manual] summary').click();
     await form.locator('[name=number]').fill(documentNumber);
     await form.locator('[name=issuedAt]').fill('2027-02-01');
     await form.locator('[name=title]').fill('Рабочие вопросы ' + documentNumber);
@@ -173,4 +175,22 @@ test('Распоряжение открывается один раз, кажд�
   await expect(offer).toContainText('Неважно');
   await expect(hidden).toBeHidden();
   await expect(second).toBeVisible();
+});
+
+test('Автоматический приём из архива открывает именно созданное распоряжение', async ({ page }, info) => {
+  const mobile = info.project.name === 'mobile';
+  const number = mobile ? '701-м' : '702-д';
+  const nav = mobile ? '.mobile-tab' : '#navigation .nav-item';
+  await page.goto('/');
+  await page.locator(nav + '[data-view="directive-archive"]').click();
+  await page.locator('#directive-add').click();
+  const form = page.locator('#directive-create-form');
+  await expect(form.locator('input[name=number]')).toBeHidden();
+  await form.locator('[name=file]').setInputFiles({
+    name: 'поручение-' + number + '.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('РАСПОРЯЖЕНИЕ № ' + number + ' от 08.09.2027\nО работе кафедры\nРАСПОРЯЖАЮСЬ:\nДовести приказ от 01.09.2027 до преподавателей до 12.09.2027.')
+  });
+  await page.locator('[form=directive-create-form]').click();
+  await expect(page.locator('#directive-detail .directive-detail-head .directive-eyebrow')).toContainText(number, { timeout: 25_000 });
+  await expect(page.locator('[data-active-points] [data-point-id]')).toContainText('Довести приказ');
 });

@@ -57,11 +57,11 @@
 .plans-modal-copy,.plans-helper { margin:0; color:var(--muted); font-size:12px; line-height:1.4; }
 .plans-evidence-note { padding:10px 12px; border-radius:10px; background:var(--accent-soft); color:#375b7e; font-size:11px; }
 .generation-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:4px; }
-.generation-head,.generation-row { display:grid; grid-template-columns:58px minmax(240px,1.8fr) 140px 140px minmax(180px,1fr) 38px; gap:7px; align-items:center; }
+.generation-head,.generation-row { display:grid; grid-template-columns:50px minmax(160px,1.8fr) repeat(3,140px) minmax(120px,1fr) 38px; gap:7px; align-items:center; }
 .generation-head { padding:0 4px; color:var(--muted); font-size:10px; }
 .generation-rows { display:grid; gap:7px; max-height:380px; overflow:auto; padding-right:2px; }
 .generation-row { padding:7px; border:1px solid var(--border); border-radius:12px; background:rgba(255,255,255,.55); }
-.generation-row input { min-height:34px; padding:6px 8px; }
+.generation-row input { min-width:0; min-height:34px; padding:6px 8px; }
 .generation-remove { width:32px; min-height:32px; }
 .plans-notice { position:fixed; z-index:110; left:50%; bottom:22px; transform:translateX(-50%); display:flex; align-items:center; gap:12px; max-width:min(720px,calc(100vw - 28px)); padding:11px 14px; border-radius:13px; color:#fff; background:rgba(29,29,31,.94); box-shadow:var(--shadow-lg); backdrop-filter:blur(18px); font-size:12px; }
 .plans-notice button { border:0; border-radius:8px; padding:6px 9px; color:#fff; background:rgba(255,255,255,.16); }
@@ -95,7 +95,10 @@ body.plans-modal-open { overflow:hidden; }
   .plans-modal { top:auto; bottom:0; left:0; width:100%; max-height:88vh; transform:none; border-radius:20px 20px 0 0; }
   .generation-head { display:none; }
   .generation-row { grid-template-columns:44px 1fr 1fr 34px; }
-  .generation-row .generation-title { grid-column:2 / -1; }
+  .generation-row .generation-title { grid-column:2 / 4; }
+  .generation-row [name="startsAt"] { grid-column:1 / 3; }
+  .generation-row [name="endsAt"] { grid-column:3 / -1; }
+  .generation-row [name="dueDate"] { grid-column:1 / -1; }
   .generation-row [name="responsibleRaw"] { grid-column:1 / -1; }
   .generation-remove { grid-column:4; grid-row:1; }
   .plans-mobile-tab { display:flex; }

@@ -397,7 +397,7 @@ export function createMeeting(database, workspaceId, input, actorPersonId = null
   return getMeeting(database, workspaceId, id);
 }
 
-export function updateMeeting(database, workspaceId, meetingId, input, actorPersonId = null, now = new Date().toISOString()) {
+export function updateMeeting(database, workspaceId, meetingId, input, actorPersonId = null, now = new Date().toISOString(), reviewId = null) {
   const current = getMeeting(database, workspaceId, meetingId);
   if (!current) fail('meeting_not_found');
   const touchedFields = ['meetingDate', 'protocolNumber', 'title']
@@ -430,7 +430,7 @@ export function updateMeeting(database, workspaceId, meetingId, input, actorPers
     ensureMeetingCalendar(database, meeting, now);
     syncMeetingSearch(database, workspaceId, meetingId);
     resolveMeetingReviews(database, workspaceId, meetingId, {
-      scope: 'meeting', touchedFields
+      scope: 'meeting', touchedFields, reviewId
     }, actorPersonId, now);
     writeAudit(database, workspaceId, actorPersonId, 'meeting.updated', 'meeting', meetingId, {
       touchedFields,

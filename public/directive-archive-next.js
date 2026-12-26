@@ -1,3 +1,5 @@
+import { mountCirculation } from './directive-circulation.js';
+import { uploadSource, readUpload } from './upload-feedback.js';
 import { mountDirectivePoints } from './directive-points.js';
 import { normalizeIdempotencyHeader } from './http-headers.js';
 
@@ -244,7 +246,8 @@ async function loadDirectiveArchive(openId = null, options = {}) {
     directiveArchiveState.selected = null;
   }
   if (!directiveArchiveState.selectedId && directiveArchiveState.items.length) {
-    const primary = directiveArchiveState.items.find(item => !item.duplicateOf);
+    const primary = directiveArchiveState.items.find(item => item.acknowledgementPending) ||
+      directiveArchiveState.items.find(item => !item.duplicateOf);
     directiveArchiveState.selectedId = (primary || directiveArchiveState.items[0]).id;
   }
 
@@ -285,6 +288,7 @@ function renderDirectiveList() {
     <button type="button" class="directive-row${item.id === directiveArchiveState.selectedId ? ' active' : ''}" data-directive-id="${dEscape(item.id)}">
       <div class="directive-row-top"><span class="directive-row-number">${dEscape(directiveLabel(item))}${item.duplicateOf ? ' · Копия' : ''}</span><span class="directive-row-date">${dEscape(dDate(item.issued_at, { short: true }))}</span></div>
       <h3>${dEscape(item.title)}</h3>
+      ${item.acknowledgementPending ? '<span class="directive-material-pill">Нужно ознакомиться</span>' : ''}
       <div class="directive-row-bottom">
         <span>${dEscape(dDirection(item.direction))}</span>
         <span class="directive-material-pill${item.material_count ? '' : ' empty'}">${item.material_count ? `${item.material_count} мат.` : 'нет материалов'}</span>
@@ -384,7 +388,8 @@ function renderDirectiveDetail(item, options = {}) {
       <div class="directive-fact"><span>Материалы</span><strong>${materials.length}</strong></div>
     </div>
     ${item.summary ? `<section class="directive-section"><div class="directive-section-title"><h3>О чём документ</h3></div><div class="directive-summary">${dEscape(item.summary)}</div></section>` : ''}
-    ${current ? '<section class="directive-section" data-directive-points></section>' : `
+    ${current ? `<section class="directive-section" data-circulation="${dEscape(item.id)}" hidden></section>
+      <section class="directive-section" data-directive-points></section>` : `
       <section class="directive-section"><h3>Пункты распоряжения</h3>
         ${(item.assignments || []).map(point => `<p>${dEscape(point.title)}</p>`).join('') || '<p>Нет пунктов.</p>'}
       </section>`}
@@ -394,6 +399,13 @@ function renderDirectiveDetail(item, options = {}) {
     </section>
   `;
   if (!current) return;
+  mountCirculation($d('[data-circulation]', target), item, pending => {
+    const row = directiveArchiveState.items.find(entry => entry.id === item.id);
+    if (row && Boolean(row.acknowledgementPending) !== pending) {
+      row.acknowledgementPending = pending;
+      if (directiveArchiveState.mode === 'list') renderDirectiveList();
+    }
+  });
   disposePoints = mountDirectivePoints($d('[data-directive-points]', target), item, {
     api: dApi, escape: dEscape, date: dDate, options,
     reload: next => loadDirectiveDetail(item.id, next)
@@ -483,13 +495,20 @@ function openAddDirective() {
     <header><div><div class="directive-eyebrow">Новое дело</div><h2>Добавить распоряжение</h2></div><button class="icon-button" type="button" data-directive-modal-close>×</button></header>
     <form id="directive-create-form" class="directive-form">
       <label class="full"><span>Исходный файл *</span><input name="file" type="file" required accept=".pdf,.doc,.docx,.odt,.jpg,.jpeg,.png,.tif,.tiff,.txt"><small>PDF, Word, скан или фотография.<span data-directive-upload-limit>${uploadLimit()}</span></small></label>
-      <label><span>Номер *</span><input name="number" required placeholder="Например, 47-р"></label>
-      <label><span>Дата *</span><input name="issuedAt" type="date" required></label>
-      <label class="full"><span>Название *</span><input name="title" required placeholder="О проведении…"></label>
-      <label><span>Вид</span><select name="kind"><option>Распоряжение</option><option>Приказ</option><option>Указ</option><option>Поручение</option><option>Иной документ</option></select></label>
-      <label><span>Направление</span><select name="direction"><option value="organizational">Организация</option><option value="education">Образование</option><option value="science">Наука</option><option value="personnel">Кадры</option><option value="safety">Безопасность</option><option value="finance">Финансы</option><option value="digital">Цифровизация</option></select></label>
-      <label class="full"><span>Кем издано</span><input name="issuer" placeholder="Организация, должность или ФИО"></label>
-      <label class="full"><span>Краткое содержание</span><textarea name="summary" rows="4" maxlength="1500" placeholder="Коротко, чтобы затем проще находить документ"></textarea></label>
+      <div class="full">Реквизиты и поручения определим по файлу.</div>
+      <details class="full" data-directive-manual>
+        <summary>Указать реквизиты вручную</summary>
+        <div class="directive-form">
+          <label><span>Номер *</span><input name="number" placeholder="Например, 47-р"></label>
+          <label><span>Дата *</span><input name="issuedAt" type="date"></label>
+          <label class="full"><span>Название *</span><input name="title" placeholder="О проведении…"></label>
+          <label><span>Вид</span><select name="kind"><option>Распоряжение</option><option>Приказ</option><option>Указ</option><option>Поручение</option><option>Иной документ</option></select></label>
+          <label><span>Направление</span><select name="direction"><option value="organizational">Организация</option><option value="education">Образование</option><option value="science">Наука</option><option value="personnel">Кадры</option><option value="safety">Безопасность</option><option value="finance">Финансы</option><option value="digital">Цифровизация</option></select></label>
+          <label class="full"><span>Кем издано</span><input name="issuer" placeholder="Организация, должность или ФИО"></label>
+          <label class="full"><span>Краткое содержание</span><textarea name="summary" rows="4" maxlength="1500" placeholder="Коротко, чтобы затем проще находить документ"></textarea></label>
+        </div>
+      </details>
+      <div class="full" role="status"></div>
       <div class="full" role="alert" tabindex="-1"></div>
     </form>
     <footer><button class="secondary-button" type="button" data-directive-modal-close>Отмена</button><button class="primary-button" type="submit" form="directive-create-form">Сохранить распоряжение</button></footer>
@@ -541,6 +560,30 @@ async function submitDirectiveCreate(form) {
   const data = new FormData(form);
   const file = data.get('file');
   if (!(file instanceof File) || !file.size) throw new Error('Выберите файл распоряжения.');
+  if (!$d('[data-directive-manual]', form).open) {
+    const { documentId } = await uploadSource(file, 'directive');
+    const status = $d('[role="status"]', form);
+    status.textContent = 'Файл сохранён. Определяем реквизиты и поручения…';
+    const deadline = Date.now() + 60_000;
+    while (form.isConnected && directiveArchiveState.active) {
+      let item;
+      try {
+        item = await readUpload(documentId);
+      } catch (error) {
+        throw new Error('Файл сохранён в «Документах». ' + error.message);
+      }
+      if (!form.isConnected || !directiveArchiveState.active) return;
+      if (!['queued', 'extracting'].includes(item.processing_status) || Date.now() >= deadline) {
+        closeDirectiveModal();
+        return window.kafedraOpenUploadResult(item);
+      }
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    return;
+  }
+  for (const key of ['number', 'issuedAt', 'title']) {
+    if (!data.get(key)?.trim()) throw new Error('Для ручного ввода укажите номер, дату и название.');
+  }
   const response = await dApi('/api/directive-archive', {
     method: 'POST',
     headers: {

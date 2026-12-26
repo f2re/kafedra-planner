@@ -1,3 +1,30 @@
+import { planUploadKey } from './plan-upload-identity.js';
+
+export async function uploadSource(file, type = 'auto') {
+  const response = await fetch('/api/documents', {
+    method: 'POST',
+    headers: {
+      'content-type': file.type || 'application/octet-stream',
+      'x-file-name': encodeURIComponent(file.name),
+      'x-document-type': type,
+      'idempotency-key': await planUploadKey(file, 'document-' + type)
+    },
+    body: file
+  });
+  const accepted = await response.json().catch(() => ({}));
+  if (!response.ok || !accepted.documentId) {
+    throw new Error(accepted?.error?.message || 'Сервер не подтвердил сохранение. Повторите загрузку.');
+  }
+  return accepted;
+}
+
+export async function readUpload(id) {
+  const response = await fetch('/api/documents/' + encodeURIComponent(id));
+  const item = await response.json().catch(() => ({}));
+  if (!response.ok || item.id !== id) throw new Error(item?.error?.message || 'Не удалось получить состояние документа.');
+  return item;
+}
+
 function errorWord(count) {
   const value = Math.abs(Number(count) || 0);
   const mod100 = value % 100;

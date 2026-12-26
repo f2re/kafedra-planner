@@ -4,6 +4,8 @@ const pfState = {
   data: { items: [], summary: {} },
   currentPersonId: localStorage.getItem('kafedra-current-person-id') || '',
   rebuilt: false,
+  revision: 0,
+  opening: 0,
   timer: null
 };
 const pfOne = (selector, root = document) => root.querySelector(selector);
@@ -59,11 +61,12 @@ function ensurePlanFactUi() {
         <select name="personId" aria-label="Сотрудник"></select>
         <input name="from" type="date" aria-label="Период с">
         <input name="to" type="date" aria-label="Период по">
-        <select name="direction"><option value="">Все направления</option><option value="science">Наука</option><option value="education">Образование</option><option value="organizational">Организация</option><option value="personnel">Кадры</option><option value="safety">Безопасность</option><option value="finance">Финансы</option><option value="digital">Цифровизация</option></select>
-        <select name="status"><option value="">Все состояния</option><option value="open">Открыто</option><option value="submitted">На проверке</option><option value="rework">Доработка</option><option value="completed">Выполнено</option></select>
-        <select name="periodKind"><option value="">Все периоды</option><option value="semester">Семестр</option><option value="academic_year">Учебный год</option><option value="calendar_year">Календарный год</option><option value="quarter">Квартал</option></select>
-        <input name="periodKey" placeholder="2026-1 или 2026/27">
+        <select name="direction" aria-label="Направление"><option value="">Все направления</option><option value="science">Наука</option><option value="education">Образование</option><option value="organizational">Организация</option><option value="personnel">Кадры</option><option value="safety">Безопасность</option><option value="finance">Финансы</option><option value="digital">Цифровизация</option></select>
+        <select name="status" aria-label="Состояние"><option value="">Все состояния</option><option value="open">Открыто</option><option value="submitted">На проверке</option><option value="rework">Доработка</option><option value="completed">Выполнено</option></select>
+        <select name="periodKind" aria-label="Тип периода"><option value="">Все периоды</option><option value="semester">Семестр</option><option value="academic_year">Учебный год</option><option value="calendar_year">Календарный год</option><option value="quarter">Квартал</option></select>
+        <input name="periodKey" aria-label="Код периода" placeholder="2026-1 или 2026/27">
       </form>
+      <div id="plan-fact-status" role="status"></div>
       <div id="plan-fact-summary" class="plan-fact-summary"></div>
       <div id="plan-fact-results" class="plan-fact-list"></div>
     </section>`);
@@ -130,9 +133,13 @@ function renderPlanFact(data) {
     const planned = item.summary?.planned || 0;
     return `<button class="plan-fact-card ${pfSafe(item.risk?.severity || '')}" type="button" data-plan-fact-kind="${pfSafe(item.sourceKind)}" data-plan-fact-id="${pfSafe(item.id)}">
       <div class="plan-fact-main"><div class="plan-fact-card-head"><span class="plan-fact-kind">${item.sourceKind === 'periodic_task' ? 'периодическая задача' : 'поручение'}</span><span class="plan-fact-risk">${pfSafe(riskLabel(item))}</span></div><strong>${pfSafe(item.title)}</strong><p>${pfSafe(owner)}${item.documentNumber ? ` · № ${pfSafe(item.documentNumber)}` : ''}${item.periodKey ? ` · ${pfSafe(item.periodKey)}` : ''}</p><small>Показатели: ${measured}/${planned} · ${pfSafe(statusLabel(item.status))}</small></div>
-      <div class="plan-fact-progress"><strong>${Number(item.progressPercent || 0)}%</strong><span>${pfSafe(item.dueDate || 'без срока')}</span><i style="--progress:${Math.max(0, Math.min(100, Number(item.progressPercent || 0)))}%"></i></div>
+      <div class="plan-fact-progress"><strong>${Number(item.progressPercent || 0)}%</strong><span>${pfSafe(item.dueDate || 'без срока')}</span><i aria-hidden="true"></i></div>
     </button>`;
   }).join('') : '<div class="empty-state">По выбранным условиям обязательств не найдено.</div>';
+  pfMany('#plan-fact-results .plan-fact-progress i').forEach((bar, index) => {
+    const percent = Math.max(0, Math.min(100, Number(data.items[index].progressPercent || 0)));
+    bar.style.setProperty('--progress', `${percent}%`);
+  });
 }
 
 function currentFilters() {
@@ -150,14 +157,29 @@ function currentFilters() {
 }
 
 async function loadPlanFact({ rebuild = false } = {}) {
-  if (rebuild || !pfState.rebuilt) {
-    await pfApi('/api/plan-fact/rebuild', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-    pfState.rebuilt = true;
+  clearTimeout(pfState.timer);
+  const revision = ++pfState.revision;
+  const status = pfOne('#plan-fact-status');
+  status.textContent = 'Обновление…';
+  try {
+    if (rebuild || !pfState.rebuilt) {
+      await pfApi('/api/plan-fact/rebuild', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      pfState.rebuilt = true;
+    }
+    if (revision !== pfState.revision) return;
+    const data = await pfApi(`/api/plan-fact?${currentFilters()}`);
+    if (revision !== pfState.revision) return;
+    pfState.data = data;
+    renderPlanFact(data);
+    status.textContent = '';
+  } catch (error) {
+    if (revision === pfState.revision) status.textContent = `Не удалось обновить данные. ${error.message}`;
   }
-  const data = await pfApi(`/api/plan-fact?${currentFilters()}`);
-  pfState.data = data;
-  renderPlanFact(data);
 }
+
+window.addEventListener('kafedra:work-updated', () => {
+  if (pfOne('[data-view-panel="plan-fact"].active')) loadPlanFact();
+});
 
 async function openPlanFactView() {
   pfMany('.nav-item,.mobile-tab').forEach((button) => button.classList.toggle('active', button.dataset.view === 'plan-fact'));
@@ -179,23 +201,24 @@ function outcomeHtml(outcome) {
   return `<div class="plan-fact-outcome"><div><span>Результат</span><strong>${pfSafe(outcome.result_state)}</strong></div><div><span>Проверка</span><strong>${pfSafe(outcome.review_status)}</strong></div><p>${pfSafe(outcome.summary || 'Краткий итог не извлечён.')}</p>${outcome.report_document_id ? `<button class="secondary-button" type="button" data-inspector-document="${pfSafe(outcome.report_document_id)}">Открыть отчёт</button>` : ''}</div>`;
 }
 
-async function showPlanFact(id) {
+async function showPlanFact(id, kind, opening) {
+  const { openWorkInspector } = await import('./ux-base.js');
+  if (opening !== pfState.opening) return;
+  if (kind === 'periodic_task') {
+    if (!window.kafedraOpenPeriodicTask) throw new Error('Карточка ещё загружается. Повторите открытие.');
+    return window.kafedraOpenPeriodicTask(id, { isCurrent: () => opening === pfState.opening });
+  }
   const item = await pfApi(`/api/assignments/${encodeURIComponent(id)}/plan-fact`);
-  const inspector = pfOne('#ux-inspector');
-  const body = pfOne('#ux-inspector-body');
-  if (!inspector || !body) return;
+  if (opening !== pfState.opening) return;
   const owners = item.owners.map((person) => person.display_name || person.executor_raw).filter(Boolean).join(', ') || 'не назначен';
-  body.innerHTML = `<section class="inspector-section plan-fact-inspector">
-    <div class="eyebrow">План / факт</div><h2>${pfSafe(item.title)}</h2>
+  openWorkInspector(item.title, 'План / факт', `<section class="inspector-section plan-fact-inspector">
     <div class="plan-fact-inspector-summary"><div><span>Прогресс</span><strong>${item.progressPercent}%</strong></div><div><span>Срок</span><strong>${pfSafe(item.dueDate || 'не задан')}</strong></div><div><span>Риск</span><strong>${pfSafe(riskLabel(item))}</strong></div></div>
     <p>${pfSafe(owners)}${item.expectedResult ? ` · ${pfSafe(item.expectedResult)}` : ''}</p>
     ${outcomeHtml(item.currentOutcome)}
     <h3>Показатели</h3>
     ${item.metrics.length ? `<div class="plan-fact-table-wrap"><table class="plan-fact-table"><thead><tr><th>Показатель</th><th>План</th><th>Факт</th><th>Исполнение</th></tr></thead><tbody>${item.metrics.map(metricLine).join('')}</tbody></table></div>` : '<div class="empty-state">Явные числовые показатели не найдены. Текстовый результат и статус всё равно сохранены.</div>'}
     ${item.sourceDocumentId ? `<button class="text-button" type="button" data-inspector-document="${pfSafe(item.sourceDocumentId)}">Открыть основание</button>` : ''}
-  </section>`;
-  inspector.classList.remove('hidden');
-  pfOne('#sheet-backdrop')?.classList.remove('hidden');
+  </section>`);
 }
 
 async function refreshPersonalNotifications() {
@@ -214,14 +237,18 @@ async function refreshPersonalNotifications() {
 
 async function refreshPeople() {
   const selectedProfile = pfOne('#current-person-select')?.value || pfState.currentPersonId;
-  const selectedFilter = pfOne('#plan-fact-filters select[name="personId"]')?.value || '';
   const people = await pfApi('/api/people');
+  const selected = pfOne('#plan-fact-filters select[name="personId"]');
+  const selectedFilter = selected?.options.length ? selected.value : null;
+  const scope = pfOne('#plan-fact-filters select[name="scope"]');
+  const selectedScope = scope?.value;
   pfState.people = people.items || [];
   if (selectedProfile) pfState.currentPersonId = selectedProfile;
   renderPeople();
   const planPerson = pfOne('#plan-fact-filters select[name="personId"]');
-  if (planPerson && selectedFilter && pfState.people.some((person) => person.id === selectedFilter)) {
+  if (planPerson && (selectedFilter === '' || pfState.people.some(person => person.id === selectedFilter))) {
     planPerson.value = selectedFilter;
+    if (scope) scope.value = selectedScope;
   }
 }
 
@@ -237,7 +264,13 @@ document.addEventListener('click', (event) => {
   const view = event.target.closest('[data-view="plan-fact"]');
   if (view) { event.preventDefault(); event.stopPropagation(); openPlanFactView().catch(() => {}); }
   const card = event.target.closest('[data-plan-fact-id]');
-  if (card && card.dataset.planFactKind === 'assignment') showPlanFact(card.dataset.planFactId).catch(() => {});
+  if (event.target.closest('#ux-inspector-close,[data-view],[data-work-id],[data-calendar-item],.document-open')) pfState.opening++;
+  if (card) {
+    const opening = ++pfState.opening;
+    showPlanFact(card.dataset.planFactId, card.dataset.planFactKind, opening).catch(error => {
+      if (opening === pfState.opening) pfOne('#plan-fact-status').textContent = error.message;
+    });
+  }
   if (event.target.closest('#plan-fact-rebuild')) loadPlanFact({ rebuild: true }).catch(() => {});
 }, true);
 
@@ -252,13 +285,27 @@ document.addEventListener('change', (event) => {
     refreshPersonalNotifications().catch(() => {});
     if (pfOne('[data-view-panel="plan-fact"]')?.classList.contains('active')) loadPlanFact().catch(() => {});
   }
-  if (event.target.closest('#plan-fact-filters')) loadPlanFact().catch(() => {});
+  const filters = event.target.closest('#plan-fact-filters');
+  if (filters) {
+    const { scope, personId } = filters.elements;
+    if (event.target === personId) {
+      if (!personId.value) scope.value = 'department';
+      else if (scope.value === 'department') scope.value = 'owner';
+    } else if (event.target === scope && scope.value === 'department') personId.value = '';
+    loadPlanFact();
+  }
 });
 
 document.addEventListener('input', (event) => {
-  if (!event.target.closest('#plan-fact-filters')) return;
+  if (!event.target.matches('#plan-fact-filters input[name="periodKey"]')) return;
   clearTimeout(pfState.timer);
   pfState.timer = setTimeout(() => loadPlanFact().catch(() => {}), 250);
+});
+
+window.addEventListener('kafedra-auth-changed', () => {
+  pfState.opening++;
+  pfState.revision++;
+  clearTimeout(pfState.timer);
 });
 
 initializePlanFact().catch(() => {});

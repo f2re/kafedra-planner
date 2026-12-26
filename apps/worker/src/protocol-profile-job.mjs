@@ -253,7 +253,7 @@ export async function applyProtocolProfileForJob(database, job, logger) {
       ORDER BY started_at DESC, id DESC LIMIT 1
     `, version.id);
     const runResult = parseJson(run?.result_json, {});
-    const baseProtocol = runResult.protocol;
+    const baseProtocol = runResult?.protocol;
     if (!run || !baseProtocol?.id) return { applied: 0, errors: 0 };
 
     const templates = profileTemplates(database, version.workspace_id);

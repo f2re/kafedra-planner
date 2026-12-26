@@ -1,9 +1,5 @@
 import { periodicPanelKey } from './dom-stability.js';
 
-let selectedPeriodicId = null;
-let selectedTask = null;
-let loadToken = 0;
-
 function currentPersonId() {
   return window.kafedraAuthContext?.user?.person?.id
     || window.kafedraAuthContext?.user?.account?.person_id
@@ -14,7 +10,7 @@ function canTransition(task) {
   const auth = window.kafedraAuthContext;
   if (!auth?.authEnabled) return true;
   if (['admin', 'manager'].includes(auth.role)) return true;
-  return Boolean(currentPersonId() && task?.owner_person_id === currentPersonId());
+  return Boolean(currentPersonId() && [task?.owner_person_id, task?.manager_person_id].includes(currentPersonId()));
 }
 
 async function api(path, options = {}) {
@@ -28,23 +24,10 @@ async function api(path, options = {}) {
   return data;
 }
 
-function ensureStyles() {
-  if (document.querySelector('#periodic-completion-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'periodic-completion-styles';
-  style.textContent = `
-    .periodic-completion-panel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0;padding:12px 14px;border:1px solid var(--border,#dce3ea);border-radius:14px;background:var(--surface-soft,#f8fafc)}
-    .periodic-completion-panel span{color:var(--muted,#64748b);font-size:13px}.periodic-completion-panel button{margin-left:auto}
-    @media(max-width:720px){.periodic-completion-panel button{width:100%;margin-left:0}}
-  `;
-  document.head.append(style);
-}
-
-function renderAction() {
-  const body = document.querySelector('#ux-inspector-body');
-  if (!body) return;
+export function renderPeriodicAction(body, selectedTask) {
+  if (!body || body.dataset.periodicCard !== selectedTask.id) return;
   const existing = body.querySelector('.periodic-completion-panel');
-  if (!selectedPeriodicId || !selectedTask || !canTransition(selectedTask) || selectedTask.status === 'cancelled') {
+  if (!canTransition(selectedTask) || selectedTask.status === 'cancelled') {
     existing?.remove();
     return;
   }
@@ -61,26 +44,15 @@ function renderAction() {
     <button class="${completed ? 'secondary-button' : 'primary-button'}" type="button" data-periodic-transition="${completed ? 'reopen' : 'complete'}" data-periodic-id="${selectedTask.id}">${completed ? 'Вернуть в работу' : 'Выполнено'}</button>
   `;
   const firstPanel = body.querySelector('.assignment-progress-panel,.work-responsibility,.assignment-evidence-panel');
-  if (firstPanel) firstPanel.before(panel); else body.append(panel);
-}
-
-async function selectPeriodic(id) {
-  const token = ++loadToken;
-  selectedPeriodicId = id;
-  selectedTask = null;
-  try {
-    const task = await api(`/api/periodic-tasks/${encodeURIComponent(id)}`);
-    if (token !== loadToken || selectedPeriodicId !== id) return;
-    selectedTask = task;
-    renderAction();
-  } catch {
-    if (token === loadToken) renderAction();
-  }
+  const anchor = firstPanel || body.querySelector('[data-periodic-edit-form]');
+  if (anchor) anchor.before(panel); else body.append(panel);
 }
 
 async function transition(button) {
   if (button.disabled) return;
   const id = button.dataset.periodicId;
+  const card = button.closest('[data-periodic-card]');
+  if (!card || card.dataset.periodicCard !== id || card.closest('.hidden')) return;
   const action = button.dataset.periodicTransition;
   button.disabled = true;
   const previous = button.textContent;
@@ -91,11 +63,12 @@ async function transition(button) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ action })
     });
-    if (selectedPeriodicId === id) {
-      selectedTask = task;
-      renderAction();
+    if (card.isConnected && card.contains(button) && task.id === id) {
+      const select = card.querySelector('[data-periodic-edit-form] select[name="status"]');
+      if (select) select.value = task.status;
+      renderPeriodicAction(card, task);
     }
-    if (typeof window.loadWork === 'function') await window.loadWork();
+    window.dispatchEvent(new CustomEvent('kafedra:work-updated'));
     window.dispatchEvent(new CustomEvent('kafedra:periodic-task-transitioned', {
       detail: { taskId: id, status: task.status }
     }));
@@ -110,13 +83,6 @@ async function transition(button) {
   }
 }
 
-ensureStyles();
-
-const inspectorBody = document.querySelector('#ux-inspector-body');
-if (inspectorBody) {
-  new MutationObserver(() => renderAction()).observe(inspectorBody, { childList: true, subtree: true });
-}
-
 document.addEventListener('click', (event) => {
   const transitionButton = event.target.closest('[data-periodic-transition]');
   if (transitionButton) {
@@ -124,13 +90,5 @@ document.addEventListener('click', (event) => {
     event.stopPropagation();
     transition(transitionButton);
     return;
-  }
-  const card = event.target.closest('[data-work-kind]');
-  if (!card) return;
-  if (card.dataset.workKind === 'periodic_task') selectPeriodic(card.dataset.workId);
-  else {
-    selectedPeriodicId = null;
-    selectedTask = null;
-    renderAction();
   }
 }, true);

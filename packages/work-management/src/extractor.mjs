@@ -1,4 +1,4 @@
-import { firstRussianDate } from '../../protocols/src/russian-date.mjs';
+import { firstRussianDate, findRussianDates } from '../../protocols/src/russian-date.mjs';
 
 const ALLOWED_KINDS = new Set(['decree', 'directive', 'order']);
 const KIND_PATTERNS = [
@@ -9,6 +9,7 @@ const KIND_PATTERNS = [
 const COMMAND_MARKER = /^(?:приказываю|распоряжаюсь|поручаю|обязываю|постановляю)\s*:?[\s]*(.*)$/iu;
 const NUMBERED_ITEM = /^\s*(\d+(?:\.\d+)*)[.)]\s+(.+)$/u;
 const WORD_TAIL = '[\\p{L}\\p{M}-]*';
+const CIRCULATION_ACTION = /(?<![\p{L}])(?<!не\s+)(?:довести|ознакомить)(?![\p{L}])/iu;
 const ACTION_PATTERN = /(?:поручить|обязать|обеспечить|подготовить|представить|направить|организовать|разработать|сформировать|утвердить|разместить|назначить|провести|выполнить|предоставить|доложить|осуществить|установить|принять|создать)[\p{L}\p{M}-]*/iu;
 const FOOTER_PATTERN = /^(?:с\s+(?:приказом|распоряжением|указом)\s+ознакомлен|основание\s*:)/iu;
 const SIGNATURE_ROLE_PATTERN = /^(?:(?:врио|и\.?\s*о\.?)\s+)?(?:ректор|проректор|директор|заместитель\s+директора|начальник|заместитель\s+начальника|руководитель|заведующ(?:ий|ая)|председатель|министр|заместитель\s+министра|командир)(?:\s|$)/iu;
@@ -101,9 +102,22 @@ function titleOf(lines, markerIndex) {
     : { value: 'Распорядительный документ', evidence: null };
 }
 
+function actionOf(text) {
+  return CIRCULATION_ACTION.exec(text) || ACTION_PATTERN.exec(text);
+}
+
+function assignmentDeadline(instruction) {
+  const dates = findRussianDates(instruction);
+  const deadlines = dates.filter(({ index }) =>
+    /(?:^|[^\p{L}])(?:до|к|не\s+позднее|срок(?:\s+(?:исполнения|ознакомления|доведения))?)\s*[:—–-]?\s*$/iu.test(instruction.slice(0, index)));
+  if (deadlines.length) return new Set(deadlines.map(date => date.value)).size === 1 ? deadlines[0] : null;
+  if (dates.length !== 1 || CIRCULATION_ACTION.test(instruction)) return null;
+  return /(?:^|[^\p{L}])от\s*$/iu.test(instruction.slice(0, dates[0].index)) ? null : dates[0];
+}
+
 function isSignatureOrFooter(text) {
   if (FOOTER_PATTERN.test(text)) return true;
-  return SIGNATURE_ROLE_PATTERN.test(text) && SIGNATURE_NAME_PATTERN.test(text) && !ACTION_PATTERN.test(text);
+  return SIGNATURE_ROLE_PATTERN.test(text) && SIGNATURE_NAME_PATTERN.test(text) && !actionOf(text);
 }
 
 function sourceLines(lines, markerIndex) {
@@ -116,6 +130,7 @@ function sourceLines(lines, markerIndex) {
 
 function splitAssignmentItems(lines, markerIndex) {
   const source = sourceLines(lines, markerIndex);
+  const actions = [];
   const items = [];
   let current = null;
   for (const line of source) {
@@ -128,6 +143,12 @@ function splitAssignmentItems(lines, markerIndex) {
       break;
     }
     const match = NUMBERED_ITEM.exec(line.text);
+    const circulation = CIRCULATION_ACTION.exec(line.text);
+    // Standalone circulation clauses can precede or follow a numbered list.
+    if (current && circulation?.index === 0 && /[.;]$/u.test(current.parts.at(-1))) {
+      items.push(current);
+      current = null;
+    }
     if (match) {
       if (current) items.push(current);
       current = {
@@ -138,23 +159,24 @@ function splitAssignmentItems(lines, markerIndex) {
       };
       continue;
     }
+    if (!current && actions.length < 50) {
+      if (circulation || (line.text.length >= 12 && ACTION_PATTERN.test(line.text))) {
+        actions.push({ itemNo: circulation ? null : String(actions.length + 1),
+          startLine: line.number, endLine: line.number, parts: [line.text] });
+      } else if (actions.length && (/^(?:срок|до\s+\d|не\s+позднее|ответственн|исполнител)/iu.test(line.text) ||
+          (actions.at(-1).itemNo === null && !/[.;]$/u.test(actions.at(-1).parts.at(-1))))) {
+        actions.at(-1).parts.push(line.text);
+        actions.at(-1).endLine = line.number;
+      }
+    }
     if (current) {
       current.parts.push(line.text);
       current.endLine = line.number;
     }
   }
   if (current) items.push(current);
-  if (items.length) return items;
-
-  return source
-    .filter((line) => line.text.length >= 12 && ACTION_PATTERN.test(line.text) && !isSignatureOrFooter(line.text))
-    .slice(0, 50)
-    .map((line, index) => ({
-      itemNo: String(index + 1),
-      startLine: line.number,
-      endLine: line.number,
-      parts: [line.text]
-    }));
+  if (!items.length) return actions;
+  return [...items, ...actions.filter(item => item.itemNo === null)].sort((a, b) => a.startLine - b.startLine);
 }
 
 function captureSegment(text, labelPattern) {
@@ -197,7 +219,7 @@ function expectedResult(text) {
   const label = captureSegment(text, 'ожидаем(?:ый|ые)\\s+результат(?:ы)?|результат');
   if (label) return label.slice(0, 700);
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
-  const action = ACTION_PATTERN.exec(clean);
+  const action = actionOf(clean);
   if (!action) return null;
   const tail = clean.slice(action.index);
   const boundary = /\.\s+(?:ответственн|исполнител|соисполнител|контроль|срок)[\p{L}\p{M}-]*/iu.exec(tail);
@@ -227,7 +249,7 @@ function assignmentConfidence({ dueDate, executor, instruction }) {
   if (instruction.length >= 20) score += 0.2;
   if (dueDate) score += 0.2;
   if (executor) score += 0.2;
-  if (ACTION_PATTERN.test(instruction)) score += 0.05;
+  if (actionOf(instruction)) score += 0.05;
   return Number(Math.min(1, score).toFixed(3));
 }
 
@@ -236,18 +258,19 @@ export function looksLikeDirective(text) {
   const kind = directiveKind(lines);
   if (!kind) return false;
   const marker = lines.findIndex((line) => COMMAND_MARKER.test(line.text));
-  return marker >= 0 || /(?:поручить|контроль\s+за\s+исполнением|ответственн)[\p{L}\p{M}-]*/iu.test(normalize(text));
+  return marker >= 0 || lines.some(line => CIRCULATION_ACTION.test(line.text)) || /(?:поручить|контроль\s+за\s+исполнением|ответственн)[\p{L}\p{M}-]*/iu.test(normalize(text));
 }
 
 export function extractDirective(text, { requestedType = null } = {}) {
   const lines = linesOf(text);
   const kind = directiveKind(lines, requestedType) || { value: 'directive', evidence: null };
   const markerIndex = lines.findIndex((line) => COMMAND_MARKER.test(line.text));
-  const headerLines = markerIndex >= 0 ? lines.slice(0, markerIndex) : lines.slice(0, 40);
+  const headerEnd = markerIndex >= 0 ? markerIndex : lines.findIndex(line => NUMBERED_ITEM.test(line.text) || actionOf(line.text));
+  const headerLines = lines.slice(0, headerEnd < 0 ? 40 : headerEnd);
   const issued = issuedAt(headerLines);
   const assignments = splitAssignmentItems(lines, markerIndex).map((item) => {
     const instruction = item.parts.join(' ').replace(/\s+/g, ' ').trim();
-    const due = firstRussianDate(instruction);
+    const due = assignmentDeadline(instruction);
     const responsibility = responsibilitySet(instruction);
     const controller = controllerRaw(instruction);
     const locator = { startLine: item.startLine, endLine: item.endLine };
@@ -279,7 +302,7 @@ export function extractDirective(text, { requestedType = null } = {}) {
     };
   });
 
-  const title = titleOf(lines, markerIndex);
+  const title = titleOf(lines, headerEnd);
   const number = documentNumber(headerLines);
   const issuerResult = issuer(lines);
   let confidence = 0.35;

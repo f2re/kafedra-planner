@@ -2,7 +2,7 @@ import {
   $ap, academicApi, academicState, canCorrect, closeModal, esc, modal, modalError,
   pageStatus, submitAcademic
 } from './academic-performance-state.js';
-import { normalizeIdempotencyHeader } from './http-headers.js';
+import { uploadSource } from './upload-feedback.js';
 import { refreshAcademicPerformance, selectAcademicRun } from './academic-performance-actions.js';
 
 const metadataLabels = { groupCode: 'Учебная группа', academicYear: 'Учебный год', semester: 'Семестр' };
@@ -10,12 +10,12 @@ const closeButton = '<button class="icon-button" type="button" aria-label="За�
 
 function uploadMarkup() {
   return `
-    <header class="academic-modal-head"><div><span>Шаг 1 из 2</span><h3 id="academic-modal-title">Загрузить ведомость</h3></div>${closeButton}</header>
+    <header class="academic-modal-head"><div><span>Оценки</span><h3 id="academic-modal-title">Загрузить ведомость</h3></div>${closeButton}</header>
     <form class="academic-modal-body" data-academic-upload-form>
       <label class="academic-file-drop"><input name="file" type="file" accept=".xlsx,.ods,.csv,.txt,.docx,.odt,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" required><strong>Выберите ведомость</strong><span>XLSX, ODS, CSV, DOCX, ODT или скан таблицы в PDF и изображениях</span></label>
       <div class="academic-upload-state hidden" data-academic-upload-state role="status"></div>
       <p class="academic-inline-error hidden" data-academic-error role="alert"></p>
-      <div class="academic-modal-actions"><button class="quiet-button" type="button" data-academic-close>Отмена</button><button class="primary-button" type="submit">Проверить файл</button></div>
+      <div class="academic-modal-actions"><button class="quiet-button" type="button" data-academic-close>Отмена</button><button class="primary-button" type="submit">Загрузить и рассчитать</button></div>
     </form>`;
 }
 
@@ -36,8 +36,10 @@ function initialMetadata(analysis, sheetName, prior) {
   const metadata = {};
   for (const key of Object.keys(metadataLabels)) {
     const field = analysis.metadata?.[key];
-    const preferred = field?.candidates?.find(item => item.sheetName === sheetName && item.confidence >= 90)
-      || field?.preferred;
+    const candidates = field?.candidates?.filter(item => item.sheetName === sheetName) || [];
+    const strong = candidates.filter(item => item.confidence >= 90);
+    const unique = new Set(strong.map(item => item.value)).size === 1;
+    const preferred = unique ? strong[0] : null;
     metadata[key] = prior?.[key] || (preferred
       ? { mode: 'cell', sheetName: preferred.sheetName, cell: preferred.cell }
       : { mode: 'manual', value: '' });
@@ -169,7 +171,7 @@ function mappingMarkup() {
   const model = { used: 'Локальный ИИ помог определить столбцы.', unavailable: 'ИИ недоступен. Использован разбор таблицы.',
     invalid: 'Использован разбор таблицы без ИИ.' }[sheet.modelStatus];
   return `
-    <header class="academic-modal-head"><div><span>${editing ? 'Ведомость' : 'Шаг 2 из 2'}</span>
+    <header class="academic-modal-head"><div><span>Ведомость</span>
       <h3 id="academic-modal-title">${editing ? 'Изменить ведомость' : 'Проверьте поля ведомости'}</h3></div>${closeButton}</header>
     <form class="academic-panel-form" data-academic-mapping-form>
       <div class="academic-modal-body">
@@ -224,7 +226,7 @@ function captureDraft(form) {
   return draft;
 }
 
-function presentMapping(changedMetadata = new Set()) {
+function presentMapping() {
   modal(mappingMarkup(), true);
   const form = $ap('[data-academic-mapping-form]');
   const subject = $ap('[data-academic-subject]', form);
@@ -246,8 +248,6 @@ function presentMapping(changedMetadata = new Set()) {
   };
   form.onchange = event => {
     const field = event.target;
-    const metaField = field.closest('[data-meta-field]');
-    if (metaField) changedMetadata.add(metaField.dataset.metaField);
     if (field.matches('[data-meta-mode]')) {
       const group = field.closest('[data-meta-field]');
       $ap('[data-meta-cell]', group).classList.toggle('hidden', field.value !== 'cell');
@@ -256,11 +256,12 @@ function presentMapping(changedMetadata = new Set()) {
     const draft = captureDraft(form);
     if (field.matches('[data-academic-sheet]')) {
       const sheet = sheetByName(field.value);
-      const prior = academicState.editing?.profile.mapping;
-      const metadata = initialMetadata(academicState.analysis, sheet.name, academicState.editing?.profile.metadata);
-      for (const key of changedMetadata) metadata[key] = draft.metadata[key];
-      academicState.mappingDraft = buildDraft(sheet, metadata, prior?.sheetName === sheet.name ? prior : null);
-      presentMapping(changedMetadata);
+      academicState.sheetDrafts.set(draft.sheetName, draft);
+      const saved = academicState.editing?.profile;
+      const prior = saved?.mapping.sheetName === sheet.name ? saved : null;
+      academicState.mappingDraft = academicState.sheetDrafts.get(sheet.name) || buildDraft(
+        sheet, initialMetadata(academicState.analysis, sheet.name, prior?.metadata), prior?.mapping);
+      presentMapping();
       return;
     }
     const sheet = sheetByName(draft.sheetName);
@@ -289,10 +290,29 @@ export function beginAcademicImport() {
 }
 
 export function backToAcademicUpload() {
-  beginAcademicImport();
+  const previous = $ap('[data-academic-mapping-form]');
+  if (!previous || !academicState.analysis) return beginAcademicImport();
+  if (previous.hasAttribute('aria-busy')) return;
+  captureDraft(previous);
+  modal(uploadMarkup());
+  const form = $ap('[data-academic-upload-form]');
+  $ap('[type=file]', form).required = false;
+  const status = $ap('[data-academic-upload-state]', form);
+  status.textContent = 'Файл сохранён: ' + academicState.analysis.source.originalName;
+  status.classList.remove('hidden');
+  $ap('[type=submit]', form).textContent = 'Вернуться к разметке';
 }
 
-async function analyzeDocument(documentId, request, editing = null) {
+function unambiguousTable(analysis, sheet, draft) {
+  if (analysis.sheets.length !== 1 || analysis.source.revision || !sheet.ready ||
+      sheet.modelStatus === 'used' || sheet.score < 1000 || !sheet.preview.length ||
+      (sheet.mode === 'topics' && !sheet.disciplineCell)) return false;
+  return Object.values(draft.metadata).every(item => item.mode === 'cell') &&
+    sheet.disciplines.every(item => item.recognizedSamples > 0 && item.recognizedSamples === item.populatedSamples) &&
+    sheet.preview.every(row => row.student && row.grades.every(grade => /^[2-5]$/u.test(grade.value)));
+}
+
+async function analyzeDocument(documentId, request, editing = null, fromUpload = false) {
   const analysis = await academicApi('/api/academic-performance/analyze', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ documentId })
@@ -308,8 +328,12 @@ async function analyzeDocument(documentId, request, editing = null) {
   academicState.documentId = documentId;
   academicState.editing = editing;
   academicState.analysis = analysis;
+  academicState.sheetDrafts.clear();
   academicState.mappingDraft = buildDraft(sheet, initialMetadata(analysis, sheet.name, saved?.metadata), saved?.mapping);
   presentMapping();
+  if (fromUpload && unambiguousTable(analysis, sheet, academicState.mappingDraft)) {
+    await saveAcademicImport($ap('[data-academic-mapping-form]'), true);
+  }
 }
 
 function suggestScanCorrection(container, error, documentId) {
@@ -357,6 +381,7 @@ export async function openAcademicDocument(documentId, name, run = null) {
 
 export async function saveAcademicUpload(form) {
   if (form.hasAttribute('aria-busy')) return;
+  if (academicState.documentId && academicState.analysis && academicState.mappingDraft) return presentMapping();
   const request = ++academicState.importRequest;
   const file = new FormData(form).get('file');
   const submit = $ap('button[type="submit"]', form);
@@ -369,15 +394,7 @@ export async function saveAcademicUpload(form) {
     if (!academicState.documentId) {
       if (!(file instanceof File) || !file.size) throw new Error('Выберите файл ведомости.');
       state.textContent = 'Сохраняем файл…';
-      const uploaded = await academicApi('/api/documents', {
-        method: 'POST', headers: {
-          'content-type': file.type || 'application/octet-stream',
-          'x-file-name': encodeURIComponent(file.name),
-          'x-document-type': 'academic_performance',
-          'idempotency-key': normalizeIdempotencyHeader(`academic-upload:${file.name}:${file.size}:${file.lastModified}`)
-        },
-        body: file
-      });
+      const uploaded = await uploadSource(file, 'academic_performance');
       if (request !== academicState.importRequest) return;
       academicState.documentId = uploaded.documentId;
     }
@@ -386,7 +403,7 @@ export async function saveAcademicUpload(form) {
     await waitForDocument(documentId, request);
     if (request !== academicState.importRequest) return;
     state.textContent = 'Определяем ФИО, дисциплины и темы…';
-    await analyzeDocument(documentId, request);
+    await analyzeDocument(documentId, request, null, true);
   } catch (error) {
     if (request !== academicState.importRequest) return;
     modalError(form, error.message);
@@ -422,24 +439,38 @@ function importPayload(form) {
   };
 }
 
-export async function saveAcademicImport(form) {
+export async function saveAcademicImport(form, automatic = false) {
   if (form.hasAttribute('aria-busy')) return;
   const request = ++academicState.importRequest;
   const submit = $ap('button[type="submit"]', form);
   const label = submit.textContent;
   form.setAttribute('aria-busy', 'true');
   submit.disabled = true;
+  form.inert = true;
   submit.textContent = 'Сохраняем…';
   modalError(form, '');
   try {
     const payload = importPayload(form);
-    const result = await submitAcademic(payload);
+    let result;
+    try {
+      result = await submitAcademic({ ...payload, expectedCurrentId: null, automatic });
+    } catch (error) {
+      if (request !== academicState.importRequest) return;
+      if (automatic || error.code !== 'academic_slot_occupied' || !error.details?.currentId) throw error;
+      if (!window.confirm(error.message + ' Заменить её? Предыдущая версия останется в истории.')) return;
+      result = await submitAcademic({ ...payload, expectedCurrentId: error.details.currentId });
+    }
     if (request !== academicState.importRequest) return;
     academicState.includeHistory = !result.is_current;
     academicState.selectedId = result.id;
     const editing = Boolean(payload.replacesImportId);
     await refreshAcademicPerformance(result.id);
     if (request !== academicState.importRequest) return;
+    if (automatic && result.is_current) {
+      closeModal();
+      pageStatus('Ведомость рассчитана. Группа ' + result.group_code + ', оценок принято: ' + result.accepted_cells + '.');
+      return;
+    }
     if (editing && result.is_current) {
       closeModal();
       pageStatus('Изменения сохранены. Прежняя версия доступна в истории.');
@@ -458,6 +489,7 @@ export async function saveAcademicImport(form) {
   } catch (error) {
     if (request === academicState.importRequest) modalError(form, error.message);
   } finally {
+    form.inert = false;
     submit.disabled = false;
     submit.textContent = label;
     form.removeAttribute('aria-busy');

@@ -152,24 +152,27 @@ export function runPolicy({
     };
   }
 
-  // A completed change may be archived together with the next governed change.
-  // Validate the old bundle as an immutable terminal transition, then remove
-  // only those lifecycle paths before validating the new active scope. This
-  // avoids a separate bookkeeping PR without weakening either contract.
-  let archivedChangeId = null;
-  let archiveStatus = null;
-  let implementationEntries = entries;
-  if (touchedArchive.length) {
-    if (touchedArchive.length !== 1) {
-      throw new Error(`Only one archived C-* bundle may be touched per branch diff; touched: ${touchedArchive.join(', ')}.`);
+  // A branch may consolidate legacy active bundles only into a fresh contract.
+  // Each terminal move must independently satisfy the archive-only checks.
+  if (touchedArchive.length > 1) {
+    const next = activeAtHead[0];
+    if (activeAtHead.length !== 1 || !allTouchedActive.includes(next)
+        || !bundleExistsAtRef(root, head, 'active', next, { requirePlan: true })
+        || Object.keys(bundleArtifactsAtRef(root, base, 'active', next)).length
+        || Object.keys(bundleArtifactsAtRef(root, base, 'archive', next)).length) {
+      throw new Error('Multiple terminal moves require exactly one new active C-* bundle with spec.xml and plan.xml.');
     }
-    const candidate = touchedArchive[0];
+  }
+
+  const archivedChanges = [];
+  for (const candidate of touchedArchive) {
     const validTerminalMove = allTouchedActive.includes(candidate)
       && !activeAtHead.includes(candidate)
-      && archivedAtHead.includes(candidate);
+      && archivedAtHead.includes(candidate)
+      && !Object.keys(bundleArtifactsAtRef(root, base, 'archive', candidate)).length;
     if (!validTerminalMove) {
       throw new Error(
-        `Archived C-* bundles may change only in one immutable archive-only transition or as one immutable terminal move alongside the next governed change; touched: ${candidate}.`
+        `Archived C-* bundles may change only in one immutable archive-only transition or as immutable terminal moves alongside the next governed change; touched: ${candidate}.`
       );
     }
     const lifecycleEntries = entries.filter((entry) => isArchiveLifecycleEntry(entry, candidate));
@@ -181,10 +184,13 @@ export function runPolicy({
       activeArtifactsAtHead: bundleArtifactsAtRef(root, head, 'active', candidate)
     });
     if (result.errors.length) throw new Error(result.errors.join('\n'));
-    archivedChangeId = candidate;
-    archiveStatus = result.status;
-    implementationEntries = entries.filter((entry) => !isArchiveLifecycleEntry(entry, candidate));
+    archivedChanges.push({ changeId: candidate, status: result.status });
   }
+  const implementationEntries = entries.filter(entry =>
+    !touchedArchive.some(id => isArchiveLifecycleEntry(entry, id)));
+  // Keep the single-change output backward compatible and expose every pair.
+  const archivedChangeId = archivedChanges.length === 1 ? archivedChanges[0].changeId : null;
+  const archiveStatus = archivedChanges.length === 1 ? archivedChanges[0].status : null;
 
   const paths = changedPaths(implementationEntries);
   const governed = paths.filter(isGovernedPath);
@@ -221,6 +227,7 @@ export function runPolicy({
       changeId: null,
       archivedChangeId,
       archiveStatus,
+      archivedChanges,
       paths,
       governed
     };
@@ -249,6 +256,7 @@ export function runPolicy({
       changeId,
       archivedChangeId,
       archiveStatus,
+      archivedChanges,
       paths: result.paths,
       governed: result.governed
     };
@@ -271,6 +279,7 @@ export function runPolicy({
     changeId,
     archivedChangeId,
     archiveStatus,
+    archivedChanges,
     paths,
     governed
   };

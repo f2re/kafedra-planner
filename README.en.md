@@ -6,6 +6,8 @@ Kafedra Planner helps academic departments manage documents, plans, assignments 
 
 > Current milestone: **`0.4.16`** · SQLite schema **38**
 
+The development tree adds SQLite **39** and [acknowledgement sheets](docs/UX_FLOWS.md#листы-доведения). Download a blank DOCX from a directive. PDF output needs local LibreOffice.
+
 ## Install or update
 
 1. Open [GitHub Releases](https://github.com/f2re/kafedra-planner/releases) and find the assets for **v0.4.16**. If the installer is missing, wait for publication. GitHub’s **Source code** archives cannot install the application.

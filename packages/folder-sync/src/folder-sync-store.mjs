@@ -63,7 +63,8 @@ export function saveWatchedFolder(dataDir, input) {
   const targetYear = input.targetYear ? Number(input.targetYear) : null;
   const recursive = Boolean(input.recursive);
   const enabled = input.enabled !== undefined ? Boolean(input.enabled) : true;
-  const intervalSeconds = Math.max(10, Math.min(Number(input.intervalSeconds || 30), 86400));
+  const interval = Number(input.intervalSeconds ?? folder?.intervalSeconds ?? 30);
+  const intervalSeconds = interval === 0 ? 0 : Math.max(10, Math.min(interval || 30, 86400));
 
   if (folder) {
     folder.name = cleanName;

@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-MEMORY-LINKS-MEETINGS>
     <Summary>Add workspace project memory for AI tasks, calendar-to-document fragment deep links, and unified department meetings hub with templated exports.</Summary>
     <Problem>AI tasks lack persistent department identity and admin corrections; calendar/task/directive/meeting links open whole documents instead of exact tasks; meetings lack a cross-year question hub and fast tabular/templated export.</Problem>

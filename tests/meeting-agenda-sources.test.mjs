@@ -8,6 +8,7 @@ import { ensureDefaultWorkspace } from '../packages/storage/src/bootstrap.mjs';
 import {
   listAgendaSources,
   addAgendaItem,
+  updateAgendaItem,
   STANDARD_AGENDA_TOPICS
 } from '../packages/protocols/src/meeting-agenda.mjs';
 
@@ -29,6 +30,13 @@ test('meeting-agenda: поиск по существующим заседани�
     INSERT INTO meetings(id, workspace_id, title, status, meeting_date, protocol_number, evidence_json, created_at, updated_at)
     VALUES('m-new', ?, 'Заседание кафедры № 3', 'draft', '2026-10-20', '3', '{}', ?, ?)
   `, workspace.id, now, now);
+
+  for (const code of ['ocr_failed', 'agenda_missing']) {
+    database.run(`INSERT INTO review_items(id, workspace_id, source_kind, source_id, issue_code, title,
+      explanation, proposed_action, severity, status, context_json, created_at)
+      VALUES(?, ?, 'document_version', 'unread', ?, 'Проверить', 'Пояснение', 'action', 'warning', 'open', '{"meetingId":"m-new"}', ?)`,
+      code, workspace.id, code, now);
+  }
 
   // Add agenda item in previous meeting
   database.run(`
@@ -72,8 +80,10 @@ test('meeting-agenda: поиск по существующим заседани�
   const firstAgenda = updatedMeeting.agenda[0];
   assert.equal(firstAgenda.item_no, 1);
   assert.equal(firstAgenda.title, 'Об утверждении тем ВКР бакалавров');
-  assert.equal(firstAgenda.heard_text, 'Заслушаны темы выпускных работ.');
-  assert.equal(firstAgenda.decision_text, 'Темы ВКР утвердить в полном объёме.');
+  assert.equal(firstAgenda.heard_text, null);
+  assert.equal(firstAgenda.discussed_text, null);
+  assert.equal(firstAgenda.decision_text, null);
+  assert.equal(JSON.parse(firstAgenda.evidence_json).proposal.decisionText, 'Темы ВКР утвердить в полном объёме.');
   assert.equal(firstAgenda.source_kind, 'agenda_item');
 
   // 5. Add standard topic preset into new meeting agenda
@@ -85,8 +95,23 @@ test('meeting-agenda: поиск по существующим заседани�
   const secondAgenda = updatedMeeting2.agenda[1];
   assert.equal(secondAgenda.item_no, 2);
   assert.ok(secondAgenda.title.includes('индивидуальных планов'));
-  assert.ok(secondAgenda.heard_text.includes('распределении'));
-  assert.ok(secondAgenda.decision_text.includes('Утвердить индивидуальные планы'));
+  assert.equal(secondAgenda.heard_text, null);
+  assert.equal(secondAgenda.decision_text, null);
+  const draft = JSON.parse(secondAgenda.evidence_json).proposal;
+  assert.ok(draft.heardText.includes('распределении'));
+  assert.ok(draft.decisionText.includes('Утвердить индивидуальные планы'));
 
+  const topic = { proposal: true, title: 'Новый вопрос', decisionText: 'Утвердить', dueDate: '2026-11-01', responsibleRaw: 'Иванов' };
+  const ai = addAgendaItem(database, workspace.id, 'm-new', topic).agenda[2];
+  assert.equal(ai.decision_text, null);
+  assert.equal(JSON.parse(ai.evidence_json).proposal.decisionText, topic.decisionText);
+  assert.throws(() => addAgendaItem(database, workspace.id, 'm-new', topic), { code: 'agenda_source_duplicate' });
+  assert.equal(database.get('SELECT COUNT(*) AS n FROM decisions').n, 0);
+  assert.equal(database.get('SELECT COUNT(*) AS n FROM calendar_items').n, 0);
+  updateAgendaItem(database, workspace.id, 'm-new', ai.id, { title: 'Уточнённый проект' });
+  assert.equal(database.get("SELECT count(*) n FROM review_items WHERE status = 'open'").n, 2);
+  updateAgendaItem(database, workspace.id, 'm-new', ai.id, { decisionText: 'Доработать' });
+  assert.equal(database.get('SELECT status FROM decisions WHERE agenda_item_id = ?', ai.id).status, 'confirmed');
+  database.close();
   await rm(root, { recursive: true, force: true });
 });
