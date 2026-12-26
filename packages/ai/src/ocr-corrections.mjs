@@ -6,10 +6,38 @@ const twins = new Map(Array.from('ABCEHKMOPTXYaceopxy0', (char, i) => [char, 'А
 const word = /[А-Яа-яЁёA-Za-z0-9�□]+(?:[?|][А-Яа-яЁёA-Za-z0-9�□]+)*/gu;
 const cyrillic = /[А-Яа-яЁё]/gu;
 
+// Keep endings intact: a lost final letter can change case, number or meaning.
+const documentWords = [
+  'аудитория', 'аудитории', 'ведомость', 'ведомости', 'выписка', 'выписки', 'документ', 'документы',
+  'заседание', 'заседания', 'заявление', 'заявления', 'исполнитель', 'исполнители', 'кафедра', 'кафедры',
+  'комиссия', 'комиссии', 'обсуждение', 'обсуждения', 'оборудование', 'оборудования', 'ответственный',
+  'перечень', 'председатель', 'преподаватель', 'приложение', 'приложения', 'протокол', 'протокола',
+  'распоряжение', 'распоряжения', 'регламент', 'регламента', 'реестр', 'решение', 'решения', 'секретарь',
+  'сотрудник', 'сотрудники', 'студент', 'студенты', 'электронный', 'электронная', 'электронное'
+];
+
+function recoverGlyph(before) {
+  const gap = before.search(/[�□]/u);
+  if (gap < 1 || !/^[А-Яа-яЁё][а-яё]*[�□][а-яё]+$/u.test(before)) return null;
+  const lower = before.toLowerCase();
+  const matches = documentWords.filter(value => value.length === lower.length &&
+    value.startsWith(lower.slice(0, gap)) && value.endsWith(lower.slice(gap + 1)));
+  return matches.length === 1 ? before.slice(0, gap) + matches[0][gap] + before.slice(gap + 1) : null;
+}
+
+function nearInitials(text, start, end) {
+  const left = text.slice(Math.max(0, start - 80), start);
+  const right = text.slice(end, end + 80);
+  return /[А-ЯЁ]\.\s*[А-ЯЁ]\.\s*(?:[А-Яа-яЁёA-Za-z�□]+-)?$/u.test(left) ||
+    /^(?:-[А-Яа-яЁёA-Za-z�□]+)?\s+[А-ЯЁ]\.\s*[А-ЯЁ]\./u.test(right);
+}
+
 export function inspectOcrLine(text, location = {}, manual = false) {
   const low = location.confidence != null && location.confidence < 72;
   const spans = location.uncertain || [];
   const candidates = [];
+  const ranges = [...spans];
+  const table = text.includes('\t');
   for (const { 0: before, index: start } of text.matchAll(word)) {
     const end = start + before.length;
     const count = before.match(cyrillic)?.length || 0;
@@ -20,14 +48,22 @@ export function inspectOcrLine(text, location = {}, manual = false) {
     // A number, date or code is not an OCR word. Only accept a single
     // confusable zero surrounded by letters (e.g. "п0дготовить").
     if (/\d/u.test(before) && !/^[А-Яа-яЁё]+0[А-Яа-яЁё]+$/u.test(before)) continue;
+    const code = /^[А-ЯЁA-Z�□]{2,6}$/u.test(before) ||
+      /[-/]\d/u.test(text.slice(end, end + 2)) || /\d[-/]$/u.test(text.slice(Math.max(0, start - 2), start));
+    const name = nearInitials(text, start, end) || (table && /^[А-ЯЁA-Z]/u.test(before));
     const replacement = before.replace(/[A-Za-z0]/gu, char => twins.get(char) ?? char);
-    const fallback = replacement !== before && /^[А-Яа-яЁё]+$/u.test(replacement) && count >= before.length * .6
-      ? replacement : null;
+    const twin = replacement !== before && /^[А-Яа-яЁё]+$/u.test(replacement) && count >= before.length * .6;
+    // Retain the highlight even when only a human can resolve the field.
+    if (code || (name && (!twin || before.includes('0')))) {
+      if (noisy || uncertain || low) ranges.push([start, end]);
+      continue;
+    }
+    const fallback = twin ? replacement : recoverGlyph(before);
     candidates.push({ before, start, end, fallback });
+    ranges.push([start, end]);
   }
   // Keep uncertain numbers and single damaged glyphs visible for manual
   // review even when they are not eligible for an AI substitution.
-  const ranges = [...spans, ...candidates.map(({ start, end }) => [start, end])];
   for (const { index, 0: glyph } of text.matchAll(/[�□]+/gu)) ranges.push([index, index + glyph.length]);
   const marks = [];
   for (const [start, end] of ranges.sort((a, b) => a[0] - b[0])) {
@@ -50,8 +86,12 @@ function replaceWords(text, candidates) {
   return parts.join('') + text.slice(cursor);
 }
 
-function similar(before, after) {
+function similar({ before, fallback }, after) {
   if (typeof after !== 'string' || after === before || !/^[А-Яа-яЁё]{3,64}$/u.test(after)) return false;
+  // A plausible edit distance alone must not turn a visual repair into a rename.
+  if (fallback && after !== fallback) return false;
+  if (/^[А-ЯЁA-Z]/u.test(before) && !/^[А-ЯЁ]/u.test(after)) return false;
+  if (/^[а-яёa-z]/u.test(before) && !/^[а-яё]/u.test(after)) return false;
   const max = Math.min(3, Math.ceil(before.length / 5));
   if (Math.abs(before.length - after.length) > max) return false;
   let prev = Array.from({ length: after.length + 1 }, (_, i) => i);
@@ -107,7 +147,7 @@ export async function suggestOcrCorrections({ rows, config, signal, fetchImpl, p
           modelStatus = 'used';
           for (const edit of answer.edits) {
             const ref = refs.get(edit?.ref);
-            if (!ref || edit.before !== ref.candidate.before || ref.candidate.proposed || !similar(edit.before, edit.after)) {
+            if (!ref || edit.before !== ref.candidate.before || ref.candidate.proposed || !similar(ref.candidate, edit.after)) {
               modelStatus = 'partial';
               continue;
             }
