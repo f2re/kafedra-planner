@@ -22,7 +22,7 @@ const INTERVAL_LABELS = {
   0: 'Только вручную'
 };
 
-export async function openFolderSyncDialog({ onUpdated, defaultType = 'protocol' } = {}) {
+export async function openFolderSyncDialog({ onUpdated, defaultType = 'auto' } = {}) {
   if (!document.querySelector('#folder-sync-style')) {
     const link = document.createElement('link');
     link.id = 'folder-sync-style';
@@ -104,7 +104,7 @@ export async function openFolderSyncDialog({ onUpdated, defaultType = 'protocol'
               <option value="protocol" ${defaultType === 'protocol' ? 'selected' : ''}>Протоколы заседаний</option>
               <option value="plan" ${defaultType === 'plan' ? 'selected' : ''}>Планы работы кафедры</option>
               <option value="report">Отчёты кафедры</option>
-              <option value="auto">Автоопределение</option>
+              <option value="auto" ${defaultType === 'auto' ? 'selected' : ''}>Автоопределение</option>
             </select>
           </label>
           <label style="grid-column: 1 / -1;">
@@ -203,7 +203,7 @@ export async function openFolderSyncDialog({ onUpdated, defaultType = 'protocol'
           name: formData.get('name'),
           folderPath: formData.get('folderPath'),
           documentType: formData.get('documentType'),
-          intervalSeconds: Number(formData.get('intervalSeconds')) || 30,
+          intervalSeconds: Number(formData.get('intervalSeconds') ?? 30),
           targetYear: formData.get('targetYear') ? Number(formData.get('targetYear')) : null,
           recursive: Boolean(formData.get('recursive')),
           enabled: true
@@ -219,12 +219,12 @@ export async function openFolderSyncDialog({ onUpdated, defaultType = 'protocol'
           if (!res.ok) throw new Error(result.error || `HTTP ${res.status}`);
 
           showAddForm = false;
-          statusMessage = 'Папка успешно подключена. Запуск первичной синхронизации…';
+          statusMessage = payload.intervalSeconds ? 'Запуск первичной синхронизации…' : 'Папка подключена. Запускайте синхронизацию вручную.';
+          busy = Boolean(payload.intervalSeconds);
           await fetchFolders();
           render();
 
-          // Trigger initial sync immediately
-          if (result.folder?.id) {
+          if (payload.intervalSeconds && result.folder?.id) {
             await triggerSync(result.folder.id);
           }
         } catch (err) {
@@ -296,6 +296,7 @@ export async function openFolderSyncDialog({ onUpdated, defaultType = 'protocol'
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       const r = data.result || {};
+      if (!r.ok) throw new Error(r.error || 'Папка недоступна.');
       statusMessage = `Синхронизация завершена: добавлено новых файлов: ${r.addedCount || 0}, обновлено версий: ${r.updatedCount || 0}, без изменений: ${r.unchangedCount || 0}`;
       await fetchFolders();
       if (onUpdated) onUpdated();
@@ -315,7 +316,11 @@ export async function openFolderSyncDialog({ onUpdated, defaultType = 'protocol'
       const res = await fetch('/api/folder-sync/sync-all', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      statusMessage = 'Синхронизация всех папок завершена успешно.';
+      const results = data.results || [];
+      const failed = results.filter(r => !r.ok).map(r => folders.find(f => f.id === r.folderId)?.name || r.folderId);
+      statusMessage = failed.length
+        ? `Обработано ${results.length - failed.length} из ${results.length}. Повторите для папок: ${failed.join(', ')}.`
+        : `Синхронизировано папок: ${results.length}.`;
       await fetchFolders();
       if (onUpdated) onUpdated();
     } catch (err) {

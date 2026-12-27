@@ -95,4 +95,29 @@ test('задача завершается без согласования, ма�
     data: { action: 'approve' }
   });
   expect(legacyReview.status()).toBe(410);
+  await inspector.getByRole('button', { name: 'Вернуть в работу' }).click();
+  await expect(inspector.locator('input[name="progressPercent"]')).toHaveValue('0');
+  expect((await assignment(page, assignmentId)).status).toBe('open');
+});
+
+test('PATCH календаря пункта плана возвращает реальный результат и записи без поручения отклоняет явно', async ({ page }, testInfo) => {
+  const { item, plan } = await createAssignedPlanItem(page, `Календарь ${testInfo.project.name}-${Date.now()}`);
+  const unassigned = await page.request.post(`/api/plans/${plan.id}/items`, {
+    data: { title: 'Контроль без поручения', executionMode: 'track', dueDate: item.due_date }
+  });
+  expect(unassigned.ok()).toBeTruthy();
+  const track = await unassigned.json();
+  const tasks = (await (await page.request.get('/api/tasks?limit=2000')).json()).items;
+  const path = id => `/api/calendar/${tasks.find(row => row.source_kind === 'plan_item' && row.source_id === id).id}`;
+  const patch = (id, status) => page.request.patch(path(id), { data: { status, action: 'status' } });
+  const rejected = await patch(track.id, 'completed');
+  expect(rejected.status()).toBe(409);
+  for (const status of ['completed', 'open']) {
+    const changed = await patch(item.id, status);
+    expect(changed.ok(), await changed.text()).toBeTruthy();
+    expect((await changed.json()).status).toBe(status);
+    expect((await assignment(page, item.assignment.id)).status).toBe(status);
+    const fact = await page.request.get(`/api/assignments/${item.assignment.id}/plan-fact`);
+    expect((await fact.json()).status).toBe(status);
+  }
 });

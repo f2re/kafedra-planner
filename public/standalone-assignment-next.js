@@ -313,7 +313,7 @@ async function saveStandaloneProgress(form, submitter) {
     const requestedProgress = Number(data.get('progressPercent'));
     const progressPercent = status === 'completed'
       ? 100
-      : Number.isFinite(requestedProgress)
+      : Number.isFinite(requestedProgress) && !(action === 'reopen' && requestedProgress === 100)
         ? Math.max(0, Math.min(100, requestedProgress))
         : null;
     const confirmed = await standaloneApi(`/api/assignments/${encodeURIComponent(assignmentId)}/progress`, {
@@ -331,7 +331,7 @@ async function saveStandaloneProgress(form, submitter) {
         ? 'Задача возвращена в работу.'
         : 'Заметка сохранена.';
     showConfirmedAssignment(form, confirmed, message, true);
-    await refreshWorkAfterSave(assignmentId);
+    window.dispatchEvent(new CustomEvent('kafedra:work-updated'));
   } catch (error) {
     setFormError(form, '[data-standalone-progress-error]', error.message);
     buttons.forEach((button) => { button.disabled = false; });

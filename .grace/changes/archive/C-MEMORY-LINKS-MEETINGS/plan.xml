@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-MEMORY-LINKS-MEETINGS>
     <IntentSummary>Implement workspace project memory, source-fragment deep linking, and unified meetings questions hub with templated export.</IntentSummary>
     <BaselineAssertions>
@@ -49,7 +49,7 @@
       <T-001><Title>kafedra-flow-intake and kafedra-design</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Preserve existing work objects, source-of-truth links, calm layout, desktop/mobile parity, and minimal-click flows.</Criterion></AcceptanceCriteria><Verification><Command>Inspect design invariants and UI contracts</Command></Verification></T-001>
       <T-002><Title>kafedra-motion</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Use static states or reduced-motion-safe transitions without blocking actions.</Criterion></AcceptanceCriteria><Verification><Command>npm run design:check</Command></Verification></T-002>
       <T-003><Title>kafedra-data and kafedra-feature</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Implement migration 038, project memory auto-sync and AI task injection, source_ref fragment viewer, and meetings hub with XLSX/CSV/DOCX export.</Criterion></AcceptanceCriteria><Verification><Command>Targeted unit and migration tests</Command></Verification></T-003>
-      <T-004><Title>kafedra-design-audit and kafedra-tests</Title><DependsOn><T-002 /><T-003 /></DependsOn><AcceptanceCriteria><Criterion>Verify full check, docs:check, npm test, smoke, and Playwright browser flows on desktop and mobile.</Criterion></AcceptanceCriteria><Verification><Command>npm run check && npm run docs:check && npm test && npm run smoke</Command></Verification></T-004>
+      <T-004><Title>kafedra-design-audit and kafedra-tests</Title><DependsOn><T-002 /><T-003 /></DependsOn><AcceptanceCriteria><Criterion>Verify full check, docs:check, npm test, smoke, and Playwright browser flows on desktop and mobile.</Criterion></AcceptanceCriteria><Verification><Command>npm run check &amp;&amp; npm run docs:check &amp;&amp; npm test &amp;&amp; npm run smoke</Command></Verification></T-004>
     </ImplementationPlan>
   </C-MEMORY-LINKS-MEETINGS>
 </GraceChangePlan>

@@ -1,3 +1,5 @@
+import { markPendingSheets } from '../../../packages/directive-archive/src/circulation.mjs';
+import { routeCirculation } from './circulation-router.mjs';
 import { basename } from 'node:path';
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { detectFormat } from '../../../packages/document-intake/src/formats.mjs';
@@ -209,6 +211,10 @@ export function createDirectiveArchiveRouter({ database, config, logger }) {
 
     const workspace = workspaceOf(database, request);
     const context = request.auth;
+    const segments = path.split("/");
+    if (segments[2] === "directive-archive" && segments[4] === "circulation") {
+      return routeCirculation(database, workspace.id, config, request, response, segments[3], segments.slice(5));
+    }
 
     if (method === 'GET' && path === '/api/directive-archive') {
       const payload = listDirectiveArchive(database, workspace.id, archiveFilters(url));
@@ -216,6 +222,7 @@ export function createDirectiveArchiveRouter({ database, config, logger }) {
       visible.maxUploadBytes = config.maxUploadBytes;
       for (const item of visible.items) Object.assign(item, archivePermissions(database, workspace.id, context, item));
       markArchiveCopies(database, workspace.id, visible.items);
+      markPendingSheets(database, workspace.id, context, config, visible.items);
       return sendJson(response, 200, visible);
     }
 

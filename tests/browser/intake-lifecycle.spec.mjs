@@ -94,6 +94,7 @@ test('Распоряжение сохраняет оригинал в архив
   const form = page.locator('#directive-create-form');
   await expect(form.locator('[data-directive-upload-limit]')).toContainText('МБ');
   await form.locator('[name=file]').setInputFiles({ name: 'copy.txt', mimeType: 'text/plain', buffer: Buffer.from(text) });
+  await form.locator('[data-directive-manual] summary').click();
   await form.locator('[name=number]').fill(number);
   await form.locator('[name=issuedAt]').fill('2027-09-11');
   await form.locator('[name=title]').fill(title);
@@ -137,4 +138,42 @@ test('Импорт протокола можно удалить и вернут�
   await expect(row).toHaveCount(0);
   await page.locator('[data-protocol-trash-view]').click();
   await expect(row.locator('[data-open-import-meeting]')).toHaveAttribute('data-open-import-meeting', meeting);
+});
+
+test('Частичный приём сохраняет результаты, повторяет только ошибку и открывает точное дело', async ({ page }, info) => {
+  const number = info.project.name === 'mobile' ? '903-м' : '904-д';
+  await page.goto('/');
+  await view(page, 'documents');
+  let requests = 0;
+  await page.route('**/api/documents', async route => {
+    if (route.request().method() === 'POST' && ++requests === 2) return route.abort();
+    await route.continue();
+  });
+  const file = value => ({
+    name: value + '.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('РАСПОРЯЖЕНИЕ № ' + value + ' от 11.09.2027\nО работе учебной части\nРАСПОРЯЖАЮСЬ:\n1. Подготовить отчёт по заданиям до 25.10.2027.')
+  });
+  await page.locator('#file-input').setInputFiles([file(number), file(number + 'а')]);
+  const panel = page.locator('[data-upload-results]');
+  await expect(panel).toContainText('Загрузка не подтверждена');
+  await panel.getByText('Повторить').click();
+  await expect(panel.getByRole('button', { name: /Открыть|Проверить/u })).toHaveCount(2);
+  expect(requests).toBe(3);
+  await page.reload();
+  await view(page, 'documents');
+  const row = panel.locator('div').filter({ hasText: number + 'а.txt' });
+  await expect(row).toContainText(/Готово|Нужна проверка/u, { timeout: 25_000 });
+  await row.getByRole('button').click();
+  await expect(page.locator('#directive-detail .directive-detail-head .directive-eyebrow')).toContainText(number + 'а');
+});
+
+test('Проверка загруженного документа переводит фокус на его вопрос', async ({ page }) => {
+  const items = ['другой', 'нужный'].map(id => ({
+    id, document_id: id, title: 'Проверить ' + id, issue_code: 'text_missing'
+  }));
+  await page.route('**/api/review?status=open', route => route.fulfill({ json: { items } }));
+  await page.goto('/');
+  await page.waitForFunction(() => typeof window.kafedraOpenUploadResult === 'function');
+  await page.evaluate(() => window.kafedraOpenUploadResult({ id: 'нужный', processing_status: 'needs_review' }));
+  await expect(page.locator('[data-review-document="нужный"]')).toBeFocused();
 });

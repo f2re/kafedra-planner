@@ -106,9 +106,14 @@ function toast(message) {
   toast.timer = setTimeout(() => element.classList.add('hidden'), 4200);
 }
 
-function runCalendarLoad() {
+export function runCalendarLoad() {
   loadCalendar().catch((error) => toast(error.message || 'Не удалось обновить календарь.'));
 }
+
+window.addEventListener('kafedra:work-updated', () => {
+  if ($('[data-view-panel="calendar"].active')) runCalendarLoad();
+  loadNotifications().catch(error => toast(error.message));
+});
 
 function setView(view) {
   if (!viewMeta[view]) return;
@@ -241,7 +246,7 @@ function renderMonth(range) {
     parts.push(`<div class="${classes.join(' ')}" data-calendar-date="${key}">
       <div class="day-header"><span class="day-number">${day.getDate()}</span><button class="day-add" type="button" data-new-on-date="${key}" aria-label="Создать на ${escapeHtml(dateLabel(key))}">+</button></div>
       ${events.slice(0, 4).map((event) => calendarEventHtml(event)).join('')}
-      ${events.length > 4 ? `<div class="more-events">Ещё ${events.length - 4}</div>` : ''}
+      ${events.length > 4 ? `<button type="button" class="text-button more-events" data-calendar-more="${key}" aria-label="Все записи за ${escapeHtml(dateLabel(key))}">Ещё ${events.length - 4}</button>` : ''}
     </div>`);
   }
   $('#month-view').innerHTML = `<div class="month-grid">${parts.join('')}</div>`;
@@ -291,13 +296,23 @@ function renderTasks() {
   ].filter(Boolean).join('') || '<div class="empty-state">Задач пока нет. Создайте первую задачу кнопкой «Создать».</div>';
 }
 
+function canReadReviews() {
+  const session = window.kafedraAuthContext;
+  return !session?.authEnabled || ['manager', 'admin'].includes(session.role);
+}
+
+async function openReviews() {
+  if (!canReadReviews()) return { items: [] };
+  return api('/api/review?status=open');
+}
+
 async function loadCalendarContext() {
   const today = new Date();
   const end = new Date(today);
   end.setDate(end.getDate() + 7);
   const [calendar, reviews] = await Promise.all([
     api(`/api/calendar?from=${localDateKey(today)}&to=${localDateKey(end)}&limit=100`),
-    api('/api/review?status=open')
+    openReviews()
   ]);
   state.reviewItems = reviews.items;
   renderCalendarContext(calendar.items, reviews.items);
@@ -374,13 +389,13 @@ async function saveEvent(event) {
 }
 
 async function toggleTask(id) {
-  const item = findCalendarItem(id);
+  const item = state.tasks.find(entry => entry.id === id);
   if (!item) return;
   await api(`/api/calendar/${encodeURIComponent(id)}`, {
     method: 'PATCH', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ status: item.status === 'completed' ? 'open' : 'completed' })
   });
-  await Promise.all([loadCalendar(), loadNotifications()]);
+  window.dispatchEvent(new CustomEvent('kafedra:work-updated'));
 }
 
 let documentRequest = 0;
@@ -656,71 +671,108 @@ async function saveCurrentTemplate() {
 }
 
 let isReviewAiRunning = false;
+let reviewLoad = 0;
+const reviewDrafts = new Map();
+const reviewStatus = message => {
+  const status = $('#review-ai-global-status');
+  if (status) status.textContent = message;
+};
+
+function renderReviewDraft(id) {
+  const draft = reviewDrafts.get(id);
+  const input = document.getElementById(`review-input-${id}`);
+  if (!draft || !input) return;
+  const card = input.closest('.review-card');
+  if (input.value !== draft.value) input.value = draft.value;
+  card.classList.toggle('review-card-ai-suggested', Boolean(draft.suggested && !draft.manual && input.value));
+  const quote = document.getElementById(`review-quote-${id}`);
+  quote.textContent = [draft.hint, draft.error].filter(Boolean).join(' · ');
+  quote.classList.toggle('hidden', !quote.textContent);
+  input.disabled = Boolean(draft.saving);
+  card.querySelector('[data-ai-suggest-review]').disabled = Boolean(draft.pending || draft.saving);
+  card.querySelector('[data-apply-review]').disabled = Boolean(draft.saving || !input.value.trim());
+  card.querySelector('[data-resolve-review]').disabled = Boolean(draft.saving);
+}
+
+$('#review-list')?.addEventListener('input', event => {
+  if (!event.target.matches('.review-edit-input')) return;
+  const id = event.target.closest('.review-card').dataset.reviewId;
+  Object.assign(reviewDrafts.get(id), { value: event.target.value, manual: true, suggested: false, error: '' });
+  renderReviewDraft(id);
+});
+
+async function suggestReview(id) {
+  const draft = reviewDrafts.get(id);
+  if (!draft || draft.saving || draft.pending) return false;
+  draft.pending = true;
+  draft.error = '';
+  renderReviewDraft(id);
+  try {
+    const data = await api('/api/assistant/review-repair', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reviewItemId: id })
+    });
+    if (reviewDrafts.get(id) !== draft || draft.saving) return false;
+    const value = String(data.extracted?.value || '').trim();
+    if (!data.ok || !value) throw new Error('Подсказки нет. Укажите значение вручную.');
+    const { confidence, sourceQuote } = data.extracted;
+    const score = Number.isFinite(confidence) && confidence >= 0 && confidence <= 1
+      ? ` (${Math.round(confidence * 100)}%)` : '';
+    draft.hint = `Вариант ИИ: ${value}${score}${sourceQuote ? ` · «${sourceQuote}»` : ' · без цитаты'}`;
+    if (!draft.manual) {
+      draft.value = value;
+      draft.suggested = Boolean(sourceQuote);
+    }
+    return true;
+  } catch (error) {
+    draft.error = error.message;
+    return false;
+  } finally {
+    draft.pending = false;
+    renderReviewDraft(id);
+  }
+}
+
 async function scheduleBackgroundReviewSuggestions(items, force = false) {
   if (isReviewAiRunning) return;
-  const statusEl = $('#review-ai-global-status');
-  const candidates = items.filter((item) => {
-    const inp = document.getElementById(`review-input-${item.id}`);
-    return inp && (!inp.value || force);
+  const candidates = items.filter(({ id }) => {
+    const draft = reviewDrafts.get(id);
+    return draft && !draft.manual && !draft.pending && !draft.saving && (force || (!draft.value && !draft.error));
   });
   if (!candidates.length) {
-    if (statusEl && force) statusEl.textContent = items.some(item => item.directive_id)
-      ? 'Откройте нужное распоряжение, чтобы разобрать все его пункты.'
-      : 'Нет вопросов для разбора.';
+    if (force) reviewStatus('Нет полей для подбора. Ручной ввод сохранён.');
     return;
   }
-
   isReviewAiRunning = true;
-  if (statusEl) statusEl.textContent = `✨ Подбираем решения через ИИ: 0 из ${candidates.length}…`;
-
-  let solved = 0;
-  let failed = 0;
-  for (let i = 0; i < candidates.length; i++) {
-    const item = candidates[i];
-    const inp = document.getElementById(`review-input-${item.id}`);
-    const card = document.getElementById(`review-card-${item.id}`);
-    if (!inp) continue;
-    if (inp.value && !force) continue;
-    const previous = inp.value;
-
-    if (statusEl) statusEl.textContent = `✨ Подбираем решения через ИИ: ${i + 1} из ${candidates.length}…`;
-    try {
-      const data = await api('/api/assistant/review-repair', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ reviewItemId: item.id })
-      });
-      if (data.ok && data.extracted?.value) {
-        if (inp.isConnected && inp.value === previous) {
-          inp.value = data.extracted.value;
-          solved++;
-        }
-        const quoteBox = document.getElementById(`review-quote-${item.id}`);
-        if (quoteBox) {
-          quoteBox.classList.remove('hidden');
-          const conf = Math.round((data.extracted.confidence || 0.9) * 100);
-          quoteBox.innerHTML = `<strong>Подготовлено ИИ:</strong> <em>«${escapeHtml(data.extracted.sourceQuote || data.extracted.value)}»</em> <span class="review-confidence">(${conf}% уверенность)</span>`;
-        }
-        if (card) card.classList.add('review-card-ai-suggested');
-      }
-    } catch { failed++; }
-  }
-
-  isReviewAiRunning = false;
-  if (statusEl) {
-    statusEl.textContent = [
-      `Обработано ${candidates.length}. Подсказок — ${solved}.`,
-      failed ? `Без ответа — ${failed}. Повторите разбор или укажите значение вручную.` : ''
-    ].join(' ').trim();
+  let suggested = 0;
+  try {
+    for (const { id } of candidates) {
+      if (!reviewDrafts.has(id) || reviewDrafts.get(id).manual) continue;
+      if (await suggestReview(id)) suggested++;
+    }
+    reviewStatus(`Подсказок — ${suggested} из ${candidates.length}. Проверьте значения перед применением. Без цитаты применяйте по одному.`);
+  } finally {
+    isReviewAiRunning = false;
   }
 }
 
 async function loadReview() {
-  const { items } = await api('/api/review?status=open');
+  const load = ++reviewLoad;
+  const { items } = await openReviews();
+  if (load !== reviewLoad) return;
+  const active = new Set(items.filter(item => item.repairField).map(item => item.id));
+  for (const id of reviewDrafts.keys()) if (!active.has(id)) reviewDrafts.delete(id);
+  for (const id of active) if (!reviewDrafts.has(id)) reviewDrafts.set(id, { value: '' });
   state.reviewItems = items;
   updateReviewBadge(items.length);
   const listEl = $('#review-list');
   if (!listEl) return;
+  const actions = document.querySelector('.review-head-actions');
+  if (actions) actions.classList.toggle('hidden', !canReadReviews());
+  if (!canReadReviews()) {
+    listEl.innerHTML = '<div class="empty-state">Проверка данных доступна руководителю и администратору.</div>';
+    return;
+  }
   // A directive has one editor for its date, people and classification.
   // A generic review acknowledgement would leave the actual assignment unchanged.
   const isPointField = item => item.source_kind === 'assignment' && item.directive_id &&
@@ -730,7 +782,7 @@ async function loadReview() {
     if (isPointField(item)) {
       if (shown.has(item.source_id)) return '';
       shown.add(item.source_id);
-      return `<article class="review-card">
+      return `<article class="review-card" data-review-document="${escapeHtml(item.document_id || '')}" tabindex="-1">
         <div class="review-card-main">
           <h3>Пункт распоряжения</h3>
           <p class="review-explanation">${escapeHtml(item.explanation)}</p>
@@ -744,7 +796,7 @@ async function loadReview() {
     }
     const isOcr = item.document_id && item.issue_code?.startsWith('ocr_');
     if (isOcr || item.directive_id || item.issue_code?.startsWith('directive_')) {
-      return `<article class="review-card">
+      return `<article class="review-card" data-review-document="${escapeHtml(item.document_id || '')}" tabindex="-1">
         <div class="review-card-main">
           <h3>${escapeHtml(item.title)}</h3>
           <p class="review-explanation">${escapeHtml(item.explanation)}</p>
@@ -758,12 +810,12 @@ async function loadReview() {
         </div>
       </article>`;
     }
-    return `<article class="review-card" id="review-card-${escapeHtml(item.id)}" data-review-id="${escapeHtml(item.id)}">
+    return `<article class="review-card" data-review-document="${escapeHtml(item.document_id || '')}" tabindex="-1" id="review-card-${escapeHtml(item.id)}" data-review-id="${escapeHtml(item.id)}">
       <div class="review-card-main">
         <div class="review-title-row">
           <div class="review-title-group">
             <h3>${escapeHtml(item.title)}</h3>
-            ${item.document_name ? `<span class="review-doc-badge">📄 <a href="/api/documents/${encodeURIComponent(item.document_id)}/content?variant=original" target="_blank" rel="noopener" class="review-doc-link" title="Открыть оригинальный файл">${escapeHtml(item.document_name)}</a></span>` : ''}
+            ${item.document_id && item.document_name ? `<span class="review-doc-badge">📄 <a href="/api/documents/${encodeURIComponent(item.document_id)}/content?variant=original" target="_blank" rel="noopener" class="review-doc-link" title="Открыть оригинальный файл">${escapeHtml(item.document_name)}</a></span>` : ''}
           </div>
           <span class="review-badge-tag ${item.severity === 'error' ? 'error' : 'warning'}">${item.severity === 'error' ? 'Требует решения' : 'Внимание'}</span>
         </div>
@@ -774,22 +826,26 @@ async function loadReview() {
           <summary class="review-details-toggle">Посмотреть фрагмент документа</summary>
           <pre class="review-doc-excerpt">${escapeHtml(item.source_excerpt)}</pre>
         </details>` : ''}
-        <div class="review-edit-row">
-          <input type="text" class="review-edit-input" id="review-input-${escapeHtml(item.id)}" placeholder="Введите или выберите исправленное значение..." />
+        ${item.repairField ? `<div class="review-edit-row">
+          <input type="${item.repairField === 'meetingDate' ? 'date' : 'text'}" class="review-edit-input" id="review-input-${escapeHtml(item.id)}"
+            aria-label="${item.repairField === 'meetingDate' ? 'Дата заседания' : 'Номер протокола'}" maxlength="100" placeholder="Номер протокола" />
           <button class="quiet-button review-ai-button" type="button" data-ai-suggest-review="${escapeHtml(item.id)}" title="Извлечь реквизит из текста документа с помощью нейросети">
             ✨ Подобрать через ИИ
           </button>
         </div>
-        <div class="review-quote-box hidden" id="review-quote-${escapeHtml(item.id)}"></div>
+        <div class="review-quote-box hidden" role="status" id="review-quote-${escapeHtml(item.id)}"></div>` : ''}
       </div>
       <div class="review-card-actions">
-        <button class="primary-button" type="button" data-apply-review="${escapeHtml(item.id)}" title="Применить указанное значение к документу и завершить проверку">✓ Применить</button>
-        <button class="secondary-button" type="button" data-resolve-review="${escapeHtml(item.id)}" title="Отметить вопрос как решённый">Готово</button>
+        ${item.repairField ? `<button class="primary-button" type="button" data-apply-review="${escapeHtml(item.id)}">Применить</button>` : ''}
+        ${item.meeting_id ? `<button class="secondary-button" type="button" data-review-meeting="${escapeHtml(item.meeting_id)}">Открыть заседание</button>` : ''}
+        <button class="secondary-button" type="button" data-resolve-review="${escapeHtml(item.id)}">Закрыть без изменений</button>
       </div>
     </article>`;
   }).join('') : '<div class="empty-state">Все текущие вопросы разобраны.</div>';
 
-  const generic = items.some(item => !item.directive_id && !item.issue_code?.startsWith('directive_'));
+  for (const id of active) renderReviewDraft(id);
+  window.dispatchEvent(new CustomEvent('kafedra:review-loaded'));
+  const generic = active.size > 0;
   if (reviewAiAllBtn) reviewAiAllBtn.hidden = !generic;
   if (reviewAiApplyAllBtn) reviewAiApplyAllBtn.hidden = !generic;
   if (generic) {
@@ -830,7 +886,7 @@ async function performSearch(query) {
 }
 
 function refreshWorkBadges() {
-  Promise.allSettled([loadNotifications(), api('/api/review?status=open').then(({ items }) => updateReviewBadge(items.length))]);
+  Promise.allSettled([loadNotifications(), openReviews().then(({ items }) => updateReviewBadge(items.length))]);
 }
 window.addEventListener('directive-point-changed', refreshWorkBadges);
 window.addEventListener('kafedra:lifecycle-changed', refreshWorkBadges);
@@ -862,35 +918,57 @@ if (reviewAiAllBtn) {
 }
 
 const reviewAiApplyAllBtn = $('#review-ai-apply-all-btn');
-if (reviewAiApplyAllBtn) {
-  reviewAiApplyAllBtn.addEventListener('click', async () => {
-    const statusEl = $('#review-ai-global-status');
-    const cards = [...document.querySelectorAll('.review-card-ai-suggested')];
-    if (!cards.length) {
-      if (statusEl) statusEl.textContent = 'Нет подготовленных вариантов для применения';
-      return;
+async function saveReview(id, apply) {
+  const draft = reviewDrafts.get(id);
+  if (draft?.saving || (apply && !draft?.value.trim())) return false;
+  if (draft) {
+    draft.saving = true;
+    renderReviewDraft(id);
+  }
+  try {
+    await api(`/api/review/${encodeURIComponent(id)}/resolve`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(apply ? { action: 'applied', appliedValue: draft.value.trim() } : { action: 'acknowledged' })
+    });
+    reviewDrafts.delete(id);
+    document.getElementById(`review-card-${id}`)?.remove();
+    return true;
+  } catch (error) {
+    if (draft) {
+      draft.saving = false;
+      draft.error = error.message;
+      renderReviewDraft(id);
     }
-    reviewAiApplyAllBtn.disabled = true;
-    if (statusEl) statusEl.textContent = `Применяем решения для ${cards.length} вопросов…`;
-    let applied = 0;
-    for (const card of cards) {
-      const reviewId = card.dataset.reviewId;
-      const inp = document.getElementById(`review-input-${reviewId}`);
-      if (!inp || !inp.value.trim()) continue;
-      try {
-        await api(`/api/review/${encodeURIComponent(reviewId)}/resolve`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ appliedValue: inp.value.trim() })
-        });
-        applied++;
-      } catch {}
-    }
-    reviewAiApplyAllBtn.disabled = false;
-    toast(`Решено вопросов — ${applied} из ${cards.length}`);
-    await Promise.all([loadReview(), loadCalendarContext(), loadDocuments()]);
-  });
+    toast(error.message);
+    return false;
+  }
 }
+
+async function refreshAfterReview(message) {
+  const results = await Promise.allSettled([loadReview(), loadCalendarContext(), loadDocuments()]);
+  if (results.some(result => result.status === 'rejected')) message += ' Обновите экран для сверки.';
+  reviewStatus(message);
+  toast(message);
+}
+
+reviewAiApplyAllBtn?.addEventListener('click', async () => {
+  const ids = [...document.querySelectorAll('.review-card-ai-suggested')].map(card => card.dataset.reviewId);
+  if (!ids.length) return reviewStatus('Нет подготовленных подсказок с цитатой.');
+  reviewAiApplyAllBtn.disabled = true;
+  let applied = 0;
+  let failed = 0;
+  try {
+    for (const id of ids) {
+      const draft = reviewDrafts.get(id);
+      if (!draft?.suggested || draft.manual || draft.saving || draft.pending) continue;
+      if (await saveReview(id, true)) applied++;
+      else failed++;
+    }
+    await refreshAfterReview(`Применено — ${applied}. Ошибок — ${failed}.${failed ? ' Исправьте значения или повторите применение.' : ''}`);
+  } finally {
+    reviewAiApplyAllBtn.disabled = false;
+  }
+});
 
 document.body.addEventListener('click', async (event) => {
   const openView = event.target.closest('[data-open-view]');
@@ -900,7 +978,17 @@ document.body.addEventListener('click', async (event) => {
   const calendarButton = event.target.closest('[data-calendar-item]');
   if (calendarButton) openEventSheet(findCalendarItem(calendarButton.dataset.calendarItem));
   const taskButton = event.target.closest('[data-complete-task]');
-  if (taskButton) await toggleTask(taskButton.dataset.completeTask);
+  if (taskButton && !taskButton.disabled) {
+    taskButton.disabled = true;
+    try { await toggleTask(taskButton.dataset.completeTask); }
+    catch (error) { toast(error.message); }
+    finally { taskButton.disabled = false; }
+  }
+  const more = event.target.closest('[data-calendar-more]');
+  if (more) {
+    state.calendarDate = new Date(`${more.dataset.calendarMore}T12:00:00`);
+    setCalendarMode('week');
+  }
   const createTemplateButton = event.target.closest('[data-create-template], [data-inspector-template]');
   if (createTemplateButton) {
     const { createTemplate, inspectorTemplate } = createTemplateButton.dataset;
@@ -921,61 +1009,18 @@ document.body.addEventListener('click', async (event) => {
       pointId: directive.dataset.point, analyze: directive.hasAttribute('data-analyze')
     });
   }
-  const resolveButton = event.target.closest('[data-resolve-review]');
-  if (resolveButton) {
-    await api(`/api/review/${encodeURIComponent(resolveButton.dataset.resolveReview)}/resolve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'acknowledged' }) });
-    await Promise.all([loadReview(), loadCalendarContext()]);
-  }
-  const aiSuggestBtn = event.target.closest('[data-ai-suggest-review]');
-  if (aiSuggestBtn) {
-    const reviewId = aiSuggestBtn.dataset.aiSuggestReview;
-    aiSuggestBtn.disabled = true;
-    aiSuggestBtn.textContent = '✨ Анализ текста...';
-    try {
-      const data = await api('/api/assistant/review-repair', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ reviewItemId: reviewId })
-      });
-      if (data.ok && data.extracted?.value) {
-        const inp = document.getElementById(`review-input-${reviewId}`);
-        if (inp) inp.value = data.extracted.value;
-        const quoteBox = document.getElementById(`review-quote-${reviewId}`);
-        if (quoteBox) {
-          quoteBox.classList.remove('hidden');
-          const conf = Math.round((data.extracted.confidence || 0.9) * 100);
-          quoteBox.innerHTML = `<strong>Найдено в тексте:</strong> <em>«${escapeHtml(data.extracted.sourceQuote || data.extracted.value)}»</em> <span class="review-confidence">(${conf}% уверенность)</span>`;
-        }
-        toast('Реквизит найден ИИ-ассистентом. Проверьте значение и нажмите «Применить».');
-      } else {
-        toast('В тексте документа точный реквизит не обнаружен. Введите вручную.');
-      }
-    } catch (e) {
-      toast('Не удалось выполнить анализ ИИ: ' + e.message);
-    } finally {
-      aiSuggestBtn.disabled = false;
-      aiSuggestBtn.textContent = '✨ Подобрать через ИИ';
-    }
-  }
-
-  const applyReviewBtn = event.target.closest('[data-apply-review]');
-  if (applyReviewBtn) {
-    const reviewId = applyReviewBtn.dataset.applyReview;
-    const inp = document.getElementById(`review-input-${reviewId}`);
-    const val = inp ? inp.value.trim() : '';
-    applyReviewBtn.disabled = true;
-    try {
-      await api(`/api/review/${encodeURIComponent(reviewId)}/resolve`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'applied', appliedValue: val })
-      });
-      toast(val ? `Значение «${val}» успешно применено к объекту` : 'Вопрос решён');
-      await Promise.all([loadReview(), loadCalendarContext()]);
-    } catch (e) {
-      toast('Ошибка сохранения: ' + e.message);
-      applyReviewBtn.disabled = false;
-    }
+  const meeting = event.target.closest('[data-review-meeting]');
+  if (meeting) return window.kafedraOpenMeeting?.(meeting.dataset.reviewMeeting);
+  const suggest = event.target.closest('[data-ai-suggest-review]');
+  if (suggest) return suggestReview(suggest.dataset.aiSuggestReview);
+  const resolve = event.target.closest('[data-resolve-review], [data-apply-review]');
+  if (resolve) {
+    const { applyReview, resolveReview } = resolve.dataset;
+    resolve.disabled = true;
+    if (await saveReview(applyReview || resolveReview, Boolean(applyReview))) {
+      await refreshAfterReview(applyReview ? 'Значение сохранено.' : 'Проверка закрыта без изменений.');
+    } else resolve.disabled = false;
+    return;
   }
   const notificationAction = event.target.closest('[data-notification-action]');
   if (notificationAction) await changeNotification(notificationAction.dataset.notificationKey, notificationAction.dataset.notificationAction);

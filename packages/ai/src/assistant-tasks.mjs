@@ -361,7 +361,8 @@ export function validateAssistantResult(taskType, payload, extra = {}) {
     const field = String(payload.field || 'field').trim().slice(0, 100);
     const value = String(payload.value || '').trim().slice(0, 500);
     const sourceQuote = String(payload.sourceQuote || '').trim().slice(0, 500);
-    const confidence = Math.max(0, Math.min(1, Number(payload.confidence !== undefined ? payload.confidence : (value ? 0.9 : 0))));
+    const confidence = Number.isFinite(payload.confidence) && payload.confidence >= 0 && payload.confidence <= 1
+      ? payload.confidence : null;
     return { type: 'field-extract', field, value, sourceQuote, confidence };
   }
 

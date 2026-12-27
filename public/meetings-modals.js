@@ -1,4 +1,5 @@
-import { meetingsState, $m, escMeeting, meetingApi, openMeetingModal, settingsReady, showMeetingNotice } from './meetings-state.js';
+import { invalidatePlanMeetingLink } from './meetings-plan-links.js';
+import { agendaProposal, closeMeetingModal, meetingsState, $m, escMeeting, meetingApi, openMeetingModal, settingsReady, showMeetingNotice } from './meetings-state.js';
 
 function userOptions(selected) {
   return '<option value="">Выберите сотрудника</option>' + (meetingsState.resources.users || []).map((user) =>
@@ -91,6 +92,9 @@ export function openEditMeetingModal() {
 }
 
 export function openAgendaModal(item = null) {
+  const proposal = agendaProposal(item);
+  const fields = Object.entries({ heardText: 'Слушали', discussedText: 'Обсудили', decisionText: 'Решили' })
+    .filter(([key]) => proposal?.[key]);
   const decision = item?.decision || item?.decisions?.[0] || null;
   const relatedReviews = item ? (meetingsState.meeting?.reviews || []).filter((review) => {
     const context = review.context || {};
@@ -104,6 +108,11 @@ export function openAgendaModal(item = null) {
     <form id="agenda-item-form" data-agenda-id="${escMeeting(item?.id || '')}" class="meeting-modal-body">
       ${relatedReviews.length ? `<div class="meeting-callout"><strong>Нужно проверить:</strong> ${relatedReviews.map((review) => escMeeting(review.title)).join(' · ')}</div>` : ''}
       ${item?.source_label ? `<div class="meeting-source-note">Источник: <strong>${escMeeting(item.source_label)}</strong></div>` : ''}
+      ${fields.length ? `<details class="meeting-callout"><summary>Проект формулировок</summary>
+        ${fields.map(([key, label]) => `<p><b>${label}</b> ${escMeeting(proposal[key])}</p>`).join('')}
+        <button type="button" class="secondary-button" data-use-proposal>Заполнить пустые поля</button>
+        <p>Проверьте факты. Сохранение внесёт заполненные поля в протокол.</p>
+      </details>` : ''}
       <label class="field"><span>Вопрос повестки</span><textarea name="title" rows="2" required placeholder="Например: О рассмотрении научной статьи…">${escMeeting(item?.title || '')}</textarea></label>
       <label class="field"><span>Слушали</span><textarea name="heardText" rows="3" placeholder="Кого заслушали и по существу вопроса">${escMeeting(item?.heard_text || '')}</textarea></label>
       <label class="field"><span>Обсудили</span><textarea name="discussedText" rows="3" placeholder="При необходимости">${escMeeting(item?.discussed_text || '')}</textarea></label>
@@ -116,6 +125,13 @@ export function openAgendaModal(item = null) {
       <div class="meeting-modal-actions">${item ? '<button type="button" class="danger-text-button" data-delete-agenda>Удалить вопрос</button>' : ''}<span class="spacer"></span><button type="button" class="secondary-button" data-close-meeting-modal>Отмена</button><button type="submit" class="primary-button">Сохранить</button></div>
     </form>
   `);
+  const form = $m('#agenda-item-form');
+  form.querySelector('[data-use-proposal]')?.addEventListener('click', () => {
+    for (const [key] of fields) {
+      if (!form.elements[key].value.trim()) form.elements[key].value = proposal[key];
+    }
+    form.elements.decisionText.focus();
+  });
 }
 
 export async function openSourceModal(defaultCategory = 'all') {
@@ -185,7 +201,7 @@ export async function openAiAgendaModal() {
   openMeetingModal(`
     <header class="meeting-modal-head"><div><span>ИИ-ассистент</span><h3>✨ Подбор повестки заседания</h3></div><button type="button" class="icon-button" data-close-meeting-modal>×</button></header>
     <div class="meeting-modal-body ai-agenda-modal-body">
-      <p class="meeting-helper">ИИ сформирует рекомендованные вопросы заседания на основе планов кафедры на <strong>${escMeeting(dateText)}</strong>, нерешённых поручений и типового годового цикла.</p>
+      <p class="meeting-helper">Проект повестки на <strong>${escMeeting(dateText)}</strong>. Решения и поручения не создаются.</p>
       <div id="ai-agenda-loading" class="assistant-progress-card">
         <div class="assistant-progress-spinner"></div>
         <span>ИИ анализирует планы и поручения кафедры...</span>
@@ -193,16 +209,17 @@ export async function openAiAgendaModal() {
       <div id="ai-agenda-results" class="ai-agenda-results hidden"></div>
     </div>
   `);
+  const loading = $m('#ai-agenda-loading');
+  const results = $m('#ai-agenda-results');
+  const current = () => results.isConnected && !results.closest('.meeting-modal.hidden') && meetingsState.selectedMeetingId === meeting?.id;
   try {
     const data = await meetingApi('/api/assistant/suggest-agenda', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ meetingId: meeting?.id })
     });
-    const loading = $m('#ai-agenda-loading');
-    const results = $m('#ai-agenda-results');
-    if (loading) loading.classList.add('hidden');
-    if (!results) return;
+    if (!current()) return;
+    loading.classList.add('hidden');
     results.classList.remove('hidden');
     const topics = data.topics || [];
     if (!topics.length) {
@@ -217,59 +234,92 @@ export async function openAiAgendaModal() {
             <input type="checkbox" name="aiAgendaSelect" value="${idx}" checked>
             <div class="ai-agenda-card-body">
               <strong>${escMeeting(t.title)}</strong>
-              ${t.heardText ? `<div><b>Слушали:</b> ${escMeeting(t.heardText)}</div>` : ''}
-              ${t.decisionText ? `<div><b>Постановили:</b> ${escMeeting(t.decisionText)}</div>` : ''}
+              ${t.heardText ? `<div><b>Проект выступления</b> ${escMeeting(t.heardText)}</div>` : ''}
+              ${t.decisionText ? `<div><b>Проект решения</b> ${escMeeting(t.decisionText)}</div>` : ''}
               ${t.speaker ? `<small class="ai-agenda-speaker">Докладчик: ${escMeeting(t.speaker)}</small>` : ''}
+              <small data-agenda-result></small>
             </div>
           </label>
         `).join('')}
       </div>
+      <p role="status"></p>
       <div class="meeting-modal-actions">
-        <button type="button" class="secondary-button" data-close-meeting-modal>Отмена</button>
+        <button type="button" class="secondary-button" data-close-meeting-modal>Закрыть</button>
         <span class="spacer"></span>
         <button type="button" class="primary-button" id="btn-apply-ai-agenda">Добавить выбранные (${topics.length}) в повестку</button>
       </div>
     `;
     const btnApply = results.querySelector('#btn-apply-ai-agenda');
     const checkboxes = results.querySelectorAll('input[name="aiAgendaSelect"]');
+    const status = results.querySelector('[role="status"]');
+    const selected = () => [...checkboxes].filter(c => c.checked && !c.disabled);
     const updateCount = () => {
-      const selected = [...checkboxes].filter((c) => c.checked).length;
-      if (btnApply) {
-        btnApply.textContent = `Добавить выбранные (${selected}) в повестку`;
-        btnApply.disabled = selected === 0;
-      }
+      const pending = selected();
+      const retry = pending.length && pending.every(c => c.dataset.failed);
+      btnApply.textContent = `${retry ? 'Повторить добавление' : 'Добавить проекты'} (${pending.length})`;
+      btnApply.disabled = !pending.length;
     };
-    checkboxes.forEach((c) => c.addEventListener('change', updateCount));
-    if (btnApply && meeting) {
-      btnApply.addEventListener('click', async () => {
-        btnApply.disabled = true;
-        btnApply.textContent = 'Добавление...';
-        const selectedIndices = [...checkboxes].filter((c) => c.checked).map((c) => Number(c.value));
-        for (const idx of selectedIndices) {
-          const t = topics[idx];
-          try {
-            await meetingApi(`/api/meetings/${encodeURIComponent(meeting.id)}/agenda`, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                title: t.title,
-                heardText: t.heardText || null,
-                discussedText: t.discussedText || null,
-                decisionText: t.decisionText || null,
-                sourceKind: t.sourceKind || 'manual',
-                sourceId: t.sourceId || null
-              })
-            });
-          } catch {}
+    checkboxes.forEach(c => c.addEventListener('change', updateCount));
+    updateCount();
+    btnApply.addEventListener('click', async () => {
+      const pending = selected();
+      btnApply.disabled = true;
+      checkboxes.forEach(c => { c.disabled = true; });
+      let added = 0;
+      let duplicates = 0;
+      for (const checkbox of pending) {
+        if (!current()) break;
+        const topic = topics[Number(checkbox.value)];
+        const result = checkbox.closest('label').querySelector('[data-agenda-result]');
+        try {
+          await meetingApi(`/api/meetings/${encodeURIComponent(meeting.id)}/agenda`, {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              proposal: true, title: topic.title, heardText: topic.heardText,
+              discussedText: topic.discussedText, decisionText: topic.decisionText,
+              sourceKind: topic.sourceKind || null, sourceId: topic.sourceId || null
+            })
+          });
+          added++;
+          result.textContent = 'Добавлено';
+          if (topic.sourceKind === 'plan_item') invalidatePlanMeetingLink(topic.sourceId);
+        } catch (error) {
+          if (error.code !== 'agenda_source_duplicate') {
+            result.textContent = error.message;
+            checkbox.dataset.failed = 'true';
+            continue;
+          }
+          duplicates++;
+          result.textContent = 'Уже в повестке';
         }
+        checkbox.checked = false;
+        checkbox.dataset.done = 'true';
+        delete checkbox.dataset.failed;
+      }
+      const failed = pending.filter(c => c.dataset.failed).length;
+      let message = `Добавлено — ${added}. Уже в повестке — ${duplicates}. Ошибок — ${failed}.`;
+      if (added || duplicates) {
+        window.dispatchEvent(new CustomEvent('kafedra:meeting-updated', { detail: { meetingId: meeting.id } }));
+        try {
+          const { loadMeeting } = await import('./meetings-data.js');
+          if (meetingsState.selectedMeetingId === meeting.id) await loadMeeting(meeting.id, false);
+        } catch {
+          message += ' Не удалось обновить список. Откройте заседание повторно.';
+        }
+      }
+      if (!current()) return;
+      if (!failed) {
         closeMeetingModal();
-        showMeetingNotice(`В повестку добавлено ${selectedIndices.length} вопросов`);
-        const { loadMeeting } = await import('./meetings-data.js');
-        await loadMeeting(meeting.id);
-      });
-    }
+        showMeetingNotice(message);
+      } else {
+        status.textContent = message;
+        checkboxes.forEach(c => { c.disabled = Boolean(c.dataset.done); });
+        updateCount();
+      }
+    });
   } catch (err) {
-    const loading = $m('#ai-agenda-loading');
-    if (loading) loading.innerHTML = `<p class="error-text">Не удалось получить рекомендации: ${escMeeting(err.message)}</p>`;
+    if (!current()) return;
+    loading.classList.remove('hidden');
+    loading.innerHTML = `<p class="error-text">Не удалось получить рекомендации: ${escMeeting(err.message)}</p>`;
   }
 }

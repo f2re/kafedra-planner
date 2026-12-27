@@ -1,3 +1,5 @@
+import { renderPeriodicAction } from './periodic-completion-next.js';
+
 const workState = {
   filters: {}, data: null, documents: [], people: [], periodic: [], currentPersonId: null,
   searchSequence: 0, searchController: null, openSequence: 0, session: 0,
@@ -15,21 +17,7 @@ async function workApi(path, options = {}) {
   return data;
 }
 
-function ensureDirectCompletionStyles() {
-  if (q('#work-direct-completion-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'work-direct-completion-styles';
-  style.textContent = `
-    .assignment-progress-panel,.assignment-evidence-panel{display:grid;gap:10px;margin-top:14px;padding:14px;border:1px solid var(--border,#dce3ea);border-radius:14px;background:var(--surface-soft,#f8fafc)}
-    .assignment-progress-panel h4,.assignment-evidence-panel h4{margin:0;font-size:15px}.assignment-progress-panel p,.assignment-evidence-panel p{margin:0;color:var(--muted,#64748b)}
-    .assignment-progress-form,.work-report-form{display:grid;gap:9px}.assignment-progress-form input,.assignment-progress-form textarea,.work-report-form select{width:100%;box-sizing:border-box}
-    .assignment-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.assignment-evidence-history{display:grid;gap:6px;margin:0;padding-left:20px}.assignment-evidence-history small{display:block;color:var(--muted,#64748b)}
-  `;
-  document.head.append(style);
-}
-
 function ensureWorkUi() {
-  ensureDirectCompletionStyles();
   if (!q('[data-view="work"]')) {
     q('#navigation')?.insertAdjacentHTML('beforeend', '<button class="nav-item" data-view="work"><span class="nav-icon" aria-hidden="true">→</span><span>Поручения</span></button>');
     q('.mobile-tabs')?.insertAdjacentHTML('beforeend', '<button class="mobile-tab" data-view="work"><span>→</span>Поручения</button>');
@@ -324,6 +312,7 @@ async function showDirective(id, options = {}) {
     }
   }));
   await loadWorkPeople();
+  const { openWorkInspector } = await import('./ux-base.js');
   if (!options.isCurrent()) return;
   workState.documents = [];
   const responsibilities = Object.fromEntries(responsibilityPairs);
@@ -333,13 +322,10 @@ async function showDirective(id, options = {}) {
       workState.sourceRefs.set(`assignment:${assignment.id}`, { ref: assignment.source_ref, title: assignment.title, directiveId: item.id });
     }
   }
-  const inspector = q('#ux-inspector'); const body = q('#ux-inspector-body');
-  if (!inspector || !body) throw new Error('Карточка ещё загружается. Повторите открытие.');
   const dirDocId = item.source_ref?.documentId || item.source_document_id;
-  body.innerHTML = `<div class="work-inspector-grid"><section class="inspector-section"><div class="eyebrow">${esc(item.directive_kind)}</div><h2>${esc(item.title)}</h2><p>№ ${esc(item.document_number || 'не указан')} · ${esc(item.issued_at || 'дата не указана')}</p><p>${esc(item.issuer_raw || '')}</p><div class="assignment-actions">${dirDocId ? `<button class="secondary-button source-fragment-link-btn" type="button" data-work-fragment-directive="${esc(item.id)}">Фрагмент в документе</button><button class="secondary-button" type="button" data-inspector-document="${esc(dirDocId)}">Открыть оригинал</button>` : ''}
+  openWorkInspector(item.title, 'Распоряжение', `<div class="work-inspector-grid"><section class="inspector-section"><p>№ ${esc(item.document_number || 'не указан')} · ${esc(item.issued_at || 'дата не указана')}</p><p>${esc(item.issuer_raw || '')}</p><div class="assignment-actions">${dirDocId ? `<button class="secondary-button source-fragment-link-btn" type="button" data-work-fragment-directive="${esc(item.id)}">Фрагмент в документе</button><button class="secondary-button" type="button" data-inspector-document="${esc(dirDocId)}">Открыть оригинал</button>` : ''}
     <button class="secondary-button" type="button" data-work-open-directive="${esc(item.id)}">К распоряжению</button></div></section>
-  <section class="inspector-section"><h3>Поручения</h3>${item.assignments.map((a)=>assignmentHtml(a, responsibilities[a.id], options)).join('') || '<div class="empty-state">Поручений не найдено.</div>'}</section></div>`;
-  inspector.classList.remove('hidden'); q('#sheet-backdrop')?.classList.remove('hidden');
+  <section class="inspector-section"><h3>Поручения</h3>${item.assignments.map((a)=>assignmentHtml(a, responsibilities[a.id], options)).join('') || '<div class="empty-state">Поручений не найдено.</div>'}</section></div>`);
   loadWorkDocuments();
 }
 
@@ -366,8 +352,8 @@ function assignmentProgressPanel(assignment) {
     <h4>${completed ? 'Задача выполнена' : 'Завершение задачи'}</h4>
     <p>${completed ? 'Дополнительное подтверждение не требуется. При ошибке верните задачу в работу.' : 'Нажмите один раз. Отчёт и подтверждение руководителя не требуются.'}</p>
     <form class="assignment-progress-form" data-assignment-progress-form>
-      <input name="progress" type="number" min="0" max="100" value="${completed ? 100 : esc(latest?.progress ?? 0)}" aria-label="Прогресс">
-      <textarea name="note" rows="2" placeholder="Комментарий, необязательно">${esc(latest?.note || '')}</textarea>
+      <input name="progress" type="number" min="0" max="100" value="${completed ? 100 : esc(latest?.progress_percent ?? 0)}" aria-label="Прогресс">
+      <textarea name="note" rows="2" placeholder="Комментарий, необязательно"></textarea>
       <div class="assignment-actions"><button class="${completed ? 'secondary-button' : 'primary-button'}" type="submit" data-next-status="${completed ? 'open' : 'completed'}">${completed ? 'Вернуть в работу' : 'Выполнено'}</button><span data-assignment-progress-error role="alert"></span></div>
     </form>
   </section>`;
@@ -425,9 +411,8 @@ async function showPeriodicTask(id, options = {}) {
   options = workOpenContext(options);
   const task = await workApi(`/api/periodic-tasks/${encodeURIComponent(id)}`);
   await loadWorkPeople();
+  const { openWorkInspector } = await import('./ux-base.js');
   if (!options.isCurrent()) return;
-  const inspector = q('#ux-inspector'); const body = q('#ux-inspector-body');
-  if (!inspector || !body) throw new Error('Карточка ещё загружается. Повторите открытие.');
   const summary = `<div class="work-responsibility-summary"><span><b>Сотрудник:</b> ${esc(task.owner_name || 'не указан')}</span><span><b>Руководитель:</b> ${esc(task.manager_name || 'не указан')}</span><span><b>Период:</b> ${esc(task.period_key)}</span><span><b>Плановый рубеж:</b> ${esc(task.starts_at || 'не задан')}</span><span><b>Контрольный срок:</b> ${esc(task.due_date)}</span></div>`;
   const edit = canControlPeriodic(task) && workState.peopleReady ? `<form data-periodic-edit-form data-periodic-id="${esc(task.id)}">
     <div class="work-responsibility-grid">
@@ -440,12 +425,13 @@ async function showPeriodicTask(id, options = {}) {
     </div>
     <div class="work-responsibility-actions"><button class="secondary-button" type="submit">Сохранить изменения</button><span data-periodic-edit-error role="alert"></span></div>
   </form>` : '';
-  body.innerHTML = `<div class="work-inspector-grid"><section class="inspector-section"><div class="eyebrow">Периодическая задача</div><h2>${esc(task.title)}</h2>${summary}<p>${esc(task.expected_result || task.description || '')}</p>${edit}${canControlPeriodic(task) && !workState.peopleReady ? '<p role="alert">Список сотрудников недоступен. Выполнение задачи доступно. <button type="button" class="text-button" data-work-open-retry>Повторить</button></p>' : ''}${periodicHistory(task)}</section></div>`;
-  inspector.classList.remove('hidden'); q('#sheet-backdrop')?.classList.remove('hidden');
+  openWorkInspector(task.title, 'Периодическая задача',
+    `<div class="work-inspector-grid"><section class="inspector-section" data-periodic-card="${esc(task.id)}">${summary}<p>${esc(task.expected_result || task.description || '')}</p>${edit}${canControlPeriodic(task) && !workState.peopleReady ? '<p role="alert">Список сотрудников недоступен. Выполнение задачи доступно. <button type="button" class="text-button" data-work-open-retry>Повторить</button></p>' : ''}${periodicHistory(task)}</section></div>`);
+  renderPeriodicAction(q('#ux-inspector-body [data-periodic-card]'), task);
 }
 
 document.addEventListener('click', (event) => {
-  if (event.target.closest('#ux-inspector-close,#sheet-backdrop') || event.target.closest('[data-view]')) workState.openSequence += 1;
+  if (event.target.closest('#ux-inspector-close,#sheet-backdrop,[data-calendar-item],.document-open,[data-plan-fact-kind="assignment"]') || event.target.closest('[data-view]')) workState.openSequence += 1;
   const workButton = event.target.closest('[data-view="work"]');
   if (workButton) { event.preventDefault(); event.stopPropagation(); openWorkView(); }
   if (event.target.closest('[data-work-search-retry]')) loadWork();
@@ -504,16 +490,18 @@ document.addEventListener('submit', async (event) => {
     try {
       const form = new FormData(progressForm);
       const status = button.dataset.nextStatus;
-      const progress = status === 'completed' ? 100 : Math.max(0, Math.min(99, Number(form.get('progress') || 0)));
+      const progress = status === 'completed' ? 100 : Number(form.get('progress'));
+      const progressPercent = status === 'open' && progress === 100 ? null : progress;
       await workApi(`/api/assignments/${encodeURIComponent(article.dataset.assignmentId)}/progress`, {
         method:'POST', headers:{'content-type':'application/json'},
-        body:JSON.stringify({ actorPersonId:workState.currentPersonId, status, progress, note:String(form.get('note') || '').trim() || null })
+        body:JSON.stringify({ actorPersonId:workState.currentPersonId, status, progressPercent, note:String(form.get('note') || '').trim() || null })
       });
+      window.dispatchEvent(new CustomEvent('kafedra:work-updated'));
+      if (!article.isConnected || article.closest('.hidden')) return;
       await showDirective(article.dataset.directiveId, {
         assignmentId:article.dataset.assignmentId,
         message:status === 'completed' ? 'Задача выполнена. Подтверждение не требуется.' : 'Задача вернута в работу.'
       });
-      await loadWork();
     } catch (exception) {
       if (error) error.textContent = exception.message;
       if (button) button.disabled = false;
@@ -548,8 +536,8 @@ document.addEventListener('submit', async (event) => {
       await workApi(`/api/periodic-tasks/${encodeURIComponent(periodicEdit.dataset.periodicId)}`, {
         method:'PATCH', headers:{'content-type':'application/json'}, body:JSON.stringify(body)
       });
-      await showPeriodicTask(periodicEdit.dataset.periodicId);
-      await loadWork();
+      window.dispatchEvent(new CustomEvent('kafedra:work-updated'));
+      if (periodicEdit.isConnected && !periodicEdit.closest('.hidden')) await showPeriodicTask(periodicEdit.dataset.periodicId);
     } catch (exception) {
       if (error) error.textContent = exception.message;
     }
@@ -629,5 +617,9 @@ window.addEventListener('kafedra-auth-changed', event => {
 
 document.addEventListener('keydown', event => { if (event.key === 'Escape') workState.openSequence += 1; });
 
+window.kafedraOpenPeriodicTask = showPeriodicTask;
+window.addEventListener('kafedra:work-updated', () => {
+  if (q('[data-view-panel="work"].active')) loadWork();
+});
 window.loadWork = loadWork;
 ensureWorkUi();

@@ -10,6 +10,8 @@ import { search } from '../../../packages/storage/src/search.mjs';
 import { listTemplates, getTemplateSource, previewTemplate, createTemplate } from '../../../packages/templates/src/service.mjs';
 import { getTemplateDraft, saveTemplateDraft, deleteTemplateDraft } from '../../../packages/templates/src/drafts.mjs';
 import { listReviewItems, resolveReviewItem } from '../../../packages/storage/src/reviews.mjs';
+import { assertPlanItemAccess } from '../../../packages/plans/src/access.mjs';
+import { canTransitionPeriodicTask } from './periodic-task-completion-router.mjs';
 import { listCalendarItems, getCalendarItem, listTasks, listNotifications } from '../../../packages/calendar/src/service.mjs';
 import {
   listDirectives, getDirective, listAssignments, addAssignmentProgress,
@@ -105,6 +107,9 @@ function sourceDocumentForCalendar(database, workspaceId, item) {
 
 function assertCalendarMutation(database, workspaceId, context, item) {
   if (!item) throw new AppError('calendar_item_not_found', 'Событие или задача не найдены.', 404);
+  if (item.source_kind === 'plan_item') {
+    return assertPlanItemAccess(database, workspaceId, context, item.source_id, 'edit');
+  }
   if (item.source_kind === 'assignment') {
     return assertAssignmentAccess(database, workspaceId, context, item.source_id, 'edit');
   }
@@ -113,14 +118,13 @@ function assertCalendarMutation(database, workspaceId, context, item) {
   }
   const documentId = sourceDocumentForCalendar(database, workspaceId, item);
   if (documentId) return documentAccess(database, workspaceId, context, documentId, 'edit');
-  if (item.source_kind === 'periodic_task') {
+  if (['periodic_task', 'periodic_task_plan'].includes(item.source_kind)) {
     const task = database.get(`
       SELECT owner_person_id, manager_person_id FROM periodic_tasks
       WHERE workspace_id = ? AND id = ?
     `, workspaceId, item.source_id);
     if (!task) throw new AppError('calendar_item_not_found', 'Событие или задача не найдены.', 404);
-    if (!context.enabled || context.role === 'admin') return true;
-    if ([task.owner_person_id, task.manager_person_id].includes(context.personId)) return true;
+    if (canTransitionPeriodicTask(database, workspaceId, context, task)) return true;
     throw new AppError('calendar_access_forbidden', 'Нет доступа к этой задаче.', 403);
   }
   return true;
@@ -572,7 +576,7 @@ export function createAccessRouter({ database, config, logger }) {
       if (!review) throw new AppError('review_item_not_found', 'Пункт проверки не найден или уже закрыт.', 404);
       if (!canReadSearchResult(database, workspace.id, context, review)) throw new AppError('object_access_forbidden', 'Нет доступа к этому объекту.', 403);
       const body = await readJson(request);
-      const resolved = resolveReviewItem(database, workspace.id, review.id, body);
+      const resolved = resolveReviewItem(database, workspace.id, review.id, body, context.personId);
       if (!resolved) throw new AppError('review_item_not_found', 'Пункт проверки не найден или уже закрыт.', 404);
       return sendJson(response, 200, { status: 'resolved' });
     }

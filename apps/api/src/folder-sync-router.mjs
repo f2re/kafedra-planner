@@ -68,7 +68,7 @@ export function createFolderSyncRouter({ database, config, logger }) {
           results.push({ folderId: folder.id, ok: false, error: err.message });
         }
       }
-      sendJson(response, 200, { ok: true, results });
+      sendJson(response, 200, { ok: results.every(result => result.ok), results });
       return true;
     }
 

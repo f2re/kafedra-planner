@@ -1,3 +1,4 @@
+import { uploadSource, readUpload } from './upload-feedback.js';
 import {
   ACTIONS,
   ACTION_GROUPS,
@@ -504,7 +505,8 @@ async function clickDatasetValue(id, timeout = 4500) {
 
 async function openExactRoute(route) {
   if (!route?.id) return false;
-  if (route.kind === 'academic_performance' && window.kafedraAcademicPerformance?.openDocument) {
+  if (route.kind === 'academic_performance') {
+    if (!window.kafedraAcademicPerformance) await import('./academic-performance-next.js');
     closeCenter({ restoreFocus: false });
     await window.kafedraAcademicPerformance.openDocument(route.id, route.name);
     return true;
@@ -529,9 +531,9 @@ async function openExactRoute(route) {
     return clickDatasetValue(route.id);
   }
   if (route.kind === 'directive') {
-    if (await callGlobal(['kafedraOpenDirective', 'kafedraOpenWorkItem', 'kafedraOpenDirectiveArchive'], route.id)) return true;
-    await openFirstExistingView(['work']);
-    return clickDatasetValue(route.id);
+    // Restored batch rows can be clicked before the archive module has initialized.
+    if (!window.kafedraOpenDirectiveArchive) await import('./directive-archive-next.js');
+    return callGlobal(['kafedraOpenDirectiveArchive'], route.id);
   }
   if (route.kind === 'science') {
     if (await callGlobal(['kafedraOpenScientificItem', 'kafedraOpenScienceItem'], route.id)) return true;
@@ -539,7 +541,30 @@ async function openExactRoute(route) {
     return clickDatasetValue(route.id);
   }
   if (route.kind === 'review') {
-    return Boolean(await openFirstExistingView(['review']));
+    const controller = new AbortController();
+    const { signal } = controller;
+    const rendered = new Promise(resolve => {
+      window.addEventListener('kafedra:review-loaded', resolve, { signal, once: true });
+      signal.addEventListener('abort', resolve, { once: true });
+    });
+    const cancel = () => controller.abort();
+    document.addEventListener('pointerdown', cancel, { signal, capture: true });
+    document.addEventListener('keydown', cancel, { signal, capture: true });
+    try {
+      if (!await openFirstExistingView(['review'])) return false;
+      await Promise.race([rendered, delay(5000)]);
+      if (signal.aborted || !$('[data-view-panel="review"].active')) return true;
+      const target = $$('[data-review-document]').find(card => card.dataset.reviewDocument === route.id && visible(card));
+      if (target) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'center' });
+        return true;
+      }
+      // A resolved or filtered question must never jump to another document's review.
+      return openExactRoute({ kind: 'document', id: route.id });
+    } finally {
+      cancel();
+    }
   }
   if (await callGlobal(['kafedraOpenDocument'], route.id)) return true;
   await openFirstExistingView(['documents']);
@@ -562,27 +587,15 @@ async function uploadFile(file) {
   const origin = currentView();
   const token = ++state.uploadToken;
   setStatus(`Сохраняем «${file.name}»…`);
-  const response = await fetch('/api/documents', {
-    method: 'POST',
-    headers: {
-      'content-type': file.type || 'application/octet-stream',
-      'x-file-name': encodeURIComponent(file.name),
-      'x-document-type': state.uploadRequestedType || 'auto',
-      'idempotency-key': `action-center:${state.uploadRequestedType}:${file.name}:${file.size}:${file.lastModified}`
-    },
-    body: file
-  });
-  const accepted = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(accepted?.error?.message || `Не удалось сохранить файл: HTTP ${response.status}`);
+  const accepted = await uploadSource(file, state.uploadRequestedType || 'auto');
+  if (token !== state.uploadToken || currentView() !== origin) return;
   await recordAction(state.uploadActionId);
   setStatus('Документ сохранён. Определяем назначение…');
 
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline && token === state.uploadToken) {
-    const currentResponse = await fetch(`/api/documents/${encodeURIComponent(accepted.documentId)}`);
-    const document = await currentResponse.json().catch(() => ({}));
+    const document = await readUpload(accepted.documentId);
     if (token !== state.uploadToken || currentView() !== origin) return;
-    if (!currentResponse.ok) throw new Error(document?.error?.message || 'Не удалось получить состояние документа.');
     if (terminalDocumentStatuses.has(document.processing_status)) {
       if (document.processing_status === 'failed') {
         setStatus('Исходный файл сохранён, но автоматическая обработка завершилась ошибкой. Открываем документ.', 'error');
@@ -709,4 +722,5 @@ dropzone?.addEventListener('keydown', (event) => {
 
 window.kafedraOpenActionCenter = openCenter;
 window.kafedraOpenExactRoute = openExactRoute;
+window.kafedraOpenUploadResult = routeDocument;
 window.dispatchEvent(new CustomEvent('kafedra:action-center-ready'));

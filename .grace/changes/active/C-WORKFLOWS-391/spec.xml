@@ -1,0 +1,23 @@
+<GraceChangeSpec graceVersion="4.0" status="approved">
+  <C-WORKFLOWS-391>
+    <Summary>Issue #391. Safe review and completion, reliable intake and version-bound circulation sheets. Base main 3fd608fa4e99831c7b3a00798661f3add9fac0ab.</Summary>
+    <Problem>Generic actions create fictitious facts, calendar and tasks diverge, dispatch documents lack controlled acknowledgement and print output.</Problem>
+    <Goals><Goal>Preserve sources and manual edits. Use domain commands, actionable partial success, deterministic intake and version-aware issuance.</Goal></Goals>
+    <Constraints><Constraint>Offline without LLM. Append schema 039 only. No shared PIN signatures. Bind personal acknowledgement to the authenticated person and exact source, enforce object access.</Constraint></Constraints>
+    <NonGoals><NonGoal>Release, changing historic evidence or automatically signing for staff.</NonGoal></NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>Generic review cannot create meetings. Agenda proposals remain drafts. Calendar transitions synchronize projections. Manual sync does not run unattended. Science exports reflect current rows.</Criterion>
+      <Criterion>Recognize circulation requirements and dates, list eligible recipients, allow paper output and authenticated personal confirmation with access isolation. Repeating a request preserves history.</Criterion>
+      <Criterion>Migration, repeat, SQLite integrity, backup, restore and failure rollback are covered. Re-run targeted tests for UI and API including roles and partial failure.</Criterion>
+      <Criterion>Archive each completed base contract with its individual status and integrity checks, preserving command text after XML escaping. Validate a single new active scope.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-API /><M-WORKER /><M-DATABASE /><M-BACKUP /></AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>npm run check</ExpectedCommand>
+      <ExpectedCommand>npm run docs:check</ExpectedCommand>
+      <ExpectedCommand>npm test</ExpectedCommand>
+      <ExpectedCommand>npm run smoke</ExpectedCommand>
+      <ExpectedEvidence>Unit, migration/recovery, API/ACL, and targeted desktop/mobile Playwright checks.</ExpectedEvidence>
+    </VerificationIntent>
+  </C-WORKFLOWS-391>
+</GraceChangeSpec>

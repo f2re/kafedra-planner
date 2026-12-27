@@ -63,8 +63,7 @@ test('центр имеет стабильную структуру, работ�
   const explicitDate = await dayAction.getAttribute('data-new-on-date');
   expect(explicitDate).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
   await dayAction.click();
-  await expect(center).toBeVisible();
-  await center.locator('[data-action-id="calendar.event"]').first().click();
+  await expect(center).toBeHidden();
   await expect(page.locator('#event-sheet')).toBeVisible();
   await expect(page.locator('#event-date')).toHaveValue(explicitDate);
 });

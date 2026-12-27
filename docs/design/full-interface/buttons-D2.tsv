@@ -89,14 +89,14 @@ UI-c802f14261	public/plan-collection.js:346:249	renderMembers / callback@342	К�
 UI-a210ef7452	public/plan-collection.js:526:1033	renderTemplateReview	Сохранить образец	C01	запланировано
 UI-4300e2bd16	public/plan-collection.js:526:1129	renderTemplateReview	Закрыть	C01	запланировано
 UI-b47d24dc79	public/plan-collection.js:569:96	uploadTemplate	Повторить настройку	C01	запланировано
-UI-deca753b27	public/plan-fact-next.js:51:60	ensurePlanFactUi	◫ План / факт	C01	запланировано
-UI-183df22e6f	public/plan-fact-next.js:52:61	ensurePlanFactUi	◫ План / факт	C01	запланировано
-UI-413efa3f7c	public/plan-fact-next.js:56:150	ensurePlanFactUi	Пересчитать	C01	запланировано
-UI-ac4d7d8471	public/plan-fact-next.js:131:13	renderPlanFact / callback@127	{dynamic} {dynamic} {dynamic} {dynamic} Показатели: {dynamic}/{dynamic} · {dynamic} {dynamic}% {dynamic}	C01	запланировано
-UI-c3a2011f40	public/plan-fact-next.js:179:300	outcomeHtml	Открыть отчёт	C01	запланировано
-UI-fcaa1791a4	public/plan-fact-next.js:195:32	showPlanFact	Открыть основание	C01	запланировано
-UI-9c0f154e95	public/plan-fact-next.js:212:356	refreshPersonalNotifications / callback@212	Прочитано	C01	запланировано
-UI-87636121a1	public/plan-fact-next.js:212:494	refreshPersonalNotifications / callback@212	Скрыть	C01	запланировано
+UI-17da613280	public/plan-fact-next.js:53:60	ensurePlanFactUi	◫ План / факт	C01	запланировано
+UI-996912c787	public/plan-fact-next.js:54:61	ensurePlanFactUi	◫ План / факт	C01	запланировано
+UI-1731ae8edb	public/plan-fact-next.js:58:150	ensurePlanFactUi	Пересчитать	C01	запланировано
+UI-d7599e83d4	public/plan-fact-next.js:134:13	renderPlanFact / callback@130	{dynamic} {dynamic} {dynamic} {dynamic} Показатели: {dynamic}/{dynamic} · {dynamic} {dynamic}% {dynamic}	C01	запланировано
+UI-0aa3bd7259	public/plan-fact-next.js:201:300	outcomeHtml	Открыть отчёт	C01	запланировано
+UI-3b38d781d3	public/plan-fact-next.js:220:32	showPlanFact	Открыть основание	C01	запланировано
+UI-50be9e01ee	public/plan-fact-next.js:235:356	refreshPersonalNotifications / callback@235	Прочитано	C01	запланировано
+UI-ef4ef130ea	public/plan-fact-next.js:235:494	refreshPersonalNotifications / callback@235	Скрыть	C01	запланировано
 UI-07030b7cd3	public/plan-fact-tools.js:90:7	ensureToolUi	Сохранить вид	C01	запланировано
 UI-7efe2e35f2	public/plan-fact-tools.js:91:7	ensureToolUi	Удалить	C02	запланировано
 UI-e4e774d902	public/plan-fact-tools.js:93:7	ensureToolUi	CSV	C01	запланировано
@@ -135,26 +135,26 @@ UI-7c8b09751d	public/plans-next.js:134:13	ensurePlansUi	Сформировать
 UI-3440c6ed33	public/plans-next.js:157:11	ensurePlansUi	Сбросить	C01	запланировано
 UI-b0722245e1	public/plans-next.js:174:104	ensurePlansUi	Отменить	C01	запланировано
 UI-123631a084	public/plans-next.js:237:34	renderPlanList / callback@236	{dynamic} {dynamic} {dynamic} {dynamic} из {dynamic} со сроком	C01	запланировано
-UI-68478bf8ad	public/plans-next.js:299:37	renderPlanDetail	Сделать образцом	C01	запланировано
-UI-c8b34d499e	public/plans-next.js:300:27	renderPlanDetail	Сформировать новый	C01	запланировано
-UI-92dd33a26f	public/plans-next.js:320:37	renderPlanDetail / callback@313	Исправить	C01	запланировано
-UI-ad84afca19	public/plans-next.js:321:46	renderPlanDetail / callback@313	Фрагмент	C01	запланировано
-UI-9259020ee8	public/plans-next.js:322:60	renderPlanDetail / callback@313	Это не для нас	C01	запланировано
-UI-106b11edd9	public/plans-next.js:323:58	renderPlanDetail / callback@313	Открыть задачу	C01	запланировано
-UI-0affd11fa0	public/plans-next.js:372:127	openItemEditor	×	C01	запланировано
-UI-7362ab62a2	public/plans-next.js:388:40	openItemEditor	Отмена	C01	запланировано
-UI-fb06a84f51	public/plans-next.js:388:119	openItemEditor	Сохранить	C01	запланировано
-UI-96a3ae6573	public/plans-next.js:429:58	renderPlanUploads / callback@427	Открыть план	C01	запланировано
-UI-de0022c4fd	public/plans-next.js:431:28	renderPlanUploads / callback@427	Управление файлом	C01	запланировано
-UI-6d7667d3ba	public/plans-next.js:432:70	renderPlanUploads / callback@427	Убрать из списка	C01	запланировано
-UI-a236f4e492	public/plans-next.js:433:92	renderPlanUploads / callback@427	{dynamic}	C01	запланировано
-UI-b30a2f5f3b	public/plans-next.js:536:132	openTemplateReview	×	C01	запланировано
-UI-671bf457d8	public/plans-next.js:546:40	openTemplateReview	Отмена	C01	запланировано
-UI-4262255ba1	public/plans-next.js:546:119	openTemplateReview	Сохранить образец	C01	запланировано
-UI-ef6b95f2b4	public/plans-next.js:617:7	renderGenerationRows / callback@610	Удалить строку	C02	запланировано
-UI-4e782b28ad	public/plans-next.js:630:135	openGeneration	×	C01	запланировано
-UI-4508c0f541	public/plans-next.js:639:68	openGeneration	Добавить строку	C01	запланировано
-UI-f726e77fdf	public/plans-next.js:643:40	openGeneration	Отмена	C01	запланировано
-UI-d5a7a3332f	public/plans-next.js:643:119	openGeneration	Сформировать DOCX	C01	запланировано
-UI-6d8431bc20	public/plans-next.js:738:16	patchPlanCalendarInspector	Фрагмент в документе	C01	запланировано
-UI-e0b0adf230	public/plans-next.js:739:5	patchPlanCalendarInspector	Открыть план	C01	запланировано
+UI-9036b5c20e	public/plans-next.js:305:37	renderPlanDetail	Сделать образцом	C01	запланировано
+UI-65a4922751	public/plans-next.js:306:27	renderPlanDetail	Сформировать новый	C01	запланировано
+UI-81e49d3a77	public/plans-next.js:326:37	renderPlanDetail / callback@319	Исправить	C01	запланировано
+UI-4b1b464313	public/plans-next.js:327:46	renderPlanDetail / callback@319	Фрагмент	C01	запланировано
+UI-9f98565871	public/plans-next.js:328:60	renderPlanDetail / callback@319	Это не для нас	C01	запланировано
+UI-2ebcc14533	public/plans-next.js:329:58	renderPlanDetail / callback@319	Открыть задачу	C01	запланировано
+UI-ee2b92edfc	public/plans-next.js:378:127	openItemEditor	×	C01	запланировано
+UI-606526c414	public/plans-next.js:394:40	openItemEditor	Отмена	C01	запланировано
+UI-09b95b840b	public/plans-next.js:394:119	openItemEditor	Сохранить	C01	запланировано
+UI-1bf4d4b4d7	public/plans-next.js:435:58	renderPlanUploads / callback@433	Открыть план	C01	запланировано
+UI-a6e40551a7	public/plans-next.js:437:28	renderPlanUploads / callback@433	Управление файлом	C01	запланировано
+UI-8fb9e21a98	public/plans-next.js:438:70	renderPlanUploads / callback@433	Убрать из списка	C01	запланировано
+UI-0a583dd0f1	public/plans-next.js:439:92	renderPlanUploads / callback@433	{dynamic}	C01	запланировано
+UI-5d972592ab	public/plans-next.js:542:132	openTemplateReview	×	C01	запланировано
+UI-ca73e89017	public/plans-next.js:552:40	openTemplateReview	Отмена	C01	запланировано
+UI-ccdab7c74e	public/plans-next.js:552:119	openTemplateReview	Сохранить образец	C01	запланировано
+UI-dbabf44945	public/plans-next.js:627:7	renderGenerationRows / callback@619	Удалить строку	C02	запланировано
+UI-aa9f763f62	public/plans-next.js:640:135	openGeneration	×	C01	запланировано
+UI-4912b245af	public/plans-next.js:649:68	openGeneration	Добавить строку	C01	запланировано
+UI-b940c4712f	public/plans-next.js:653:40	openGeneration	Отмена	C01	запланировано
+UI-9a9ec4e185	public/plans-next.js:653:119	openGeneration	Сформировать DOCX	C01	запланировано
+UI-484dace4cf	public/plans-next.js:755:16	patchPlanCalendarInspector	Фрагмент в документе	C01	запланировано
+UI-1e4172bca6	public/plans-next.js:756:5	patchPlanCalendarInspector	Открыть план	C01	запланировано

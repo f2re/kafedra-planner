@@ -282,3 +282,10 @@ test('validateAssistantResult handles compliance-check as friendly suggestions w
   // Backward compatibility check
   assert.equal(res.checks.length, 2);
 });
+
+test('Оценка подсказки берётся только из ответа модели, включая явный ноль', () => {
+  for (const confidence of [undefined, null, '0.95', -1, 1.5]) {
+    assert.equal(validateAssistantResult('field-extract', { value: '12', confidence }).confidence, null);
+  }
+  assert.equal(validateAssistantResult('field-extract', { value: '12', confidence: 0 }).confidence, 0);
+});

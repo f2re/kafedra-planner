@@ -217,7 +217,7 @@ function latestProgress(database, assignmentId) {
   const update = database.get(`
     SELECT progress_percent, id, created_at FROM assignment_updates
     WHERE assignment_id = ? AND progress_percent IS NOT NULL
-    ORDER BY created_at DESC LIMIT 1
+    ORDER BY created_at DESC, rowid DESC LIMIT 1
   `, assignmentId);
   return update || null;
 }

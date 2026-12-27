@@ -228,8 +228,7 @@ async function templateSource(database, workspaceId, templateDocumentId) {
   return source;
 }
 
-async function createDocx(database, workspaceId, title, filters, data, templateDocumentId, path) {
-  const source = await templateSource(database, workspaceId, templateDocumentId);
+async function createDocx(title, filters, data, source, path) {
   if (!source) {
     await writeZipArchive(path, {
       '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
@@ -284,10 +283,14 @@ export async function generateScienceReport(database, workspaceId, input = {}, c
   const filters = input.filters || {};
   const data = scienceReportData(database, workspaceId, filters, input.fields || DEFAULT_FIELDS);
   const template = input.templateDocumentId ? await templateSource(database, workspaceId, input.templateDocumentId) : null;
-  const idempotencyKey = text(input.idempotencyKey, 200);
-  if (!idempotencyKey) fail('science_report_idempotency_required');
+  const key = text(input.idempotencyKey, 300);
+  if (!key) fail('science_report_idempotency_required');
   const normalized = { title, format, filters, fields: data.fields, templateDocumentId: template?.document_id || null };
   const now = new Date().toISOString();
+  // A retry of the same snapshot must resolve to the same file, including
+  // when the client returns the previously issued key.
+  const snapshot = requestHash({ rows: data.rows, version: template?.version_id || null, actorPersonId });
+  const idempotencyKey = key.replace(/:v1:[a-f0-9]{64}$/u, '').slice(0, 200) + ':v1:' + snapshot;
   const reserved = reserve(database, workspaceId, {
     idempotencyKey, requestHash: requestHash(normalized), title, format, filters,
     fields: data.fields, templateVersionId: template?.version_id || null
@@ -299,7 +302,7 @@ export async function generateScienceReport(database, workspaceId, input = {}, c
     await mkdir(config.tempDir, { recursive: true });
     await rm(tempPath, { force: true });
     if (format === 'csv') await writeFile(tempPath, csvContent(data), 'utf8');
-    else await createDocx(database, workspaceId, title, filters, data, template?.document_id || null, tempPath);
+    else await createDocx(title, filters, data, template, tempPath);
     const mediaType = format === 'csv' ? 'text/csv; charset=utf-8' : DOCX_MEDIA;
     const blob = await storeGeneratedFile(tempPath, { blobDir: config.blobDir, mediaType });
     const registered = registerDocument(database, {

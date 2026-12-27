@@ -20,7 +20,9 @@ import { buildDocumentSemanticGraph, searchAllDocumentEntities } from '../../../
 import { searchFaceted, sourceMeta } from '../../../packages/storage/src/faceted-search.mjs';
 import { ensureSearchIndexUpToDate, sanitizeSearchQuery, extractSubstantiveQuery, rebuildSearchIndex } from '../../../packages/storage/src/search.mjs';
 import { canReadSearchResult } from '../../../packages/access-control/src/service.mjs';
-import { listReviewItems, resolveReviewItem } from '../../../packages/storage/src/reviews.mjs';
+import { requireRole } from '../../../packages/auth/src/policy.mjs';
+import { listReviewItems, meetingReviewField, resolveReviewItem } from '../../../packages/storage/src/reviews.mjs';
+import { activePlanSql, visibleItemSql } from '../../../packages/plans/src/visibility.mjs';
 import { STANDARD_AGENDA_TOPICS } from '../../../packages/protocols/src/meeting-agenda.mjs';
 import { readJson, sendJson } from './http-utils.mjs';
 
@@ -55,45 +57,26 @@ function canReadResult(database, workspaceId, context, item) {
   return canReadSearchResult(database, workspaceId, context, item);
 }
 
-async function resolveSingleReviewSuggestion(database, engine, workspaceId, reviewId, customText = '') {
-  const review = database.get('SELECT * FROM review_items WHERE workspace_id = ? AND id = ?', workspaceId, reviewId);
-  if (!review || review.source_kind === 'assignment' || review.issue_code?.startsWith('directive_')) return null;
+function readableReview(database, workspaceId, reviewId, context) {
+  const review = database.get("SELECT * FROM review_items WHERE workspace_id = ? AND id = ? AND status = 'open'", workspaceId, reviewId);
+  if (!review || (context?.enabled && !canReadSearchResult(database, workspaceId, context, review))) return null;
+  return review;
+}
 
-  let sourceText = '';
-  if (review.source_kind === 'document_version') {
-    const dv = database.get('SELECT extracted_text FROM document_versions WHERE id = ?', review.source_id);
-    sourceText = dv?.extracted_text || '';
-  } else if (review.source_kind === 'meeting') {
-    const m = database.get('SELECT source_document_version_id FROM meetings WHERE id = ?', review.source_id);
-    if (m?.source_document_version_id) {
-      const dv = database.get('SELECT extracted_text FROM document_versions WHERE id = ?', m.source_document_version_id);
-      sourceText = dv?.extracted_text || '';
-    }
-  }
+async function resolveSingleReviewSuggestion(database, engine, workspaceId, reviewId, context) {
+  const review = readableReview(database, workspaceId, reviewId, context);
+  const field = meetingReviewField(review?.issue_code);
+  if (!field || !['document_version', 'meeting'].includes(review.source_kind)) return null;
+  const versionId = review.source_kind === 'document_version' ? review.source_id :
+    database.get('SELECT source_document_version_id FROM meetings WHERE id = ? AND workspace_id = ?', review.source_id, workspaceId)?.source_document_version_id;
+  if (!versionId) return null;
+  const sourceText = database.get(`SELECT v.extracted_text FROM document_versions v JOIN documents d ON v.document_id = d.id
+    WHERE v.id = ? AND d.workspace_id = ? AND d.lifecycle_status = 'active'
+      AND (d.current_version_id IS NULL OR d.current_version_id = v.id)`, versionId, workspaceId)?.extracted_text;
+  if (!sourceText) return null;
 
-  if (!sourceText && customText) {
-    sourceText = String(customText);
-  }
-
-  const issueCode = String(review.issue_code || '');
-  let targetField = 'дата заседания (в формате YYYY-MM-DD)';
-  if (issueCode.includes('date') || issueCode.includes('year')) {
-    targetField = 'дата заседания (в формате YYYY-MM-DD)';
-  } else if (issueCode.includes('number') || issueCode.includes('protocol')) {
-    targetField = 'номер протокола';
-  } else if (issueCode.includes('agenda')) {
-    targetField = 'пункты повестки дня';
-  } else if (issueCode.includes('chairperson') || issueCode.includes('chairman')) {
-    targetField = 'председатель заседания (ФИО)';
-  } else if (issueCode.includes('secretary')) {
-    targetField = 'секретарь заседания (ФИО)';
-  } else if (issueCode.includes('owner') || issueCode.includes('responsible') || issueCode.includes('executor')) {
-    targetField = 'ответственный исполнитель (ФИО)';
-  } else if (issueCode.includes('period')) {
-    targetField = 'учебный период или год';
-  } else if (issueCode.includes('ocr') || issueCode.includes('empty') || issueCode.includes('unreadable')) {
-    targetField = 'номер и дата протокола';
-  }
+  const issueCode = review.issue_code;
+  const targetField = field === 'meetingDate' ? 'дата заседания (в формате YYYY-MM-DD)' : 'номер протокола';
 
   const aiRes = await engine.process({
     task: 'field-extract',
@@ -106,8 +89,8 @@ async function resolveSingleReviewSuggestion(database, engine, workspaceId, revi
     })
   });
 
-  let val = aiRes.result?.value || '';
-  if ((targetField.includes('дата') || issueCode.includes('date') || issueCode.includes('year')) && val && !/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+  let val = String(aiRes.result?.value || '').trim();
+  if (field === 'meetingDate' && val && !/^\d{4}-\d{2}-\d{2}$/.test(val)) {
     const dMatch = val.match(/(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
     if (dMatch) {
       val = `${dMatch[3]}-${dMatch[2].padStart(2, '0')}-${dMatch[1].padStart(2, '0')}`;
@@ -123,11 +106,16 @@ async function resolveSingleReviewSuggestion(database, engine, workspaceId, revi
     }
   }
 
+  const quote = String(aiRes.result?.sourceQuote || '').trim();
+  const quoteMatches = field === 'meetingDate'
+    ? parseHeaderFieldsDeterministic(quote).meetingDate === val
+    : quote.split(/[^\p{L}\p{N}/-]+/u).includes(val);
+  const verifiedQuote = quote && quoteMatches && sourceText.includes(quote) ? quote : null;
   return {
     reviewId,
     issueCode,
     field: targetField,
-    extracted: aiRes.result ? { ...aiRes.result, value: val } : null,
+    extracted: aiRes.result ? { ...aiRes.result, value: val, sourceQuote: verifiedQuote } : null,
     status: aiRes.status,
     durationMs: aiRes.durationMs
   };
@@ -720,13 +708,16 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       return true;
     }
 
+    if (request.auth?.enabled && url.pathname.startsWith('/api/assistant/review-repair')) {
+      requireRole(request.auth, ['admin', 'manager']);
+    }
     // AI-assisted review repair
     if (url.pathname === '/api/assistant/review-repair' && request.method === 'POST') {
       syncEngineConfig();
       const body = await readJson(request);
       const reviewId = String(body.reviewItemId || '').trim();
       const workspace = workspaceOf(database, request);
-      const res = await resolveSingleReviewSuggestion(database, engine, workspace.id, reviewId, body.text);
+      const res = await resolveSingleReviewSuggestion(database, engine, workspace.id, reviewId, request.auth);
       if (!res) {
         throw new AppError('review_not_found', 'Вопрос проверки не найден.', 404);
       }
@@ -742,18 +733,20 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       let ids = Array.isArray(body.reviewItemIds) ? body.reviewItemIds.map(String) : [];
       if (!ids.length) {
         const openReviews = listReviewItems(database, workspace.id, 'open', 20);
-        ids = openReviews.filter(r => !r.directive_id && !r.issue_code?.startsWith('directive_')).map(r => r.id);
+        ids = openReviews.filter(r => r.repairField).map(r => r.id);
       }
 
       const results = [];
       for (const rId of ids.slice(0, 15)) {
         try {
-          const itemRes = await resolveSingleReviewSuggestion(database, engine, workspace.id, rId);
-          if (itemRes) results.push(itemRes);
-        } catch {}
+          const itemRes = await resolveSingleReviewSuggestion(database, engine, workspace.id, rId, request.auth);
+          results.push(itemRes || { reviewId: rId, status: 'unavailable', extracted: null });
+        } catch {
+          results.push({ reviewId: rId, status: 'failed', extracted: null });
+        }
       }
 
-      sendJson(response, 200, { ok: true, count: results.length, results });
+      sendJson(response, 200, { ok: true, count: results.length, results, remaining: Math.max(0, ids.length - results.length) });
       return true;
     }
 
@@ -821,6 +814,9 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       let meeting = null;
       if (meetingId) {
         meeting = database.get('SELECT * FROM meetings WHERE workspace_id = ? AND id = ?', workspace.id, meetingId);
+        if (request.auth?.enabled && !canReadSearchResult(database, workspace.id, request.auth, { source_kind: 'meeting', source_id: meetingId })) {
+          throw new AppError('meeting_unavailable', 'Заседание недоступно.', 403);
+        }
         if (meeting?.meeting_date) {
           const parts = meeting.meeting_date.split('-');
           year = Number(parts[0]) || year;
@@ -831,19 +827,22 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       if (!month) month = new Date().getMonth() + 1;
 
       const planItems = database.all(`
-        SELECT pi.id, pi.title, pi.item_no, pi.responsible_raw, p.title AS plan_title
+        SELECT pi.id, pi.title, p.source_document_version_id
         FROM plan_items pi JOIN plans p ON p.id = pi.plan_id
-        WHERE p.workspace_id = ?
+        WHERE p.workspace_id = ? AND ${activePlanSql} AND ${visibleItemSql} AND pi.status <> 'cancelled'
+        ORDER BY COALESCE(pi.due_date, pi.starts_at, '9999-12-31'), pi.id
         LIMIT 15
-      `, workspace.id);
+      `, workspace.id).filter(row => !request.auth?.enabled || !row.source_document_version_id ||
+        canReadSearchResult(database, workspace.id, request.auth, { source_kind: 'document_version', source_id: row.source_document_version_id }));
 
       const recentDecisions = database.all(`
         SELECT d.id, d.text, d.responsible_raw, d.due_date, ai.title AS agenda_title
         FROM decisions d JOIN agenda_items ai ON ai.id = d.agenda_item_id
         JOIN meetings m ON m.id = ai.meeting_id
-        WHERE m.workspace_id = ?
+        WHERE m.workspace_id = ? AND d.status = 'confirmed'
         ORDER BY d.created_at DESC LIMIT 10
-      `, workspace.id);
+      `, workspace.id).filter(row => !request.auth?.enabled ||
+        canReadSearchResult(database, workspace.id, request.auth, { source_kind: 'decision', source_id: row.id }));
 
       const contextLines = [
         `Заседание кафедры: месяц ${month}, год ${year}.`,
@@ -872,7 +871,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
             sendJson(response, 200, {
               ok: true,
               status: 'completed',
-              topics: aiRes.result.topics,
+              topics: aiRes.result.topics.map(topic => ({ ...topic, proposal: true })),
               explanation: aiRes.result.explanation,
               prompt: aiRes.prompt,
               rawResponse: aiRes.rawResponse,
@@ -932,7 +931,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       sendJson(response, 200, {
         ok: true,
         status: 'fallback',
-        topics: fallbackTopics,
+        topics: fallbackTopics.map(topic => ({ ...topic, proposal: true })),
         explanation: `Повестка заседания сформирована на ${month}.${year} на основе плана кафедры и календарного цикла.`
       });
       return true;
@@ -945,16 +944,24 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       const resolutions = Array.isArray(body.resolutions)
         ? body.resolutions
         : (Array.isArray(body.items) ? body.items : []);
-      let resolvedCount = 0;
-      for (const res of resolutions) {
-        if (!res.reviewId || typeof res.appliedValue !== 'string') continue;
-        const ok = resolveReviewItem(database, workspace.id, res.reviewId, {
-          appliedValue: res.appliedValue,
-          resolvedVia: 'ai_assistant_bulk'
-        });
-        if (ok) resolvedCount++;
-      }
-      sendJson(response, 200, { ok: true, resolvedCount });
+      const results = resolutions.map(entry => {
+        const reviewId = typeof entry?.reviewId === 'string' ? entry.reviewId : '';
+        try {
+          if (!readableReview(database, workspace.id, reviewId, request.auth)) {
+            throw new AppError('review_unavailable', 'Вопрос уже закрыт или недоступен.', 409);
+          }
+          const ok = resolveReviewItem(database, workspace.id, reviewId, {
+            action: 'applied', appliedValue: entry.appliedValue, resolvedVia: 'ai_assistant_bulk'
+          }, request.auth?.personId);
+          return { reviewId, ok };
+        } catch (error) {
+          return error instanceof AppError
+            ? { reviewId, ok: false, code: error.code, message: error.message }
+            : { reviewId, ok: false, code: 'save_failed', message: 'Не удалось сохранить изменение.' };
+        }
+      });
+      const resolvedCount = results.filter(row => row.ok).length;
+      sendJson(response, 200, { ok: resolvedCount === results.length, resolvedCount, results });
       return true;
     }
 

@@ -243,6 +243,12 @@ function renderPlanList() {
   `).join('') : '<div class="empty-state">Планов по этим условиям нет.</div>';
 }
 
+window.addEventListener('kafedra:work-updated', () => {
+  if (plansState.selectedPlanId && $p('[data-view-panel="plans"].active')) {
+    loadPlanDetail(plansState.selectedPlanId).catch(error => showPlanNotice(error.message));
+  }
+});
+
 async function loadPlanDetail(planId, relevanceView) {
   const revision = ++detailRevision;
   const query = queryString();
@@ -579,7 +585,9 @@ function shiftIso(value, delta) {
   if (!value || !delta) return value || '';
   const match = String(value).match(/^(20\d{2})-(\d{2})-(\d{2})$/);
   if (!match) return value;
-  return `${Number(match[1]) + delta}-${match[2]}-${match[3]}`;
+  const year = Number(match[1]) + delta;
+  const day = Math.min(Number(match[3]), new Date(year, Number(match[2]), 0).getDate());
+  return `${year}-${match[2]}-${String(day).padStart(2, '0')}`;
 }
 
 function nextPeriod(plan) {
@@ -593,6 +601,7 @@ function generationRows(plan, targetKey) {
   if (!Number.isInteger(targetStart)) targetStart = Number(plan.year_start || 0);
   const delta = targetStart && plan.year_start ? targetStart - Number(plan.year_start) : 0;
   return plan.items.map((item, index) => ({
+    sourceIndex: index, editedDates: new Set(),
     itemNo: item.item_no || String(index + 1),
     title: item.title,
     startsAt: shiftIso(item.starts_at, delta),
@@ -610,8 +619,9 @@ function renderGenerationRows() {
   target.innerHTML = plansState.generation.rows.map((item, index) => `
     <div class="generation-row" data-generation-row="${index}">
       <input class="generation-number" name="number" value="${esc(item.itemNo)}" aria-label="Номер">
-      <input class="generation-title" name="title" value="${esc(item.title)}" aria-label="Мероприятие">
-      <input name="startsAt" type="date" value="${esc(item.startsAt || '')}" aria-label="Дата">
+      <input class="generation-title" name="title" value="${esc(item.title)}" aria-label="Мероприятие" required>
+      <input name="startsAt" type="date" value="${esc(item.startsAt || '')}" aria-label="Начало">
+      <input name="endsAt" type="date" value="${esc(item.endsAt || '')}" aria-label="Окончание">
       <input name="dueDate" type="date" value="${esc(item.dueDate || '')}" aria-label="Контрольный срок">
       <input name="responsibleRaw" value="${esc(item.responsibleRaw || '')}" aria-label="Ответственный">
       <button class="icon-button generation-remove" type="button" data-generation-remove="${index}" aria-label="Удалить строку">×</button>
@@ -637,9 +647,9 @@ async function openGeneration() {
       </div>
       <label class="field"><span>Название документа</span><input name="title" value="${esc(`${kindFullLabel(plan.plan_kind)} ${targetKey}`)}"></label>
       <div class="generation-toolbar"><strong>Пункты плана</strong><button class="secondary-button" type="button" data-generation-add>Добавить строку</button></div>
-      <div class="generation-head"><span>№</span><span>Мероприятие</span><span>Дата</span><span>Контроль</span><span>Ответственный</span><span></span></div>
+      <div class="generation-head"><span>№</span><span>Мероприятие</span><span>Начало</span><span>Окончание</span><span>Контроль</span><span>Ответственный</span><span></span></div>
       <div id="plan-generation-rows" class="generation-rows"></div>
-      <p class="plans-helper">Даты перенесены на следующий период автоматически. Проверьте их перед формированием.</p>
+      <p class="plans-helper">При смене периода пересчитываются только исходные даты. 29 февраля в обычном году переносится на 28 февраля.</p>
       <div class="plans-modal-actions"><button class="secondary-button" type="button" data-plans-close>Отмена</button><button class="primary-button" type="submit">Сформировать DOCX</button></div>
     </form>
   `);
@@ -651,11 +661,12 @@ function collectGenerationRows() {
     itemNo: $p('[name="number"]', row).value.trim() || String(index + 1),
     title: $p('[name="title"]', row).value.trim(),
     startsAt: $p('[name="startsAt"]', row).value || null,
+    endsAt: $p('[name="endsAt"]', row).value || null,
     dueDate: $p('[name="dueDate"]', row).value || null,
     responsibleRaw: $p('[name="responsibleRaw"]', row).value.trim() || null,
     expectedResult: plansState.generation.rows[index]?.expectedResult || null,
     direction: plansState.generation.rows[index]?.direction || 'organizational'
-  })).filter((item) => item.title);
+  }));
 }
 
 async function digestKey(value) {
@@ -671,6 +682,12 @@ async function submitGeneration(form) {
   const periodKey = String(data.get('periodKey') || '').trim();
   const items = collectGenerationRows();
   if (!items.length) throw new Error('Добавьте хотя бы один пункт.');
+  for (const item of items) {
+    if (!item.title) throw new Error(`Укажите мероприятие в строке ${item.itemNo}.`);
+    if (item.endsAt && (!item.startsAt || item.endsAt < item.startsAt)) {
+      throw new Error(`Проверьте начало и окончание в строке ${item.itemNo}.`);
+    }
+  }
   const targetPeriod = { periodKind: template.period_kind, periodKey };
   const payload = {
     targetPeriod,
@@ -872,16 +889,38 @@ document.addEventListener('click', (event) => {
   }
   if (event.target.closest('[data-generation-add]')) {
     plansState.generation.rows.push({
-      itemNo: String(plansState.generation.rows.length + 1), title: '', startsAt: '', dueDate: '',
+      itemNo: String(plansState.generation.rows.length + 1), title: '', startsAt: '', endsAt: '', dueDate: '',
       responsibleRaw: '', expectedResult: '', direction: 'organizational'
     });
     return renderGenerationRows();
   }
 }, true);
 
+document.addEventListener('input', (event) => {
+  const row = event.target.closest('[data-generation-row]');
+  if (!row || !event.target.matches('input')) return;
+  const item = plansState.generation.rows[Number(row.dataset.generationRow)];
+  const key = event.target.name === 'number' ? 'itemNo' : event.target.name;
+  item[key] = event.target.value;
+  if (event.target.type === 'date') item.editedDates?.add(key);
+});
+
 document.addEventListener('change', (event) => {
   if (event.target.id === 'plan-generation-period' && plansState.generation.plan) {
-    plansState.generation.rows = generationRows(plansState.generation.plan, event.target.value.trim());
+    const period = event.target.value.trim();
+    const { plan, rows } = plansState.generation;
+    const shifted = generationRows(plan, period);
+    for (const row of rows) {
+      const source = shifted[row.sourceIndex];
+      if (!source) continue;
+      for (const key of ['startsAt', 'endsAt', 'dueDate']) {
+        if (!row.editedDates.has(key)) row[key] = source[key];
+      }
+    }
+    const title = $p('#plan-generation-form > label input[name="title"]');
+    if (title.value === title.defaultValue) {
+      title.defaultValue = title.value = `${kindFullLabel(plan.plan_kind)} ${period}`;
+    }
     renderGenerationRows();
   }
 }, true);

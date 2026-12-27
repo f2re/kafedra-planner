@@ -15,12 +15,13 @@ function workspaceId(database, request) {
 
 export function canTransitionPeriodicTask(database, workspaceIdValue, context, task) {
   if (!context?.enabled || context.role === 'admin') return true;
+  if (!context.personId) return false;
   if (task.owner_person_id === context.personId || task.manager_person_id === context.personId) return true;
   return context.role === 'manager' && task.owner_person_id
     && managesPerson(database, workspaceIdValue, context.personId, task.owner_person_id);
 }
 
-function transitionError(error) {
+export function transitionError(error) {
   const code = String(error?.message || error);
   if (code === 'periodic_task_transition_invalid') {
     return new AppError(code, 'Допустимы действия complete и reopen.', 400);
