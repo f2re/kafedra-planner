@@ -153,6 +153,27 @@ async function runTesseract(path, { languages, dpi, page = 1, singleColumn = fal
   return { status: lastError?.code === 'ENOENT' ? 'unavailable' : 'failed', engine: 'tesseract', languages: String(languages || ''), confidence: null, text: '', blocks: [], error: commandError(lastError) };
 }
 
+function numericWords(blocks) {
+  const values = [];
+  for (const block of blocks) {
+    for (const word of block.metadata?.words || []) {
+      const value = block.text.slice(word.start, word.end);
+      if (/\d/u.test(value)) values.push({ value, confidence: word.confidence });
+    }
+  }
+  return values;
+}
+
+// A higher page average may hide a changed date, grade or document number.
+// Compare whole tokens by position, including repeated marks and leading zeros.
+function retainsNumbers(first, next) {
+  const original = numericWords(first.blocks);
+  if (!original.some(word => word.confidence >= 85)) return true;
+  const retry = numericWords(next.blocks);
+  return original.length === retry.length && original.every((word, index) =>
+    word.confidence < 85 || word.value === retry[index].value);
+}
+
 async function recognizeRaster(path, options) {
   const request = { languages: options.languages || 'rus+eng', dpi: options.dpi || 250, page: options.page || 1 };
   const first = await runManagedImage(path, options) || await runTesseract(path, request);
@@ -165,7 +186,8 @@ async function recognizeRaster(path, options) {
     const next = await runTesseract(path, { ...request, singleColumn: true });
     const letters = text => String(text || '').replace(/[^\p{L}\p{N}]/gu, '').length;
     if (next.status === 'used' && next.confidence >= Math.max(50, Number(first.confidence) + 5)
-        && letters(next.text) >= Math.max(1, letters(first.text) * 0.85)) return next;
+        && letters(next.text) >= Math.max(1, letters(first.text) * 0.85)
+        && retainsNumbers(first, next)) return next;
   }
   return first;
 }

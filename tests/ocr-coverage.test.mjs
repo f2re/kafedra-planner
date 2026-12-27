@@ -181,6 +181,38 @@ esac
   assert.equal(result.text, 'Указание\nПроверить отчёт');
 }));
 
+test('Повторная сегментация сохраняет уверенные даты, номера и повторные оценки', () => fakeOcrTools(async dir => {
+  await writeFile(join(dir, 'bin/tesseract'), `#!/bin/sh
+printf 'level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n'
+case " $* " in
+  *' --psm 6 '*) label=Проверено; quality=98 ;;
+  *) label=Пров□рено; quality=10 ;;
+esac
+case " $* " in
+  *-1.png*' --psm 6 '*) values='05.04.2031 У-007 5 5' ;;
+  *-2.png*' --psm 6 '*) values='06.04.2031 У-07 5 5' ;;
+  *-3.png*' --psm 6 '*) values='06.04.2031 У-007 5 4' ;;
+  *-4.png*' --psm 6 '*) values='06.04.2031 У-007 5' ;;
+  *) values='06.04.2031 У-007 5 5' ;;
+esac
+for word in "$label" по журналу; do
+  printf '5\\t1\\t1\\t1\\t1\\t1\\t10\\t20\\t40\\t12\\t%s\\t%s\\n' "$quality" "$word"
+done
+for word in $values; do
+  printf '5\\t1\\t1\\t1\\t1\\t1\\t10\\t20\\t40\\t12\\t85\\t%s\\n' "$word"
+done
+`);
+  process.env.FAKE_PDF_PAGES = '5';
+  const result = await ocrPdf(join(dir, 'grades.pdf'), {
+    backend: 'direct', languages: 'rus', pageCount: 5, tempDir: dir
+  });
+  const original = 'Пров□рено по журналу 06.04.2031 У-007 5 5';
+  assert.deepEqual(result.blocks.map(block => block.text), [
+    original, original, original, original, 'Проверено по журналу 06.04.2031 У-007 5 5'
+  ]);
+  assert.deepEqual(result.blocks.map(block => block.locator.page), [1, 2, 3, 4, 5]);
+}));
+
 test('при ошибке bbox сохраняются страницы текстового слоя, рендерятся только пустые листы', () => fakeOcrTools(async dir => {
   await writeFile(join(dir, 'bin/pdftotext'), `#!/bin/sh
 case "$1" in
