@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-WORKFLOWS-391>
     <Summary>Issue #391. Safe review and completion, reliable intake and version-bound circulation sheets. Base main 3fd608fa4e99831c7b3a00798661f3add9fac0ab.</Summary>
     <Problem>Generic actions create fictitious facts, calendar and tasks diverge, dispatch documents lack controlled acknowledgement and print output.</Problem>

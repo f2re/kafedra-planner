@@ -19,10 +19,16 @@ export async function storeIncomingStream(stream, {
   await mkdir(tempDir, { recursive: true });
   const tempPath = join(tempDir, `upload-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   const output = createWriteStream(tempPath, { flags: 'wx', mode: 0o600 });
+  // Opening the file and pending writes can finish after input rejection.
+  // Observe errors from the start, and remove the file only after close.
+  let writeError;
+  output.on('error', error => { writeError ??= error; });
+  const closed = new Promise(resolve => output.once('close', resolve));
   const hash = createHash('sha256');
   let size = 0;
   try {
     for await (const chunk of stream) {
+      if (writeError) throw writeError;
       size += chunk.length;
       if (size > maxBytes) {
         throw new AppError('upload_too_large', `Файл превышает допустимый размер ${maxBytes} байт.`, 413);
@@ -31,7 +37,8 @@ export async function storeIncomingStream(stream, {
       if (!output.write(chunk)) await once(output, 'drain');
     }
     output.end();
-    await once(output, 'close');
+    await closed;
+    if (writeError) throw writeError;
     const sha256 = hash.digest('hex');
     const storagePath = blobPath(blobDir, sha256);
     await mkdir(dirname(storagePath), { recursive: true });
@@ -48,6 +55,7 @@ export async function storeIncomingStream(stream, {
     return { sha256, sizeBytes: size, storagePath, mediaType };
   } catch (error) {
     output.destroy();
+    await closed;
     await rm(tempPath, { force: true });
     throw error;
   }

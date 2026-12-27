@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-WORKFLOWS-391>
     <IntentSummary>Issue #391 on 3fd608fa4e99831c7b3a00798661f3add9fac0ab. Fix verified workflow errors and implement offline acknowledgement sheets, personal confirmation, print, intake and exception handling.</IntentSummary>
     <BaselineAssertions>
