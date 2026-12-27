@@ -1,0 +1,27 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-UPLOAD-397>
+    <IntentSummary>Issue #397 on ef72c83142bf865509090cddebc93297f7f23253. Limit the fix to the lifetime of the temporary upload stream.</IntentSummary>
+    <BaselineAssertions>
+      <MustExist><Value>packages/document-intake/src/blob-store.mjs</Value></MustExist>
+      <MustExist><Value>tests/large-scans.test.mjs</Value></MustExist>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustExist><Value>tests/large-scans.test.mjs</Value></MustExist>
+      <MustVerify><Module>M-API</Module></MustVerify>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors><M-API /></GraphAnchors>
+      <VerificationAnchors><V-M-API /></VerificationAnchors>
+      <ContextArtifacts><ContextArtifact>principles.xml</ContextArtifact><ContextArtifact>technology.xml</ContextArtifact></ContextArtifacts>
+    </DurableScope>
+    <ObservedWriteScope>
+      <Glob>.grace/changes/active/C-UPLOAD-397/**</Glob>
+      <File>packages/document-intake/src/blob-store.mjs</File>
+      <File>tests/large-scans.test.mjs</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Cover rejected streams</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Exercise rejection before open, during write and on interrupted input. Check cleanup and a later valid upload.</Criterion></AcceptanceCriteria><Verification><Command>node --test tests/large-scans.test.mjs</Command></Verification></T-001>
+      <T-002><Title>Close temporary output before removal</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Keep the primary error on rejection and propagate write failures on otherwise valid input. Preserve the successful publication path.</Criterion></AcceptanceCriteria><Verification><Command>npm run check &amp;&amp; npm test &amp;&amp; npm run smoke</Command></Verification></T-002>
+    </ImplementationPlan>
+  </C-UPLOAD-397>
+</GraceChangePlan>

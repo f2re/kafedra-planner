@@ -1,0 +1,20 @@
+<GraceChangeSpec graceVersion="4.0" status="approved">
+  <C-UPLOAD-397>
+    <Summary>Issue #397. Close temporary upload streams safely on rejection. Base main ef72c83142bf865509090cddebc93297f7f23253.</Summary>
+    <Problem>Rejecting an oversized input during a pending write can cause an unhandled stream error or leave a temporary file after cleanup.</Problem>
+    <Goals><Goal>Preserve the original upload error, wait for file closure and accept subsequent documents.</Goal></Goals>
+    <Constraints><Constraint>Keep streaming and backpressure. No change to accepted source bytes, hash, publication, permissions, schema or recovery.</Constraint></Constraints>
+    <NonGoals><NonGoal>Raising upload limits or changing how documents are versioned.</NonGoal></NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>Reject a stream one byte above the limit with upload_too_large before or during a write. No unhandled stream error, temporary file or published blob remains.</Criterion>
+      <Criterion>Accept an upload at the limit after rejection. The existing large PDF test verifies size, hash and job registration.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-API /></AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>npm run check</ExpectedCommand>
+      <ExpectedCommand>npm test</ExpectedCommand>
+      <ExpectedCommand>npm run smoke</ExpectedCommand>
+      <ExpectedEvidence>Stream boundary, failed input and HTTP archive tests plus final scope validation.</ExpectedEvidence>
+    </VerificationIntent>
+  </C-UPLOAD-397>
+</GraceChangeSpec>

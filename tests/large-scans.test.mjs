@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../apps/api/src/app.mjs';
 import { loadConfig } from '../packages/config/src/index.mjs';
+import { storeIncomingStream } from '../packages/document-intake/src/blob-store.mjs';
 import { ensureDefaultWorkspace } from '../packages/storage/src/bootstrap.mjs';
 import { Database } from '../packages/storage/src/database.mjs';
 
@@ -88,6 +89,34 @@ test('Указание с растровым PDF больше 100 МиБ сох�
   const job = db.get('SELECT status, payload_json FROM jobs WHERE id = ?', document.jobId);
   assert.equal(job.status, 'queued');
   assert.equal(JSON.parse(job.payload_json).versionId, document.versionId);
+});
+
+test('При отказе и обрыве потока временная запись закрывается до очистки, следующий файл принимается', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'rejected-stream-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const chunk = Buffer.alloc(65536, 42);
+  const tail = Buffer.from('end');
+  const options = { blobDir: join(root, 'blobs'), tempDir: join(root, 'temp'), maxBytes: chunk.length + tail.length };
+  const interrupted = new Error('Соединение прервано');
+  async function* disconnect() {
+    yield chunk;
+    yield tail;
+    throw interrupted;
+  }
+  const tooLarge = { code: 'upload_too_large' };
+  for (const [input, expected] of [
+    [[Buffer.alloc(options.maxBytes + 1)], tooLarge],
+    [[chunk, tail, Buffer.from('!')], tooLarge],
+    [disconnect(), interrupted]
+  ]) {
+    await assert.rejects(storeIncomingStream(input, options), expected);
+    assert.deepEqual(await readdir(options.tempDir), []);
+    assert.deepEqual(await readdir(options.blobDir), []);
+  }
+  const saved = await storeIncomingStream([chunk, tail], options);
+  assert.equal(saved.sizeBytes, options.maxBytes);
+  assert.equal(saved.sha256, createHash('sha256').update(chunk).update(tail).digest('hex'));
+  assert.deepEqual(await readdir(options.tempDir), []);
 });
 
 test('Архив показывает реальный предел сервера и не сохраняет частичный файл при превышении', async t => {
