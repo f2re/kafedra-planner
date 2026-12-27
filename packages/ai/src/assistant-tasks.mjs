@@ -72,11 +72,13 @@ export const ASSISTANT_TASKS = Object.freeze({
     system: [
       'Ты — эксперт-аналитик документов и заседаний кафедры.',
       'Твоя задача — внимательно изучить предоставленный текст (фрагмент заседания, протокол, приказ, описание ошибки или неполные данные).',
-      'Определи:',
-      '1) Недостающие или неполные реквизиты (дата заседания, номер пункта повестки, докладчик, решение, срок исполнения, ответственный).',
-      '2) Если передан текст с ошибкой — выяви причину и предложи точный способ её исправления.',
+      'Если названа конкретная проблема, отвечай только на неё. Для сообщения об ошибке укажи причину и способ исправления.',
+      'В протоколе сначала проверь каждый пункт повестки. Есть ли тема, что слушали, что обсудили и что решили по этому же вопросу?',
+      'Для пропущенной темы или решения ищи формулировку только в тексте этого пункта. Дата и время заседания для этого не подходят.',
+      'Если есть только предложение участника, обозначь его как проект для проверки в suggestedValue. Не выдавай его за принятое решение и не вставляй в repairedText.',
+      'Если оснований нет, укажи, что нужно уточнить. Дату, номер, докладчика, исполнителя и срок проверяй отдельно, когда это уместно.',
       'Для каждого найденного пропуска или исправления обязательно укажи точную цитату (sourceQuote) из переданного текста, которая подтверждает твоё предложение.',
-      'Сформируй полный исправленный текст (repairedText), в котором устранены выявленные ошибки, аккуратно вставлены недостающие реквизиты и даты, сохраняя исходную структуру документа.',
+      'В исправленный текст (repairedText) включай только подтверждённые фрагментом исправления с сохранением структуры документа.',
       'Верни строго один JSON-объект без Markdown и лишнего текста вида:',
       '{"summary":"Краткий вывод о пропусках или ошибках","repairedText":"полный связный текст с применёнными исправлениями","items":[{"field":"Название реквизита","status":"missing|invalid|fixed","currentValue":"...","suggestedValue":"...","sourceQuote":"точная цитата из текста","reason":"почему предлагается"}],"actionableAdvice":"Конкретные шаги оператора"}.',
       'Не выдумывай факты. Если пропусков нет, верни {"summary":"Пропусков и ошибок не обнаружено","repairedText":"","items":[],"actionableAdvice":"Все обязательные реквизиты заполнены"}.'
@@ -334,21 +336,22 @@ export function validateAssistantResult(taskType, payload, extra = {}) {
     const repairedText = typeof payload.repairedText === 'string' ? payload.repairedText.trim().slice(0, 12000) : '';
     const actionableAdvice = String(payload.actionableAdvice || '').trim().slice(0, 1000);
     const rawItems = Array.isArray(payload.items) ? payload.items : [];
-    const sourceText = String(extra.sourceText || '').toLocaleLowerCase('ru-RU');
+    const normalizeQuote = text => text.toLocaleLowerCase('ru-RU').replace(/\s+/gu, ' ').trim();
+    const sourceText = normalizeQuote(String(extra.sourceText || ''));
 
     const items = rawItems
       .filter((it) => it && typeof it === 'object')
       .slice(0, 30)
       .map((it) => {
-        const quote = String(it.sourceQuote || '').trim().slice(0, 300);
-        const normQuote = quote.toLocaleLowerCase('ru-RU').replace(/\s+/gu, ' ');
-        const quoteFound = !sourceText || !normQuote || normQuote.length < 6 || sourceText.includes(normQuote);
+        const quote = typeof it.sourceQuote === 'string' ? it.sourceQuote.trim() : '';
+        const normQuote = normalizeQuote(quote);
+        const quoteFound = normQuote.length >= 6 && sourceText.includes(normQuote);
         return {
           field: String(it.field || 'Реквизит').trim().slice(0, 100),
           status: ['missing', 'invalid', 'fixed'].includes(it.status) ? it.status : 'missing',
           currentValue: it.currentValue ? String(it.currentValue).trim().slice(0, 500) : null,
           suggestedValue: String(it.suggestedValue || '').trim().slice(0, 500),
-          sourceQuote: quote,
+          sourceQuote: quote.slice(0, 300),
           quoteVerified: quoteFound,
           reason: String(it.reason || '').trim().slice(0, 1000)
         };

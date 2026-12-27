@@ -186,6 +186,16 @@ test('validateAssistantResult handles gap-repair with quote verification and rep
   assert.equal(res.items[0].quoteVerified, true);
 });
 
+test('В поиске пропусков проверяется вся цитата, включая текст за пределами предпросмотра', () => {
+  const long = 'Обсуждение расписания практики. '.repeat(12);
+  const sourceText = 'В 10:00 предложили\n  обновить расписание. ' + long;
+  const items = ['', '10:00', 'другая цитата', 'Предложили обновить расписание', long + 'Решение принято.']
+    .map(sourceQuote => ({ field: 'Решение', sourceQuote }));
+  const result = validateAssistantResult('gap-repair', { items }, { sourceText });
+  assert.deepEqual(result.items.map(item => item.quoteVerified), [false, false, false, true, false]);
+  assert.equal(validateAssistantResult('gap-repair', { items }).items.some(item => item.quoteVerified), false);
+});
+
 test('createAssistantEngine dynamically updates config via updateConfig', async () => {
   const engine = createAssistantEngine({ config: { llmEnabled: false } });
   assert.equal(engine.enabled, false);

@@ -59,7 +59,7 @@ UI-64d2fd0183	public/plans-next.js:641:5	D2	openGeneration	#plan-generation-form
 UI-426cf31a49	public/project-memory.js:127:9	D1	ensureDialog	#pm-profile-form	Название проекта / подразделения Краткий код Профиль деятельности Указания и корректировки для ИИ-агента Загружается во 	запланировано
 UI-5f0354724e	public/project-memory.js:184:11	D1	ensureDialog	#pm-add-entry-form	Категория Правило Коррекция Термин Направление Идентификация Направление Заголовок Содержание для агента Закрепить (пере	запланировано
 UI-95d89c5e25	public/project-memory.js:256:9	D1	ensureDialog	#pm-preview-form	Тип задачи ИИ Направление Пример запроса или фрагмент текста Проверить контекст	запланировано
-UI-f835f6818d	public/protocol-batch.js:81:5	D3	editHeaders		Сохранить правки ✨ Заполнить всё через ИИ Закрыть	запланировано
+UI-0d5e9ce61a	public/protocol-batch.js:81:5	D3	editHeaders		Сохранить правки Найти реквизиты во всех файлах Закрыть	запланировано
 UI-136d85c242	public/protocol-format-editor.js:7:190	D3	openProtocolFormat		Формат Новый формат {dynamic} Название Общая фраза в документах Часть имени файла (необязательно) {dynamic} Исходный тек	запланировано
 UI-4aa6fe8a14	public/reports-science-next.js:21:7	D5	ensureReportsScienceUi	#science-search-form	Все виды Статьи Конференции Гранты Патенты Проекты Отчёты НИР	запланировано
 UI-55e264eaf6	public/science-import-next.js:82:5	D5	uploadForm	[data-science-import-upload-form]	Загрузите CSV, JSON, XLSX или ODS. Одна ошибочная строка не остановит остальные. Файл Исходный файл сохранится в докумен	запланировано
