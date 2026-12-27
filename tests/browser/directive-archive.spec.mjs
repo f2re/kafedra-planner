@@ -288,7 +288,7 @@ test('Лист доведения из распоряжения, бланк, б�
   await expect(sheet.locator('h3')).toContainText('1 из 1');
   await expect(sheet.getByRole('link', { name: 'Скан 1' })).toBeVisible();
 
-  await sheet.locator('[data-compose] summary').click();
+  await sheet.getByText('Изменить содержание или состав', { exact: true }).click();
   await form.locator('[name=content]').fill(text + ' Новая редакция.');
   await form.locator('[type=submit]').click();
   await expect(sheet.locator('h3')).toContainText('0 из 1');
