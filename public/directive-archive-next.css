@@ -645,7 +645,7 @@
 .circulation { min-width: 0; overflow-wrap: anywhere; }
 .circulation summary { cursor: pointer; padding-block: 10px; font-weight: 600; }
 .circulation form, .circulation label:not(:has(input[type=checkbox])) { display: grid; gap: 8px; min-width: 0; }
-.circulation form { margin-block: 10px; }
+.circulation form { margin-block: 10px; grid-template-columns: minmax(0, 1fr); }
 .circulation label:has(input[type=checkbox]) { display: flex; align-items: center; gap: 9px; min-height: 40px; }
 .circulation input[type=checkbox] { width: 18px; height: 18px; flex: none; }
 .circulation fieldset, .circulation textarea, .circulation input:not([type=checkbox]) {
@@ -659,3 +659,26 @@
   .circulation-actions > * { width: 100%; text-align: center; }
   .circulation label:has(input[type=checkbox]) { min-height: 44px; }
 }
+.circulation [data-clear-sample][hidden],
+.circulation .circulation-people label[hidden] { display: none; }
+.circulation [data-counter],
+.circulation .circulation-note {
+  margin: 6px 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.circulation [data-counter] { font-weight: 600; font-variant-numeric: tabular-nums; }
+.circulation [data-sheet-preview] {
+  border-inline-start: 2px solid var(--accent);
+  padding-inline-start: 12px;
+}
+.circulation [data-sheet-preview] ol { padding-inline-start: 1.8em; }
+.circulation [data-sheet-preview] li { padding-block: 5px; }
+.circulation [data-sign] canvas {
+  max-width: min(100%, 24rem);
+  height: auto;
+  background: #fff;
+  border: 1px solid var(--border, #d8dee6);
+  border-radius: 8px;
+}
+.circulation button { white-space: normal; min-width: 0; }

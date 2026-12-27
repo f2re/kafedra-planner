@@ -1,3 +1,4 @@
+import { hintAction, mountAgendaHint, reviewForItem } from './meetings-hints.js';
 import { invalidatePlanMeetingLink } from './meetings-plan-links.js';
 import { agendaProposal, closeMeetingModal, meetingsState, $m, escMeeting, meetingApi, openMeetingModal, settingsReady, showMeetingNotice } from './meetings-state.js';
 
@@ -78,7 +79,7 @@ export function openCreateMeetingModal() {
 export function openEditMeetingModal() {
   const meeting = meetingsState.meeting;
   if (!meeting) return;
-  const reviews = meeting.reviews || [];
+  const reviews = (meeting.reviews || []).filter(review => !review.agendaHint);
   openMeetingModal(`
     <header class="meeting-modal-head"><div><span>Заседание</span><h3>${reviews.length ? 'Исправить реквизиты' : 'Дата и номер'}</h3></div><button type="button" class="icon-button" data-close-meeting-modal>×</button></header>
     <form id="meeting-edit-form" class="meeting-modal-body">
@@ -96,13 +97,11 @@ export function openAgendaModal(item = null) {
   const fields = Object.entries({ heardText: 'Слушали', discussedText: 'Обсудили', decisionText: 'Решили' })
     .filter(([key]) => proposal?.[key]);
   const decision = item?.decision || item?.decisions?.[0] || null;
-  const relatedReviews = item ? (meetingsState.meeting?.reviews || []).filter((review) => {
-    const context = review.context || {};
-    return context.agendaId === item.id || context.existingAgendaId === item.id
-      || context.decisionId === decision?.id
-      || String(review.issue_code || '').includes(item.id)
-      || (decision?.id && String(review.issue_code || '').includes(decision.id));
-  }) : [];
+  const relatedReviews = (meetingsState.meeting?.reviews || []).filter(review =>
+    item ? reviewForItem(review, item) : review.issue_code === 'agenda_missing');
+  const hints = relatedReviews.filter(review => hintAction(review) && review.agendaHint.agendaId === (item?.id || null));
+  const hintSlot = field => hints.some(review => review.agendaHint.field === field)
+    ? `<div class="meeting-callout agenda-hint" data-agenda-hint="${field}" role="status"></div>` : '';
   openMeetingModal(`
     <header class="meeting-modal-head"><div><span>Вопрос ${item ? `№${Number(item.item_no)}` : ''}</span><h3>${relatedReviews.length ? 'Исправить распознанные данные' : item ? 'Содержание вопроса' : 'Новый вопрос повестки'}</h3></div><button type="button" class="icon-button" data-close-meeting-modal>×</button></header>
     <form id="agenda-item-form" data-agenda-id="${escMeeting(item?.id || '')}" class="meeting-modal-body">
@@ -114,18 +113,24 @@ export function openAgendaModal(item = null) {
         <p>Проверьте факты. Сохранение внесёт заполненные поля в протокол.</p>
       </details>` : ''}
       <label class="field"><span>Вопрос повестки</span><textarea name="title" rows="2" required placeholder="Например: О рассмотрении научной статьи…">${escMeeting(item?.title || '')}</textarea></label>
+      ${hintSlot('title')}
       <label class="field"><span>Слушали</span><textarea name="heardText" rows="3" placeholder="Кого заслушали и по существу вопроса">${escMeeting(item?.heard_text || '')}</textarea></label>
       <label class="field"><span>Обсудили</span><textarea name="discussedText" rows="3" placeholder="При необходимости">${escMeeting(item?.discussed_text || '')}</textarea></label>
       <label class="field"><span>Решили</span><textarea name="decisionText" rows="4" placeholder="Итоговое решение по этому вопросу">${escMeeting(item?.decision_text || decision?.text || '')}</textarea></label>
+      ${hintSlot('decisionText')}
       <div class="meeting-form-two">
         <label class="field"><span>Ответственный</span><input name="responsibleRaw" value="${escMeeting(decision?.responsible_raw || '')}" placeholder="Фамилия, подразделение или роль"></label>
         <label class="field"><span>Срок</span><input name="dueDate" type="date" value="${escMeeting(decision?.due_date || '')}"></label>
       </div>
+      <p class="meeting-helper" data-hint-note hidden>Проверьте формулировку. После сохранения она войдёт в протокол.</p>
       <p class="meeting-helper">Сохранение обновит карточку, календарь и поиск. Исходный документ и автоматическое извлечение останутся в истории.</p>
       <div class="meeting-modal-actions">${item ? '<button type="button" class="danger-text-button" data-delete-agenda>Удалить вопрос</button>' : ''}<span class="spacer"></span><button type="button" class="secondary-button" data-close-meeting-modal>Отмена</button><button type="submit" class="primary-button">Сохранить</button></div>
     </form>
   `);
   const form = $m('#agenda-item-form');
+  form.dataset.meetingId = meetingsState.meeting.id;
+  form.dataset.updatedAt = item?.updated_at || meetingsState.meeting.updated_at || '';
+  for (const review of hints) mountAgendaHint(form, review);
   form.querySelector('[data-use-proposal]')?.addEventListener('click', () => {
     for (const [key] of fields) {
       if (!form.elements[key].value.trim()) form.elements[key].value = proposal[key];

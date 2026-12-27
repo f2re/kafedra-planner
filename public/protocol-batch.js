@@ -77,13 +77,13 @@ export function enhanceProtocolBatch(items, {refresh, render}) {
 
 export async function editHeaders(items, refresh) {
   if (!items.length) return;
-  const dialog=protocolDialog('Массовая правка протоколов',`<p>Сохраняются только изменённые поля. Ошибка одной строки не отменяет остальные.</p>
-    <form novalidate><div data-edit-rows></div><div class="protocol-tools-actions"><button type="submit" class="primary-button">Сохранить правки</button><button type="button" data-fill-ai-all class="quiet-button">✨ Заполнить всё через ИИ</button><button type="button" data-close-tools>Закрыть</button></div><div role="status" aria-live="polite"></div></form>`);
+  const dialog=protocolDialog('Массовая правка протоколов',`<p>Здесь можно заполнить шапку протокола. Чтобы подобрать вопрос или решение, откройте заседание. Сохраняются только изменённые поля.</p>
+    <form novalidate><div data-edit-rows></div><div class="protocol-tools-actions"><button type="submit" class="primary-button">Сохранить правки</button><button type="button" data-fill-ai-all class="quiet-button">Найти реквизиты во всех файлах</button><button type="button" data-close-tools>Закрыть</button></div><div role="status" aria-live="polite"></div></form>`);
   const form=dialog.querySelector('form');const rows=[];let saving=false;form.onsubmit=(event)=>event.preventDefault();form.querySelector('[type=submit]').disabled=true;
   const fieldDefs=[['protocolNumber','Номер','text'],['meetingDate','Дата заседания','date'],['chairperson','Председатель','text'],['secretary','Секретарь','text'],['attendees','Присутствовали','textarea']];
   for (const item of items) {
     const section=document.createElement('section');section.className='protocol-bulk-row';section.dataset.documentId=item.document_id;
-    section.innerHTML=`<div class="protocol-bulk-row-head"><h3>${esc(item.original_name)}</h3><button type="button" class="quiet-button" data-ai-fill-row>✨ Заполнить через ИИ</button></div><p data-source-info>Загрузка реквизитов…</p><fieldset class="protocol-tools-fields"></fieldset><div role="status" aria-live="polite"></div><div role="alert"></div><button type="button" data-reload-row hidden>Обновить строку</button>`;
+    section.innerHTML=`<div class="protocol-bulk-row-head"><h3>${esc(item.original_name)}</h3><button type="button" class="quiet-button" data-ai-fill-row>Найти реквизиты</button></div><p data-source-info>Загрузка реквизитов…</p><fieldset class="protocol-tools-fields"></fieldset><div role="status" aria-live="polite"></div><div role="alert"></div><button type="button" data-reload-row hidden>Обновить строку</button>`;
     form.querySelector('[data-edit-rows]').append(section);rows.push({item,section,data:null});
   }
   dialog.showModal();

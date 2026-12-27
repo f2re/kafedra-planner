@@ -269,6 +269,7 @@ function createManualDecision(database, workspaceId, agendaId, agendaTitle, inpu
 export function addAgendaItem(database, workspaceId, meetingId, input, actorPersonId = null, now = new Date().toISOString()) {
   const meeting = database.get('SELECT * FROM meetings WHERE workspace_id = ? AND id = ?', workspaceId, meetingId);
   if (!meeting) fail('meeting_not_found');
+  if (input?.expectedUpdatedAt && input.expectedUpdatedAt !== meeting.updated_at) fail('agenda_stale');
   const kind = clean(input?.sourceKind);
   const sourceKind = kind === 'manual' ? null : kind;
   const draft = input?.proposal === true || ['standard_template', 'agenda_item', 'manual'].includes(kind);
@@ -340,6 +341,7 @@ function firstDecision(database, itemId) {
 export function updateAgendaItem(database, workspaceId, meetingId, itemId, input, actorPersonId = null, now = new Date().toISOString()) {
   const current = agendaContext(database, workspaceId, meetingId, itemId);
   if (!current) fail('agenda_item_not_found');
+  if (input?.expectedUpdatedAt && input.expectedUpdatedAt !== current.updated_at) fail('agenda_stale');
   const touchedFields = ['title', 'heardText', 'discussedText', 'decisionText', 'responsibleRaw', 'dueDate']
     .filter((field) => Object.prototype.hasOwnProperty.call(input || {}, field));
   const value = (key, field) => Object.prototype.hasOwnProperty.call(input || {}, key)
@@ -382,10 +384,11 @@ export function updateAgendaItem(database, workspaceId, meetingId, itemId, input
 
     if (decisionText || existingDecision) {
       if (existingDecision) {
-        const decisionEvidence = appendManualCorrection(existingDecision.evidence_json, {
+        const decisionFields = touchedFields.filter(field => ['decisionText', 'responsibleRaw', 'dueDate'].includes(field));
+        const decisionEvidence = decisionFields.length && appendManualCorrection(existingDecision.evidence_json, {
           at: now,
           actorPersonId,
-          fields: touchedFields.filter((field) => ['decisionText', 'responsibleRaw', 'dueDate'].includes(field)),
+          fields: decisionFields,
           before: {
             text: existingDecision.text,
             responsibleRaw: existingDecision.responsible_raw,
@@ -393,11 +396,16 @@ export function updateAgendaItem(database, workspaceId, meetingId, itemId, input
           },
           after: { text: decisionText, responsibleRaw, dueDate }
         });
-        database.run(`
-          UPDATE decisions
-          SET text = ?, responsible_raw = ?, due_date = ?, status = ?, evidence_json = ?
-          WHERE id = ?
-        `, decisionText || '', responsibleRaw, dueDate, decisionText ? 'confirmed' : 'proposed', JSON.stringify(decisionEvidence), existingDecision.id);
+        // Correcting only the topic must not confirm a machine-proposed resolution.
+        if (decisionFields.length) {
+          const status = decisionFields.includes('decisionText')
+            ? (decisionText ? 'confirmed' : 'proposed') : existingDecision.status;
+          database.run(`
+            UPDATE decisions
+            SET text = ?, responsible_raw = ?, due_date = ?, status = ?, evidence_json = ?
+            WHERE id = ?
+          `, decisionText || '', responsibleRaw, dueDate, status, JSON.stringify(decisionEvidence), existingDecision.id);
+        }
       } else {
         const created = createManualDecision(database, workspaceId, itemId, title, {
           decisionText, responsibleRaw, dueDate

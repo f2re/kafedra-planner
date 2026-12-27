@@ -1,3 +1,4 @@
+import { agendaHintTarget } from './agenda-hints.mjs';
 import { writeAudit } from './meeting-common.mjs';
 
 function parseJson(value, fallback = {}) {
@@ -65,6 +66,7 @@ export function listMeetingReviews(database, workspaceId, meetingId) {
     return {
       ...row,
       context: parseJson(row.context_json, {}),
+      agendaHint: agendaHintTarget(database, workspaceId, row),
       document_id: source.document_id || null,
       source_name: source.original_name || null
     };

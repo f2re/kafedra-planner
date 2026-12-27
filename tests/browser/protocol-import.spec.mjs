@@ -188,3 +188,47 @@ test('Протоколы: убрать неотправленный файл, а
   expect(restored.agenda[0].decision_text).toContain('Принять информацию к сведению');
   await expect.poll(() => page.locator('#protocol-import-summary').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBeTruthy();
 });
+
+test('Пропуск решения открывает нужный вопрос, подстановка и сохранение раздельны', async ({ page }, info) => {
+  const mobile = info.project.name === 'mobile';
+  const year = mobile ? 2044 : 2043;
+  const name = 'Обсуждение-' + year + '.txt';
+  const text = [
+    'ПРОТОКОЛ заседания кафедры № 395 от 15.09.' + year, 'Время заседания 14:30', 'ПОВЕСТКА ДНЯ',
+    '1. О проведении практики', 'Слушали: Доклад по итогам практики.',
+    'Обсудили: Иванов предложил провести инструктаж перед практикой.',
+    '2. О публикациях', 'Слушали: Доклад автора.', 'Решили: Рекомендовать статью к публикации.'
+  ].join('\n');
+  await page.goto('/');
+  await navigationButton(page).click();
+  const input = page.locator('#meeting-year-filter');
+  await input.fill(String(year));
+  await input.blur();
+  await expect(page.locator('#protocol-import-summary')).toContainText(year + ' год');
+  await page.locator('#protocol-import-input').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+  await expect.poll(() => annualSummary(page, year), { timeout: 25_000 }).toMatchObject({ needs_review: 1 });
+  const nav = mobile ? '.mobile-tab' : '#navigation .nav-item';
+  await page.locator(nav + '[data-view="review"]').click();
+  const card = page.locator('.review-card').filter({ hasText: name });
+  await expect(card.locator('input[type=date]')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Подобрать решение' }).click();
+  const form = page.locator('#agenda-item-form');
+  const slot = form.locator('[data-agenda-hint=decisionText]');
+  const decision = form.locator('[name=decisionText]');
+  await expect(form.locator('[name=title]')).toHaveValue('О проведении практики');
+  await expect(slot).toContainText('Проект по обсуждению');
+  await expect(slot).not.toContainText(/14:30|публикации/u);
+  await expect(decision).toHaveValue('');
+  await slot.locator('summary').click();
+  await expect(slot.locator('blockquote')).toContainText('Иванов предложил');
+  await expect.poll(() => form.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await slot.locator('[data-insert-hint]').press('Enter');
+  await expect(decision).toHaveValue('Провести инструктаж перед практикой.');
+  await expect(page.locator('#meeting-detail [data-review-hint]')).toHaveCount(1);
+  await decision.fill('Провести вводный инструктаж перед практикой.');
+  await form.locator('[type=submit]').click();
+  await expect(page.locator('#meeting-modal')).toBeHidden();
+  await expect(page.locator('#meeting-detail')).toContainText('Провести вводный инструктаж');
+  await expect(page.locator('#meeting-detail')).toContainText('Рекомендовать статью к публикации.');
+  await expect.poll(() => annualSummary(page, year)).toMatchObject({ ready: 1, needs_review: 0 });
+});

@@ -27,15 +27,16 @@ UI-cdeb8ac1bb	public/directive-archive-next.js:536:102	openEditDirective	Сох�
 UI-7a3bc54472	public/directive-archive-next.js:546:128	openAddMaterial	×	C01	запланировано
 UI-169ab0a882	public/directive-archive-next.js:555:13	openAddMaterial	Отмена	C01	запланировано
 UI-040a4cf885	public/directive-archive-next.js:555:102	openAddMaterial	Прикрепить материал	C01	запланировано
-UI-213bf2f1b5	public/directive-circulation.js:36:7	form	Сформировать лист	C01	запланировано
-UI-eed44514ce	public/directive-circulation.js:52:9	sheetMarkup	Скачать PDF	C01	запланировано
-UI-9f1ea69335	public/directive-circulation.js:53:9	sheetMarkup	Открыть для печати	C01	запланировано
-UI-0cb436031e	public/directive-circulation.js:61:11	sheetMarkup	Сохранить отметки по скану	C01	запланировано
-UI-3478dce646	public/directive-circulation.js:70:9	sheetMarkup	Ознакомлен, применить мою подпись	C01	запланировано
-UI-22addc25f2	public/directive-circulation.js:96:9	render	Применить к этому распоряжению	C01	запланировано
-UI-8203354e8f	public/directive-circulation.js:97:26	render	Вернуть встроенный бланк	C01	запланировано
-UI-10b9f4dfe5	public/directive-circulation.js:99:44	render	Удалить мой образец для будущих листов	C01	запланировано
-UI-56a917da92	public/directive-circulation.js:106:43	mountCirculation	Повторить загрузку листа	C01	запланировано
+UI-f4c178374b	public/directive-circulation.js:54:7	form	Сформировать лист	C01	запланировано
+UI-487be2dc33	public/directive-circulation.js:165:9	sheetMarkup	Скачать PDF	C01	запланировано
+UI-56b26d1d95	public/directive-circulation.js:166:9	sheetMarkup	Открыть для печати	C01	запланировано
+UI-0c5b7c859c	public/directive-circulation.js:174:11	sheetMarkup	Сохранить отметки по скану	C01	запланировано
+UI-971bd79057	public/directive-circulation.js:184:9	sheetMarkup	{dynamic}	C01	запланировано
+UI-4b8804462e	public/directive-circulation.js:186:9	sheetMarkup	Ознакомлен, применить мою подпись	C01	запланировано
+UI-d591056ea3	public/directive-circulation.js:218:9	render	Применить к этому распоряжению	C01	запланировано
+UI-57fd4a225b	public/directive-circulation.js:219:26	render	Вернуть встроенный бланк	C01	запланировано
+UI-a72b85ff4b	public/directive-circulation.js:221:44	render	Удалить мой образец для будущих листов	C01	запланировано
+UI-f94493da49	public/directive-circulation.js:233:43	mountCirculation	Повторить загрузку листа	C01	запланировано
 UI-291cbb322d	public/directive-points.js:6:11	button	{dynamic}	C01	запланировано
 UI-f142983c94	public/directive-points.js:29:7	mountDirectivePoints	Разобрать пункты с ИИ	C01	запланировано
 UI-75f57ee8aa	public/directive-points.js:156:11	edit	Сохранить пункт	C01	запланировано

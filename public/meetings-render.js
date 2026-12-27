@@ -1,3 +1,4 @@
+import { hintAction, reviewForItem } from './meetings-hints.js';
 import { agendaProposal, meetingsState, $m, escMeeting, meetingDate, settingsReady } from './meetings-state.js';
 
 export function renderSettingsSummary() {
@@ -69,13 +70,7 @@ export function renderMeetingList() {
 }
 
 function agendaHasReview(item) {
-  return (meetingsState.meeting?.reviews || []).some((review) => {
-    const context = review.context || {};
-    return context.agendaId === item.id || context.existingAgendaId === item.id
-      || context.decisionId === item.decision?.id
-      || String(review.issue_code || '').includes(item.id)
-      || (item.decision?.id && String(review.issue_code || '').includes(item.decision.id));
-  });
+  return (meetingsState.meeting?.reviews || []).some(review => reviewForItem(review, item));
 }
 
 function agendaPreview(item) {
@@ -130,7 +125,8 @@ function reviewSummary(meeting) {
   if (!reviews.length) return '';
   return `<section class="meeting-review-summary" aria-label="Что нужно проверить">
     <div><strong>Нужно проверить ${reviews.length}</strong><span>Исходник сохранён. Исправьте только сомнительные поля — остальные данные уже используются.</span></div>
-    <ul>${reviews.slice(0, 5).map((review) => `<li>${escMeeting(review.title)}</li>`).join('')}</ul>
+    <ul>${reviews.slice(0, 5).map(review => `<li>${escMeeting(review.title)}
+      ${hintAction(review) ? `<button type="button" class="quiet-button" data-review-hint="${escMeeting(review.id)}">${hintAction(review)}</button>` : ''}</li>`).join('')}</ul>
     ${meeting.source_document_id ? `<a class="secondary-button" href="/api/documents/${encodeURIComponent(meeting.source_document_id)}/content?variant=original" target="_blank" rel="noopener">Открыть исходник</a>` : ''}
   </section>`;
 }
@@ -146,7 +142,8 @@ export function renderMeetingDetail() {
   const agenda = meeting.agenda || [];
   const decidedCount = agenda.filter((item) => item.decision_text?.trim() || item.decisions?.some((decision) => decision.text?.trim())).length;
   const selectedCount = [...meetingsState.selectedForExtract].filter((id) => agenda.some((item) => item.id === id)).length;
-  const hasReviews = Number(meeting.open_review_count || 0) > 0;
+  const hasReviews = meeting.reviews?.some(r => r.issue_code === 'meeting_date_missing' || r.issue_code === 'protocol_number_missing'
+    || r.issue_code.startsWith('protocol_meeting_') || r.issue_code === 'protocol_year_mismatch');
   target.innerHTML = `
     <div class="meeting-detail-head">
       <div><span class="meeting-kicker">${escMeeting(meetingDate(meeting.meeting_date))}</span><h3>Протокол №${escMeeting(meeting.protocol_number || '—')}</h3><p>${escMeeting(meeting.title || 'Заседание кафедры')}</p></div>
@@ -164,7 +161,7 @@ export function renderMeetingDetail() {
       <div class="agenda-head-actions">
         <button type="button" class="secondary-button" data-add-manual-question>＋ Вручную</button>
         <button type="button" class="secondary-button" data-add-source-question>📋 Из задач и планов</button>
-        <button type="button" class="accent-button" data-ai-suggest-agenda title="Сформировать проект повестки с помощью ИИ на основе плана кафедры">✨ Сформировать ИИ</button>
+        <button type="button" class="accent-button" data-ai-suggest-agenda title="Сформировать проект повестки с помощью ИИ на основе плана кафедры">Предложить новые темы</button>
       </div>
     </div>
     <div class="agenda-list">${agenda.length ? agenda.map((item, index) => agendaItemHtml(item, index, agenda.length)).join('') : '<div class="empty-state">Повестка не распознана. Добавьте вопросы вручную; исходный протокол останется доступен.</div>'}</div>

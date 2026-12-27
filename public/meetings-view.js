@@ -32,7 +32,7 @@ export function activateMeetingsView(meetingId = null) {
   });
 
   window.dispatchEvent(new CustomEvent('kafedra:view-changed', { detail: { view: 'meetings' } }));
-  loadMeetingsView()
+  return loadMeetingsView(meetingId)
     .then(() => {
       if (meetingsState.activeTab === 'calendar') renderMeetingsCalendar();
       if (meetingsState.activeTab === 'questions') renderQuestionsTab();

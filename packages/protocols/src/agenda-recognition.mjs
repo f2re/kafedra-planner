@@ -77,7 +77,7 @@ export function recognizeAgenda(lines,match) {
     }
     const label=match(line.text,Object.keys(fields));
     if (label) {
-      if (!current) select(1,line,'Вопрос заседания');
+      if (!current) { select(1,line,'Вопрос заседания'); current.placeholder = true; }
       current.bodyStarted=true;body=true;field=fields[label.kind];append(label.value,line);continue;
     }
     append(line.text,line);
@@ -85,6 +85,7 @@ export function recognizeAgenda(lines,match) {
   return {agendaItems:[...items.values()].map((item) => {
     const decisionText=item.decisionText.trim() || null;
     const issue=(code,message) => diagnostics.push({code,itemNo:item.itemNo,line:item.ranges[0]?.lineStart,message});
+    if (item.placeholder) issue('question_title_missing','Не найдено название вопроса.');
     if (!item.title) {item.title=`Вопрос ${item.itemNo}`;issue('question_title_missing',`Не найдено название вопроса ${item.itemNo}.`);}
     if (!item.bodyStarted) issue('question_body_missing',`Для вопроса ${item.itemNo} не найден ход обсуждения.`);
     else if (!decisionText) issue('question_decision_missing',`Для вопроса ${item.itemNo} не найдено решение.`);

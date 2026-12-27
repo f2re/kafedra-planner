@@ -90,16 +90,29 @@ export async function editMeetingFromForm(form) {
 export async function saveAgendaForm(form) {
   const data = Object.fromEntries(new FormData(form));
   const itemId = form.dataset.agendaId;
+  if (form.dataset.meetingId !== meetingsState.selectedMeetingId) throw new Error('Откройте нужное заседание заново.');
+  if (itemId) {
+    for (const name of Object.keys(data)) {
+      if (data[name] === form.elements[name].defaultValue) delete data[name];
+    }
+    if (!Object.keys(data).length) return closeMeetingModal();
+  }
+  if (form.dataset.updatedAt) data.expectedUpdatedAt = form.dataset.updatedAt;
   const path = itemId
     ? `/api/meetings/${encodeURIComponent(meetingsState.selectedMeetingId)}/agenda/${encodeURIComponent(itemId)}`
     : `/api/meetings/${encodeURIComponent(meetingsState.selectedMeetingId)}/agenda`;
   const updated = await meetingApi(path, {
     method: itemId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data)
   });
+  if (!form.isConnected || form.closest('.meeting-modal.hidden') ||
+      meetingsState.selectedMeetingId !== form.dataset.meetingId) {
+    announceMeetingUpdated(updated.id);
+    return;
+  }
   meetingsState.meeting = updated;
   closeMeetingModal();
-  await loadMeetings(meetingsState.selectedMeetingId);
-  announceMeetingUpdated(meetingsState.selectedMeetingId);
+  await loadMeetings(updated.id);
+  announceMeetingUpdated(updated.id);
   showMeetingNotice(itemId ? 'Исправления сохранены в повестке, календаре и поиске.' : 'Вопрос добавлен в повестку.');
 }
 

@@ -27,7 +27,7 @@ export async function loadMeetings(preferredId = null) {
   if (preferredId) meetingsState.selectedMeetingId = preferredId;
   if (meetingsState.selectedMeetingId && !meetingsState.meetings.some((item) => item.id === meetingsState.selectedMeetingId)) {
     const hasActiveFilter = Boolean(meetingsState.meetingQuery.trim() || meetingsState.meetingStatusFilter !== 'all');
-    if (hasActiveFilter) {
+    if (hasActiveFilter && !preferredId) {
       meetingsState.selectedMeetingId = meetingsState.meetings[0]?.id || null;
     } else {
       try {
@@ -144,8 +144,8 @@ export async function loadCalendarMeetingDetail(meetingId) {
   return meetingsState.calendarSelectedMeeting;
 }
 
-export async function loadMeetingsView() {
-  const jobs = [loadMeetingSettings(), loadMeetings()];
+export async function loadMeetingsView(meetingId = null) {
+  const jobs = [loadMeetingSettings(), loadMeetings(meetingId)];
   if (meetingsState.activeTab === 'calendar') jobs.push(loadCalendarData());
   if (meetingsState.activeTab === 'questions') jobs.push(loadMeetingQuestions());
   else if (!meetingsState.exportTemplates.length) jobs.push(loadExportTemplates().catch(() => []));

@@ -23,6 +23,7 @@ import { canReadSearchResult } from '../../../packages/access-control/src/servic
 import { requireRole } from '../../../packages/auth/src/policy.mjs';
 import { listReviewItems, meetingReviewField, resolveReviewItem } from '../../../packages/storage/src/reviews.mjs';
 import { activePlanSql, visibleItemSql } from '../../../packages/plans/src/visibility.mjs';
+import { agendaHintTarget, suggestAgendaHint } from '../../../packages/protocols/src/agenda-hints.mjs';
 import { STANDARD_AGENDA_TOPICS } from '../../../packages/protocols/src/meeting-agenda.mjs';
 import { readJson, sendJson } from './http-utils.mjs';
 
@@ -65,6 +66,20 @@ function readableReview(database, workspaceId, reviewId, context) {
 
 async function resolveSingleReviewSuggestion(database, engine, workspaceId, reviewId, context) {
   const review = readableReview(database, workspaceId, reviewId, context);
+  const target = agendaHintTarget(database, workspaceId, review);
+  if (target) {
+    const canRead = () => !context?.enabled || canReadResult(database, workspaceId, context, {
+      source_kind: 'meeting', source_id: target.meetingId
+    });
+    if (!canRead()) return null;
+    const hint = await suggestAgendaHint(database, workspaceId, review, engine);
+    const current = readableReview(database, workspaceId, reviewId, context);
+    if (!hint || !canRead() || !current || current.source_id !== hint.versionId ||
+        agendaHintTarget(database, workspaceId, current)?.meetingId !== hint.meetingId ||
+        !database.get("SELECT 1 FROM documents WHERE id = ? AND current_version_id = ? AND lifecycle_status = 'active'",
+          hint.documentId, hint.versionId)) return null;
+    return hint;
+  }
   const field = meetingReviewField(review?.issue_code);
   if (!field || !['document_version', 'meeting'].includes(review.source_kind)) return null;
   const versionId = review.source_kind === 'document_version' ? review.source_id :
@@ -733,7 +748,7 @@ export function createAssistantRouter({ database, config, logger, engine: custom
       let ids = Array.isArray(body.reviewItemIds) ? body.reviewItemIds.map(String) : [];
       if (!ids.length) {
         const openReviews = listReviewItems(database, workspace.id, 'open', 20);
-        ids = openReviews.filter(r => r.repairField).map(r => r.id);
+        ids = openReviews.filter(r => r.repairField || r.agendaHint).map(r => r.id);
       }
 
       const results = [];
