@@ -1,4 +1,5 @@
 import { AppError } from '../../core/src/errors.mjs';
+import { agendaHintTarget } from '../../protocols/src/agenda-hints.mjs';
 import { updateMeeting } from '../../protocols/src/meeting-core.mjs';
 import { visibleSourceSql } from '../../work-management/src/visibility.mjs';
 
@@ -72,7 +73,9 @@ export function listReviewItems(database, workspaceId, status = 'open', limit = 
     ORDER BY CASE r.severity WHEN 'error' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, r.created_at DESC
     LIMIT ?
   `, workspaceId, actualStatus, actualLimit).map(item => ({
-    ...item, repairField: item.meeting_id ? meetingReviewField(item.issue_code) : null
+    ...item,
+    agendaHint: agendaHintTarget(database, workspaceId, item),
+    repairField: item.meeting_id ? meetingReviewField(item.issue_code) : null
   }));
 }
 

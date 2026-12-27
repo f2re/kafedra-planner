@@ -333,3 +333,10 @@ body.meeting-modal-open { overflow:hidden; }
 @media (prefers-reduced-motion:reduce) {
   .meetings-cal-badge, .meeting-card, .accent-button { transition:none !important; }
 }
+
+.agenda-hint { display:grid; gap:8px; min-width:0; overflow-wrap:anywhere; }
+.agenda-hint p,.agenda-hint blockquote { margin:0; white-space:pre-wrap; }
+.agenda-hint blockquote { margin-block:8px; border-inline-start:2px solid var(--border); padding-inline-start:10px; }
+.agenda-hint summary { cursor:pointer; padding-block:6px; }
+.agenda-hint button { justify-self:start; min-height:40px; }
+.meeting-review-summary [data-review-hint] { min-height:40px; white-space:normal; }

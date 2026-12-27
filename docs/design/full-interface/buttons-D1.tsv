@@ -14,15 +14,17 @@ UI-09d51391ed	public/app.js:442:26	renderDocuments / callback@428	Создать
 UI-e8f66cf218	public/app.js:601:264	renderTemplateFields / callback@601	Удалить поле	C02	запланировано
 UI-79b1a4d9c6	public/app.js:792:11	loadReview / callback@781	Открыть пункт	C01	запланировано
 UI-6623a6d5b6	public/app.js:793:11	loadReview / callback@781	Разобрать пункты с ИИ	C01	запланировано
-UI-aa445e46c1	public/app.js:807:45	loadReview / callback@781	Проверить текст	C01	запланировано
-UI-daaa50f810	public/app.js:808:34	loadReview / callback@781	Открыть распоряжение	C01	запланировано
-UI-ff3ad2c095	public/app.js:809:11	loadReview / callback@781	Проверено	C01	запланировано
-UI-2b58525ced	public/app.js:832:11	loadReview / callback@781	✨ Подобрать через ИИ	C01	запланировано
-UI-d4dc982799	public/app.js:839:31	loadReview / callback@781	Применить	C01	запланировано
-UI-a1c17d3a4c	public/app.js:840:30	loadReview / callback@781	Открыть заседание	C01	запланировано
-UI-41127e2548	public/app.js:841:9	loadReview / callback@781	Закрыть без изменений	C01	запланировано
-UI-9ecebc28f5	public/app.js:873:406	renderNotifications / callback@873	Прочитано	C01	запланировано
-UI-582522539e	public/app.js:873:548	renderNotifications / callback@873	Скрыть	C01	запланировано
+UI-e39276aa3b	public/app.js:806:11	loadReview / callback@781	{dynamic}	C01	запланировано
+UI-a0e5149f1c	public/app.js:807:11	loadReview / callback@781	Закрыть без изменений	C01	запланировано
+UI-5f20f3a8c3	public/app.js:821:45	loadReview / callback@781	Проверить текст	C01	запланировано
+UI-f1ba58a757	public/app.js:822:34	loadReview / callback@781	Открыть распоряжение	C01	запланировано
+UI-d3768f45a4	public/app.js:823:11	loadReview / callback@781	Проверено	C01	запланировано
+UI-73aff3319b	public/app.js:846:11	loadReview / callback@781	✨ Подобрать через ИИ	C01	запланировано
+UI-dfd3dc8a60	public/app.js:853:31	loadReview / callback@781	Применить	C01	запланировано
+UI-f2c4c9707c	public/app.js:854:30	loadReview / callback@781	Открыть заседание	C01	запланировано
+UI-4d611f81a3	public/app.js:855:9	loadReview / callback@781	Закрыть без изменений	C01	запланировано
+UI-e5988b1709	public/app.js:887:406	renderNotifications / callback@887	Прочитано	C01	запланировано
+UI-8b2c625e3b	public/app.js:887:548	renderNotifications / callback@887	Скрыть	C01	запланировано
 UI-ebf21f8795	public/assistant-chat.js:6:7	createAssistantChat	Новый чат	C01	запланировано
 UI-5ad664bb40	public/assistant-chat.js:16:9	createAssistantChat	Остановить	C01	запланировано
 UI-b00ec184dd	public/assistant-chat.js:17:9	createAssistantChat	Отправить	C01	запланировано
@@ -166,26 +168,26 @@ UI-f59e813aa5	public/index.html:72:17	document	Следующий период	C
 UI-2752bec974	public/index.html:98:71	document	Открыть	C01	запланировано
 UI-5fb083b8c9	public/index.html:109:13	document	📁 Сетевые папки	C01	запланировано
 UI-7e38ff0720	public/index.html:119:11	document	Создать из документа	C01	запланировано
-UI-b2859e24d3	public/index.html:138:13	document	✨ Подобрать через ИИ для всех	C01	запланировано
-UI-8762d28d3e	public/index.html:139:13	document	⚡ Применить решения ИИ	C01	запланировано
-UI-6221cb0431	public/index.html:159:7	document	▦ Календарь	C01	запланировано
-UI-a0d5203572	public/index.html:160:7	document	✓ Поручения	C01	запланировано
-UI-8a97ce1254	public/index.html:161:7	document	▤ Документы	C01	запланировано
-UI-9a2a6ab657	public/index.html:162:7	document	◇ Шаблоны	C01	запланировано
-UI-3bcbd3b0e9	public/index.html:163:7	document	✓ Проверка	C01	запланировано
-UI-8bdd863c33	public/index.html:170:126	document	Закрыть	C01	запланировано
-UI-c7420ecf6a	public/index.html:180:39	document	Отмена	C01	запланировано
-UI-88964f4386	public/index.html:180:118	document	Сохранить	C01	запланировано
-UI-623ce04653	public/index.html:187:7	document	Закрыть	C01	запланировано
-UI-1479402ff3	public/index.html:190:7	document	1 Документ	C01	запланировано
-UI-89a5c030fa	public/index.html:191:7	document	2 Поля	C01	запланировано
-UI-211ed01b69	public/index.html:192:7	document	3 Проверка	C01	запланировано
-UI-02c7b55daa	public/index.html:205:11	document	Открыть документ	C01	запланировано
-UI-b0b3dbdcf9	public/index.html:217:13	document	Добавить поле	C01	запланировано
-UI-912ca527cf	public/index.html:224:11	document	Проверить на документе	C01	запланировано
-UI-b2cdd835cd	public/index.html:229:34	document	Назад	C01	запланировано
-UI-49ffe6d407	public/index.html:229:138	document	Далее	C01	запланировано
-UI-1b3d42ae89	public/index.html:229:214	document	Сохранить шаблон	C01	запланировано
+UI-b2859e24d3	public/index.html:138:13	document	Найти даты и номера	C01	запланировано
+UI-cfbd433ad3	public/index.html:139:13	document	Применить реквизиты	C01	запланировано
+UI-a504cd42b6	public/index.html:159:7	document	▦ Календарь	C01	запланировано
+UI-8a638486b7	public/index.html:160:7	document	✓ Поручения	C01	запланировано
+UI-71feaca1e8	public/index.html:161:7	document	▤ Документы	C01	запланировано
+UI-f6acf0fc20	public/index.html:162:7	document	◇ Шаблоны	C01	запланировано
+UI-56e9d9e099	public/index.html:163:7	document	✓ Проверка	C01	запланировано
+UI-77678334ea	public/index.html:170:126	document	Закрыть	C01	запланировано
+UI-a821c2698b	public/index.html:180:39	document	Отмена	C01	запланировано
+UI-4234beda8c	public/index.html:180:118	document	Сохранить	C01	запланировано
+UI-8289b060fe	public/index.html:187:7	document	Закрыть	C01	запланировано
+UI-a4ce2b440c	public/index.html:190:7	document	1 Документ	C01	запланировано
+UI-42caa52a74	public/index.html:191:7	document	2 Поля	C01	запланировано
+UI-0a0c5d0724	public/index.html:192:7	document	3 Проверка	C01	запланировано
+UI-7a11a9b262	public/index.html:205:11	document	Открыть документ	C01	запланировано
+UI-725d230f94	public/index.html:217:13	document	Добавить поле	C01	запланировано
+UI-424b761f12	public/index.html:224:11	document	Проверить на документе	C01	запланировано
+UI-bd8dd8df67	public/index.html:229:34	document	Назад	C01	запланировано
+UI-ff7b322a05	public/index.html:229:138	document	Далее	C01	запланировано
+UI-a734d860cd	public/index.html:229:214	document	Сохранить шаблон	C01	запланировано
 UI-42ef7f0d2a	public/ocr-corrections.js:52:7	openCorrections	Закрыть	C01	запланировано
 UI-71da57627f	public/ocr-corrections.js:60:7	openCorrections	Проверить с ИИ	C01	запланировано
 UI-aa4ddbdde5	public/ocr-corrections.js:68:7	openCorrections	Назад	C01	запланировано

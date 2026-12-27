@@ -184,3 +184,111 @@ test('валидация форматов не меняет БД; пустой �
   await ingest('','empty.txt');await ingest(sample.replace('№ 25','№ 27').replace('«00»','«07»'),'ready.txt');
   const list=(await api('/api/protocol-imports?year=2026')).body;assert.equal(list.summary.total,3);assert.equal(list.summary.ready,1);
 }));
+
+test('Подбор по вопросу возвращает его строки, не меняет протокол и не подтверждает соседние поля', () => fixture(async ({ db, workspace, api, ingest, tools }) => {
+  const record = await ingest(sample.replaceAll('Решение:', 'Итоговое заключение:'));
+  const { meetingId } = await tools(record);
+  const view = () => getMeeting(db, workspace.id, meetingId);
+  const before = view();
+  const review = before.reviews.find(r => r.agendaHint?.agendaId === before.agenda[1].id);
+  const hint = await api('/api/assistant/review-repair', { reviewItemId: review.id });
+  assert.equal(hint.status, 200);
+  assert.equal(hint.body.versionId, record.versionId);
+  assert.equal(hint.body.field, 'decisionText');
+  assert.equal(hint.body.extracted.kind, 'quote');
+  assert.match(hint.body.extracted.value, /Индивидуальные планы работы преподавателей одобрить/);
+  assert.doesNotMatch(hint.body.extracted.sourceQuote, /кафедры от|содержание лекций|статью/iu);
+  const { lineStart, lineEnd } = hint.body.extracted.locator;
+  assert.equal(hint.body.extracted.sourceQuote, sample.replaceAll('Решение:', 'Итоговое заключение:').split('\n').slice(lineStart - 1, lineEnd).join('\n'));
+  const bulk = await api('/api/assistant/review-repair-apply-all', { items: [{ reviewId: review.id, appliedValue: hint.body.extracted.value }] });
+  assert.equal(bulk.body.results[0].ok, false);
+  assert.deepEqual(view(), before);
+  const path = '/api/meetings/' + meetingId + '/agenda/' + before.agenda[1].id;
+  const payload = { decisionText: hint.body.extracted.value, expectedUpdatedAt: before.agenda[1].updated_at };
+  assert.equal((await api(path, payload, 'PATCH')).status, 200);
+  assert.equal((await api(path, { ...payload, decisionText: 'Другой вариант' }, 'PATCH')).status, 409);
+  assert.equal(view().agenda[1].decision_text, payload.decisionText);
+  assert.equal(view().agenda[0].decision_text, null);
+  assert.equal(view().reviews.some(r => r.id === review.id), false);
+  assert.equal((await api('/api/assistant/review-repair', { reviewItemId: review.id })).status, 404);
+}));
+
+test('Название и решение исправляются независимо, дата заседания не заменяет пропущенный текст', () => fixture(async ({ db, workspace, api, ingest, tools }) => {
+  const record = await ingest('ПРОТОКОЛ заседания кафедры № 65 от 05.07.2026\nНачало заседания 14:30\nПо первому вопросу слушали доклад о практике студентов.\nОбсудили: Петров предложил уточнить расписание и провести инструктаж.\nПо второму вопросу слушали доклад о подготовке отчёта.\nРешили: Подготовить сводный отчёт.');
+  const { meetingId } = await tools(record);
+  const view = () => getMeeting(db, workspace.id, meetingId);
+  const [first, second] = view().agenda;
+  const ask = async (item, field) => {
+    const review = view().reviews.find(r => r.agendaHint?.field === field && r.agendaHint.agendaId === item.id);
+    return (await api('/api/assistant/review-repair', { reviewItemId: review.id })).body.extracted;
+  };
+  const decision = await ask(first, 'decisionText');
+  assert.equal(decision.kind, 'draft');
+  assert.match(decision.value, /провести инструктаж/u);
+  assert.doesNotMatch(decision.value, /14:30|отчёт/u);
+  const title = await ask(second, 'title');
+  assert.equal(title.value, 'О подготовке отчёта.');
+  assert.equal(title.kind, 'draft');
+  const before = second.decision;
+  const edited = await api('/api/meetings/' + meetingId + '/agenda/' + second.id, { title: title.value }, 'PATCH');
+  assert.equal(edited.status, 200);
+  assert.deepEqual(view().agenda[1].decision, before);
+  assert.equal(view().agenda[0].decision, null);
+}));
+
+test('Подбор ограничен фрагментом, отбрасывает дату, подмену цитаты и неподтверждённый срок', () => fixture(async ({ db, workspace, ingest, tools }) => {
+  const { suggestAgendaHint } = await import('../packages/protocols/src/agenda-hints.mjs');
+  const record = await ingest('ПРОТОКОЛ заседания кафедры № 66 от 05.07.2026\nНачало заседания 14:30\nПовестка дня:\n1. О летней практике\n2. О диссертациях\nПо первому вопросу слушали доклад об организации практики.\nОбсудили: Программа практики нуждается в уточнении.\nПо второму вопросу слушали доклад аспиранта.\nРешили: Принять диссертацию.');
+  const { meetingId } = await tools(record);
+  const { reviews } = getMeeting(db, workspace.id, meetingId);
+  const review = reviews.find(r => r.agendaHint?.field === 'decisionText');
+  const quote = 'Программа практики нуждается в уточнении.';
+  let request;
+  const ask = async (value, sourceQuote = quote) => suggestAgendaHint(db, workspace.id, review, {
+    enabled: true, process: async input => {
+      request = input;
+      return { status: 'completed', result: { field: 'decisionText', value, sourceQuote } };
+    }
+  });
+  const draft = await ask('Доработать программу практики.');
+  assert.doesNotMatch(request.text, /14:30|диссертац|аспиранта|05.07/u);
+  assert.match(request.query, /решения/u);
+  assert.equal(draft.extracted.kind, 'draft');
+  assert.equal(draft.extracted.method, 'model');
+  assert.equal(draft.extracted.sourceQuote, quote);
+  assert.equal((await ask('14:30')).extracted, null);
+  assert.equal((await ask('05.07.2026')).extracted, null);
+  assert.equal((await ask('Принять диссертацию.', 'Принять диссертацию.')).extracted, null);
+  assert.equal((await ask('Доработать программу практики до 01.08.2026.')).extracted, null);
+  assert.equal((await ask('Подготовить отчёт о диссертациях.')).extracted, null);
+  db.run("UPDATE documents SET lifecycle_status = 'archived' WHERE id = ?", record.documentId);
+  assert.equal(await ask('Доработать программу практики.'), null);
+}));
+
+test('Ненумерованный вопрос берётся из повестки. Время без темы не даёт подсказки', () => fixture(async ({ api, ingest, tools }) => {
+  for (const [number, agenda, expected] of [['67','— Об итогах практики','Об итогах практики'], ['68','Начало заседания в 14:30',null]]) {
+    const record = await ingest('ПРОТОКОЛ заседания кафедры № ' + number + ' от 05.07.2026\nВремя 14:30\nПовестка дня:\n' + agenda, number + '.txt');
+    const { meetingId } = await tools(record);
+    const { items } = (await api('/api/review?status=open')).body;
+    const target = items.find(r => r.agendaHint?.meetingId === meetingId && !r.agendaHint.agendaId);
+    const result = await api('/api/assistant/review-repair', { reviewItemId: target.id });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.extracted?.value ?? null, expected);
+  }
+}));
+
+test('Отклонённое предложение не подставляется. Перенос сохраняет маршрут к вопросу, удаление убирает подсказку', () => fixture(async ({ db, workspace, api, ingest, tools }) => {
+  const record = await ingest('ПРОТОКОЛ заседания кафедры № 72 от 05.07.2026\nПовестка дня:\n1. Об учебном плане\nСлушали: Доклад об учебном плане.\nОбсудили: Сидоров предложил утвердить план.\nПредложение отклонено.');
+  const { meetingId } = await tools(record);
+  const [item] = getMeeting(db, workspace.id, meetingId).agenda;
+  const target = createMeeting(db, workspace.id, { protocolNumber: '73', meetingDate: '2026-07-06' });
+  const find = async () => (await api('/api/review?status=open')).body.items.find(r => r.source_id === record.versionId);
+  const review = await find();
+  const hint = async () => (await api('/api/assistant/review-repair', { reviewItemId: review.id })).body;
+  assert.equal((await hint()).extracted, null);
+  transferAgendaItem(db, workspace.id, meetingId, item.id, { requestId: 'move-395', targetMeetingId: target.id });
+  assert.equal((await find()).agendaHint.meetingId, target.id);
+  assert.equal((await hint()).meetingId, target.id);
+  deleteAgendaItem(db, workspace.id, target.id, item.id);
+  assert.ok(!(await find())?.agendaHint);
+}));

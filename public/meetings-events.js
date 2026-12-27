@@ -106,6 +106,8 @@ document.addEventListener('click', (event) => {
   }
   const card = event.target.closest('[data-meeting-id]');
   if (card) return loadMeeting(card.dataset.meetingId).catch((error) => showMeetingNotice(error.message));
+  const hint = event.target.closest('[data-review-hint]');
+  if (hint) return openReviewHint(hint.dataset.reviewHint);
   if (event.target.closest('[data-edit-meeting]')) return openEditMeetingModal();
   if (event.target.closest('[data-add-manual-question]')) return openAgendaModal();
   if (event.target.closest('[data-add-source-question]')) return openSourceModal().catch((error) => showMeetingNotice(error.message));
@@ -223,7 +225,13 @@ document.addEventListener('submit', (event) => {
   }
   if (event.target.id === 'agenda-item-form') {
     event.preventDefault();
-    saveAgendaForm(event.target).catch((error) => showMeetingNotice(error.message));
+    const form = event.target;
+    const button = form.querySelector('[type=submit]');
+    if (button.disabled) return;
+    button.disabled = true;
+    form.inert = true;
+    saveAgendaForm(form).catch(error => showMeetingNotice(error.message))
+      .finally(() => { button.disabled = false; form.inert = false; });
   }
   if (event.target.id === 'meeting-generate-form') {
     event.preventDefault();
@@ -246,4 +254,20 @@ if (planDetail) {
 }
 
 ensureMeetingsUi();
-window.kafedraOpenMeeting = (meetingId) => activateMeetingsView(meetingId);
+function openReviewHint(reviewId) {
+  const meeting = meetingsState.meeting;
+  const target = meeting?.reviews?.find(review => review.id === reviewId)?.agendaHint;
+  const item = meeting?.agenda?.find(entry => entry.id === target?.agendaId);
+  if (!target || target.meetingId !== meeting?.id || (target.agendaId && !item)) {
+    return showMeetingNotice('Вопрос изменился. Проверьте повестку.');
+  }
+  openAgendaModal(item || null);
+  const field = $m('#agenda-item-form').elements[target.field];
+  field.focus();
+  field.scrollIntoView({ block: 'center' });
+}
+
+window.kafedraOpenMeeting = async (meetingId, reviewId) => {
+  await activateMeetingsView(meetingId);
+  if (reviewId && meetingsState.active && meetingsState.meeting?.id === meetingId) openReviewHint(reviewId);
+};

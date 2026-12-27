@@ -11,7 +11,7 @@ UI-144d317d7b	public/index.html:84:13	D1	document	#tasks-view	tasks-view	зап�
 UI-65b4abcc58	public/index.html:105:7	D1	document	[data-view-panel="documents"]	documents	запланировано
 UI-1c64f23226	public/index.html:116:7	D1	document	[data-view-panel="templates"]	templates	запланировано
 UI-9222b84fad	public/index.html:131:7	D1	document	[data-view-panel="review"]	review	запланировано
-UI-a33b2159ff	public/index.html:146:7	D1	document	[data-view-panel="search"]	search	запланировано
+UI-1d214b5c85	public/index.html:146:7	D1	document	[data-view-panel="search"]	search	запланировано
 UI-62c5c96e85	public/meetings-state.js:174:7	D3	ensureMeetingsUi	[data-view-panel="meetings"]	meetings	запланировано
 UI-de72473194	public/plan-fact-next.js:57:59	D2	ensurePlanFactUi	[data-view-panel="plan-fact"]	plan-fact	запланировано
 UI-68f61d1ee1	public/plans-next.js:125:7	D2	ensurePlansUi	[data-view-panel="plans"]	plans	запланировано

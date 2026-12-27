@@ -794,6 +794,20 @@ async function loadReview() {
         </div>
       </article>`;
     }
+    if (item.agendaHint) {
+      const { meetingId, field } = item.agendaHint;
+      return `<article class="review-card" data-review-document="${escapeHtml(item.document_id || '')}" data-review-id="${escapeHtml(item.id)}" tabindex="-1">
+        <div class="review-card-main">
+          <h3>${escapeHtml(item.title)}</h3>
+          <p class="review-explanation"><a href="/api/documents/${encodeURIComponent(item.document_id)}/content?variant=original" target="_blank" rel="noopener">${escapeHtml(item.document_name || 'Открыть протокол')}</a></p>
+          <p class="review-action">Сверьте формулировку с фрагментом протокола и сохраните в повестке.</p>
+        </div>
+        <div class="review-card-actions">
+          <button type="button" class="primary-button" data-review-meeting="${escapeHtml(meetingId)}" data-hint-id="${escapeHtml(item.id)}">${field === 'title' ? 'Подобрать вопрос' : 'Подобрать решение'}</button>
+          <button type="button" class="secondary-button" data-resolve-review="${escapeHtml(item.id)}">Закрыть без изменений</button>
+        </div>
+      </article>`;
+    }
     const isOcr = item.document_id && item.issue_code?.startsWith('ocr_');
     if (isOcr || item.directive_id || item.issue_code?.startsWith('directive_')) {
       return `<article class="review-card" data-review-document="${escapeHtml(item.document_id || '')}" tabindex="-1">
@@ -888,6 +902,7 @@ async function performSearch(query) {
 function refreshWorkBadges() {
   Promise.allSettled([loadNotifications(), openReviews().then(({ items }) => updateReviewBadge(items.length))]);
 }
+window.addEventListener('kafedra:meeting-updated', refreshWorkBadges);
 window.addEventListener('directive-point-changed', refreshWorkBadges);
 window.addEventListener('kafedra:lifecycle-changed', refreshWorkBadges);
 
@@ -1010,7 +1025,10 @@ document.body.addEventListener('click', async (event) => {
     });
   }
   const meeting = event.target.closest('[data-review-meeting]');
-  if (meeting) return window.kafedraOpenMeeting?.(meeting.dataset.reviewMeeting);
+  if (meeting) {
+    if (!window.kafedraOpenMeeting) return toast('Заседания ещё загружаются. Повторите через несколько секунд.');
+    return window.kafedraOpenMeeting(meeting.dataset.reviewMeeting, meeting.dataset.hintId);
+  }
   const suggest = event.target.closest('[data-ai-suggest-review]');
   if (suggest) return suggestReview(suggest.dataset.aiSuggestReview);
   const resolve = event.target.closest('[data-resolve-review], [data-apply-review]');
