@@ -1,16 +1,16 @@
 # Kafedra Planner
 
-[Русский](README.md) · [English](README.en.md) · [Releases](https://github.com/f2re/kafedra-planner/releases) · [Release notes](docs/releases/0.4.16.md)
+[Русский](README.md) · [English](README.en.md) · [Releases](https://github.com/f2re/kafedra-planner/releases) · [Release notes](docs/releases/0.4.17.md)
 
 Kafedra Planner helps academic departments manage documents, plans, assignments and meetings. It runs offline on Debian and Astra Linux. Docker and a language model are optional.
 
-> Current milestone: **`0.4.16`** · SQLite schema **38**
+> Current milestone: **`0.4.17`** · SQLite schema **39**
 
-The development tree adds SQLite **39** and [acknowledgement sheets](docs/UX_FLOWS.md#листы-доведения). Download a blank DOCX from a directive. PDF output needs local LibreOffice.
+Create [acknowledgement sheets](docs/UX_FLOWS.md#листы-доведения) for selected staff, download a blank DOCX or print a PDF with confirmed signatures. When importing meeting minutes, review suggestions for a missing topic or resolution alongside the source passage.
 
 ## Install or update
 
-1. Open [GitHub Releases](https://github.com/f2re/kafedra-planner/releases) and find the assets for **v0.4.16**. If the installer is missing, wait for publication. GitHub’s **Source code** archives cannot install the application.
+1. Open [GitHub Releases](https://github.com/f2re/kafedra-planner/releases) and find the assets for **v0.4.17**. If the installer is missing, wait for publication. GitHub’s **Source code** archives cannot install the application.
 2. Put **two files** from that release in the same folder — `install-kafedra-planner.sh` and one matching `kafedra-planner-…tar.gz` archive. Keep the original filenames.
 
    | System | Look for these strings in the archive name |
@@ -29,7 +29,7 @@ The development tree adds SQLite **39** and [acknowledgement sheets](docs/UX_FLO
 
 The installer verifies the archive against its embedded SHA-256 digest, extracts the files and installs missing components offline. The separate `.sha256` file is optional. Project Control packages are for a separate deployment method.
 
-**Upgrading from v0.4.7** uses the same command. The installer backs up your data and applies SQLite migrations 32–38 automatically. No intermediate releases or manual SQL are required. An existing loopback binding stays local. Rollback restores assistant settings as well.
+**Upgrading from v0.4.16** uses the same command. The installer backs up your data and upgrades the SQLite schema from 38 to 39 automatically. No intermediate releases or manual SQL are required. An existing loopback binding stays local. Rollback restores assistant settings as well.
 
 [Installation](docs/GITHUB_RELEASES.md) · [Offline deployment](docs/OFFLINE_INSTALL.md) · [Backup and restore](docs/BACKUP_RESTORE.md)
 
