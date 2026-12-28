@@ -87,9 +87,15 @@ test('Успеваемость: ячейки метаполей → ручная
   await expect(page.locator('.academic-result-grid')).toContainText('ИВТ-31');
   await page.locator('[data-academic-finish]').click();
 
-  await expect(page.locator('.academic-year').getByText('2026/2027', { exact: true })).toBeVisible();
-  await expect(page.locator('.academic-semester').getByText('1 семестр', { exact: true })).toBeVisible();
-  await expect(page.locator('.academic-group-button').getByText('ИВТ-31', { exact: true })).toBeVisible();
+  const year = page.locator('.academic-year').filter({
+    has: page.locator('summary').getByText('2026/2027', { exact: true })
+  });
+  await expect(year).toBeVisible();
+  const semester = year.locator('.academic-semester').filter({
+    has: page.locator('header').getByText('1 семестр', { exact: true })
+  });
+  await expect(semester).toBeVisible();
+  await expect(semester.locator('.academic-group-button.active').getByText('ИВТ-31', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Группа ИВТ-31' })).toBeVisible();
   await expect(page.locator('.academic-metadata-strip')).toContainText('введено вручную');
   await expect(page.locator('.academic-metadata-strip')).toContainText('B1');
