@@ -145,20 +145,31 @@ export const r2Cases=[
   const {plan,item,title}=await manualTask(page,expect);const id=item.assignment.id;
   await page.route('**/api/documents?limit=500*',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{message:'Материалы временно недоступны'}})}));
   await ready(page);await nav(page,'work').click();
-  await expect(page.locator(`[data-work-id="${id}"]`)).toBeVisible();await expect(page.locator('#work-summary')).toContainText('Список материалов недоступен');
-  await page.evaluate(id=>window.kafedraOpenStandaloneAssignment(id),id);
+  const card=page.locator(`[data-work-id="${id}"]`);
+  await expect(card).toBeVisible();
+  await card.click();
   const inspector=page.locator('#standalone-assignment-inspector');await expect(inspector).toContainText(title);
-  await expect(inspector.locator('[data-standalone-documents-status]')).toContainText('Выполнение задачи');
+  const documentsStatus=inspector.locator('[data-standalone-documents-status]');
+  await expect(documentsStatus).toContainText('Список документов недоступен');
+  await expect(documentsStatus).toContainText('Выполнение задачи');
   const material=page.locator('[data-standalone-report-form]');await material.locator('[name="note"]').fill('Не терять при выполнении');
   await material.locator('[name="file"]').setInputFiles({name:'material.txt',mimeType:'text/plain',buffer:Buffer.from('Необязательный материал')});
   let count=0;await page.route(`**/api/assignments/${id}/progress`,async route=>{count++;await route.continue();});
-  await page.route('**/api/work/search?**',route=>route.fulfill({status:503,json:{error:{message:'Обзор недоступен'}}}));
+  let refreshes=0;
+  await page.route('**/api/work/search**',route=>{
+    refreshes++;
+    return route.fulfill({status:503,json:{error:{message:'Обзор недоступен'}}});
+  });
   await inspector.getByRole('button',{name:'Выполнено',exact:true}).click();
-  await expect(inspector).toContainText('Задача выполнена');await expect(inspector).toContainText('сохранённый результат не отменён');
+  await expect(inspector).toContainText('Задача выполнена');
+  await expect(page.locator('#work-load-status')).toContainText('Обзор недоступен');
+  await expect(inspector).toContainText('сохранённый результат не отменён');
+  expect(refreshes).toBe(1);
   await expect(material.locator('[name="note"]')).toHaveValue('Не терять при выполнении');expect(await material.locator('[name="file"]').evaluate(i=>i.files.length)).toBe(1);
   expect(count).toBe(1);const saved=await(await page.request.get(`/api/plans/${plan.id}`)).json();expect(saved.items.find(x=>x.id===item.id).status).toBe('completed');
   await page.unroute('**/api/documents?limit=500*');await material.locator('[data-standalone-documents-retry]').click();
-  await expect(material.locator('[data-standalone-documents-status]')).not.toContainText('недоступен');
+  await expect(material.locator('[data-standalone-documents-retry]')).toBeEnabled();
+  await expect(documentsStatus).not.toContainText('недоступен');
   await inspector.getByRole('button',{name:'Вернуть в работу',exact:true}).click();await expect(inspector).toContainText('Задача возвращена в работу');
   expect((await(await page.request.get(`/api/plans/${plan.id}`)).json()).items.find(x=>x.id===item.id).status).toBe(item.status);
  }]

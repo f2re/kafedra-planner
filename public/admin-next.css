@@ -3,13 +3,13 @@
   inset: 4vh 4vw;
   z-index: 1200;
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
   background: rgba(250, 251, 253, 0.98);
   color: #172033;
   border: 1px solid rgba(20, 34, 60, 0.14);
   border-radius: 24px;
   box-shadow: 0 28px 80px rgba(17, 29, 51, 0.28);
-  overflow: hidden;
+  overflow: clip;
 }
 .admin-access-panel.hidden { display: none; }
 .admin-access-header {
@@ -23,8 +23,11 @@
 .admin-access-header h2 { margin: 0; font-size: 22px; }
 .admin-access-body {
   overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
   padding: 20px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
 .admin-readiness-grid {
@@ -63,6 +66,8 @@
   background: white;
 }
 .admin-table-wrap { overflow-x: auto; }
+.admin-accounts label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.admin-accounts input[type="checkbox"] { width: 17px; height: 17px; margin: 0; }
 .admin-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .admin-table th,
 .admin-table td {
@@ -72,6 +77,8 @@
   vertical-align: middle;
 }
 .admin-table-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-session-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center; }
+#admin-object-inferred + .admin-table-actions { margin-top: 12px; }
 .admin-table button,
 .admin-access-panel button {
   min-height: 34px;
@@ -101,10 +108,13 @@
   .admin-account-form { grid-template-columns: 1fr; }
 }
 
-.admin-access-body { grid-template-columns: minmax(0, 1fr); }
 .admin-section, .admin-account-form label, .admin-account-form input,
 .admin-account-form select { min-width: 0; }
 .admin-account-form input, .admin-account-form select { width: 100%; }
+.admin-access-panel :is(select, input, summary, button, [role="status"]):focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
 .admin-access-panel .admin-profile-link {
   background: transparent;
   color: var(--accent-strong);
@@ -136,32 +146,97 @@
   padding: 7px 9px;
   background: white;
   color: #172033;
-  font-size: 15px;
+  font-size: 16px;
 }
 #admin-profiles :is(fieldset, small, .admin-table-actions, [role="alert"]),
 #admin-create-status { grid-column: 1 / -1; }
 #admin-profiles fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
 #admin-profiles legend { padding: 0; }
-#admin-profiles [data-admin-directions] { display: flex; flex-wrap: wrap; gap: 0 20px; }
+#admin-profiles [data-admin-directions] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin-top: 6px;
+}
 #admin-profiles [data-admin-directions] label {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
+  padding: 6px 10px;
   min-height: 44px;
+  border: 1px solid #d9e0ea;
+  border-radius: 10px;
   font-size: 14px;
   cursor: pointer;
 }
-#admin-profiles input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: #1768e5; }
+#admin-profiles [data-admin-directions] label:has(:checked) {
+  background: #eef5ff;
+  border-color: #86b2f5;
+  color: #124eaa;
+}
+#admin-profiles input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: #1768e5; }
 #admin-profiles button { min-height: 44px; }
-#admin-profiles small, #admin-profile-status, #admin-create-status { font-size: 13px; color: #4f5e74; }
+#admin-profiles small, #admin-profile-status, #admin-create-status {
+  font-size: 13px;
+  color: #4f5e74;
+  overflow-wrap: anywhere;
+}
 #admin-profiles small:empty, #admin-profiles span:empty, #admin-create-status:empty { display: none; }
 #admin-profile-status { display: inline-block; margin-top: 10px; }
 #admin-profile-status.admin-error, #admin-new-person [role="alert"] { color: #a3222b; }
+@media (max-width: 900px) {
+  .admin-access-panel[data-workspace-dialog] { max-height: 100dvh; padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }
+  #admin-profiles [data-admin-directions] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-access-panel :is(button, summary, .admin-accounts label) { min-height: 44px; }
+  .admin-access-panel :is(select, input:not([type="checkbox"])) { min-height: 44px; font-size: 16px; }
+}
 @media (max-width: 720px) {
-  .admin-access-header { padding: 14px; }
-  .admin-access-header h2 { font-size: 19px; }
+  .admin-access-header { padding: 8px 12px; gap: 8px; }
+  .admin-access-header h2 { font-size: 18px; }
   .admin-access-body { padding: 10px; gap: 12px; }
   .admin-section { padding: 12px; }
   #admin-new-person, #admin-employee-profile { grid-template-columns: minmax(0, 1fr); }
-  #admin-profiles [data-admin-directions] { column-gap: 16px; }
+  #admin-profiles [data-admin-directions] { gap: 6px; }
+  #admin-profiles [data-admin-directions] label {
+    padding: 6px;
+    gap: 6px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  #admin-profiles .admin-table-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #admin-profiles .admin-table-actions button { padding-inline: 8px; font-size: 14px; }
+  .admin-accounts, .admin-sessions { display: block; }
+  :is(.admin-accounts, .admin-sessions) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  :is(.admin-accounts, .admin-sessions) tbody { display: block; }
+  :is(.admin-accounts, .admin-sessions) tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 10px 4px;
+    border-bottom: 1px solid #d9e0ea;
+  }
+  :is(.admin-accounts, .admin-sessions) td {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  :is(.admin-accounts, .admin-sessions) td[data-label] {
+    display: grid;
+    grid-template-columns: 35% minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+  }
+  :is(.admin-accounts, .admin-sessions) td[data-label]::before {
+    content: attr(data-label);
+    color: #4f5e74;
+  }
+  .admin-accounts select { min-width: 0; width: 100%; }
+  .admin-accounts .admin-profile-link { font-size: 16px; font-weight: 600; }
+  .admin-accounts .admin-table-actions { margin-top: 6px; }
 }

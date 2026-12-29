@@ -576,9 +576,9 @@ async function saveProfile() {
 
 function bindEditorEvents() {
   const modal = $m('#meeting-modal');
-  modal.addEventListener('mouseup', () => {
-    handleSelection();
-  });
+  // An active document range can survive a press in the inspector. Rebuilding
+  // the picker on that mouseup would discard the user's choice before click.
+  $m('#meeting-template-page').addEventListener('mouseup', handleSelection);
   modal.addEventListener('click', (event) => {
     const target = event.target.closest?.('[data-template-element]');
     if (target && !window.getSelection()?.toString() && !event.target.closest('button, select, input, a')) {

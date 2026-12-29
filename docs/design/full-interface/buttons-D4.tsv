@@ -42,31 +42,35 @@ UI-f142983c94	public/directive-points.js:29:7	mountDirectivePoints	Разобр�
 UI-75f57ee8aa	public/directive-points.js:156:11	edit	Сохранить пункт	C01	запланировано
 UI-9595e9033f	public/periodic-completion-next.js:44:5	renderPeriodicAction	{dynamic}	C01	запланировано
 UI-aa470d4e17	public/personal-work-proposals.js:9:7	proposalQueue	Обновить	C01	запланировано
-UI-51f820c201	public/personal-work-proposals.js:17:11	proposalQueue	Подтвердить назначения	C01	запланировано
-UI-3febcd8129	public/personal-work-proposals.js:75:13	render / callback@63	{dynamic}	C01	запланировано
-UI-51ed43244e	public/personal-work-views.js:33:7	taskCard	{dynamic} {dynamic}	C01	запланировано
-UI-8e2d99f41e	public/personal-work-views.js:38:86	taskCard	Изменить	C01	запланировано
-UI-49d2bffe86	public/personal-work-views.js:40:61	taskCard / callback@40	{dynamic}	C01	запланировано
-UI-c656973601	public/personal-work-views.js:56:7	monthBar	Предыдущий месяц	C01	запланировано
-UI-ad7b21288b	public/personal-work-views.js:58:7	monthBar	Следующий месяц	C01	запланировано
-UI-b2b4e0703b	public/personal-work-views.js:59:7	monthBar	Сегодня	C01	запланировано
-UI-53cce96674	public/personal-work-views.js:79:15	calendar / callback@76	_________________, записей ________	C01	запланировано
-UI-1e9d88cc72	public/personal-work-views.js:87:12	calendar / callback@84 / callback@86	{dynamic} {dynamic}	C01	запланировано
-UI-c3f73c3be8	public/personal-work-views.js:88:12	calendar / callback@84 / callback@86	{dynamic} {dynamic}	C01	запланировано
-UI-dbfd307c5e	public/personal-work-views.js:98:18	calendar	Весь месяц	C01	запланировано
-UI-2ed4a15bc5	public/personal-work.js:6:5	module	Моя работа	C01	запланировано
-UI-8cd9b8fac0	public/personal-work.js:7:5	module	Все поручения	C01	запланировано
-UI-419ec6eba3	public/personal-work.js:8:5	module	Назначения	C01	запланировано
-UI-2482899e44	public/personal-work.js:13:9	module	Доска	C01	запланировано
-UI-6144333441	public/personal-work.js:14:9	module	Календарь	C01	запланировано
-UI-61b2b3730c	public/personal-work.js:15:9	module	Занятость коллег	C01	запланировано
-UI-6f708ea965	public/personal-work.js:18:9	module	Обновить	C01	запланировано
-UI-e1053d5c67	public/personal-work.js:19:9	module	+ Событие	C01	запланировано
-UI-d7e212417c	public/personal-work.js:20:9	module	+ Задача	C01	запланировано
-UI-738d16f8aa	public/personal-work.js:31:11	module	Добавить	C01	запланировано
-UI-e4b2844b29	public/personal-work.js:32:11	module	Отмена	C01	запланировано
-UI-19cd75a2b8	public/personal-work.js:36:62	module	Снять с календаря	C02	запланировано
-UI-757689be57	public/personal-work.js:107:40	showError	Обновить данные	C01	запланировано
+UI-d013d2f276	public/personal-work-proposals.js:17:11	proposalQueue	Подтвердить назначения	C01	запланировано
+UI-b7130e9d27	public/personal-work-proposals.js:80:13	render / callback@65	{dynamic}	C01	запланировано
+UI-d440c28eb3	public/personal-work-views.js:59:7	taskCard	{dynamic} {dynamic}	C01	запланировано
+UI-2430775098	public/personal-work-views.js:64:86	taskCard	Изменить	C01	запланировано
+UI-1140cf5ebd	public/personal-work-views.js:66:56	taskCard / callback@66	{dynamic}	C01	запланировано
+UI-08f25c4886	public/personal-work-views.js:82:49	board / callback@82	{dynamic} {dynamic}	C01	запланировано
+UI-bd7a0fd492	public/personal-work-views.js:94:7	monthBar	Предыдущий месяц	C01	запланировано
+UI-6db809b105	public/personal-work-views.js:96:7	monthBar	Следующий месяц	C01	запланировано
+UI-7a33eb0455	public/personal-work-views.js:97:7	monthBar	Сегодня	C01	запланировано
+UI-c53d46fe20	public/personal-work-views.js:117:15	calendar / callback@114	_________________, записей ________	C01	запланировано
+UI-dbba1b90e4	public/personal-work-views.js:125:12	calendar / callback@122 / callback@124	{dynamic} {dynamic}	C01	запланировано
+UI-62a1585c61	public/personal-work-views.js:126:12	calendar / callback@122 / callback@124	{dynamic} {dynamic}	C01	запланировано
+UI-af388e1326	public/personal-work-views.js:136:18	calendar	Весь месяц	C01	запланировано
+UI-8601309adb	public/personal-work.js:6:5	module	Моя работа	C01	запланировано
+UI-dbeb537882	public/personal-work.js:7:5	module	Все поручения	C01	запланировано
+UI-393bbe8b05	public/personal-work.js:8:5	module	Назначения	C01	запланировано
+UI-2a8230caea	public/personal-work.js:13:9	module	Доска	C01	запланировано
+UI-a52b3d8b6f	public/personal-work.js:14:9	module	Календарь	C01	запланировано
+UI-58c5d881e7	public/personal-work.js:15:9	module	Занятость коллег	C01	запланировано
+UI-f33de5e1d3	public/personal-work.js:18:9	module	Найти задачу	C01	запланировано
+UI-ec1c7fc429	public/personal-work.js:19:9	module	Обновить	C01	запланировано
+UI-65b51e931f	public/personal-work.js:20:9	module	{dynamic}Событие	C01	запланировано
+UI-91cf95b8e3	public/personal-work.js:21:9	module	{dynamic}Задача	C01	запланировано
+UI-e5a64a69a5	public/personal-work.js:26:7	module	Закрыть	C01	запланировано
+UI-f59fcb6376	public/personal-work.js:36:11	module	Добавить	C01	запланировано
+UI-9c1b122912	public/personal-work.js:37:11	module	Отмена	C01	запланировано
+UI-911f8b8d74	public/personal-work.js:41:62	module	Снять с календаря	C02	запланировано
+UI-b294e32ff1	public/personal-work.js:121:11	render	Обновить данные	C01	запланировано
+UI-77bb1050b4	public/personal-work.js:127:40	showError	Обновить данные	C01	запланировано
 UI-15820b659f	public/preview-next.js:68:29	renderPreview	Сопроводительные	C01	запланировано
 UI-57934a41ae	public/standalone-assignment-next.js:115:13	progressActions	Вернуть в работу	C01	запланировано
 UI-77d34752c8	public/standalone-assignment-next.js:118:5	progressActions	Выполнено	C01	запланировано

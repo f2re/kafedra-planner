@@ -628,8 +628,15 @@ window.addEventListener('kafedra-auth-changed', event => {
 document.addEventListener('keydown', event => { if (event.key === 'Escape') workState.openSequence += 1; });
 
 window.kafedraOpenPeriodicTask = showPeriodicTask;
-window.addEventListener('kafedra:work-updated', () => {
-  if (q('[data-view-panel="work"].active')) personalWork.refresh();
+window.addEventListener('kafedra:work-updated', async event => {
+  const panel = q('[data-view-panel="work"].active');
+  if (!panel) return;
+  const refreshed = await personalWork.refresh();
+  // A superseded search also returns false, but has no active retry action.
+  if (refreshed === false && panel.matches('.active')
+    && q('#work-catalog:not([hidden]) [data-work-search-retry], #personal-work:not([hidden]) [data-personal-retry]', panel)) {
+    event.detail?.onWorkRefreshFailed?.();
+  }
 });
 window.loadWork = loadWork;
 ensureWorkUi();

@@ -262,15 +262,16 @@ function showConfirmedAssignment(form, assignment, message, preserveMaterial = f
   else loadStandaloneDocuments();
 }
 
-async function refreshWorkAfterSave(assignmentId) {
-  if (typeof window.loadWork !== 'function') return;
-  try { await window.loadWork(); }
-  catch {
-    const root = $sa('#standalone-assignment-inspector');
-    if (root?.dataset.assignmentId !== assignmentId) return;
-    const status = $sa('.standalone-success', root);
-    if (status) status.textContent += ' Не удалось обновить список поручений; сохранённый результат не отменён.';
+function refreshWorkAfterSave(assignmentId) {
+  const root = $sa('#standalone-assignment-inspector');
+  const receipt = root?.dataset.assignmentId === assignmentId ? $sa('.standalone-success', root) : null;
+  // Only this save's receipt may receive an error from the subsequent refresh.
+  function onWorkRefreshFailed() {
+    if (receipt?.isConnected) {
+      receipt.textContent += ' Список поручений недоступен, сохранённый результат не отменён.';
+    }
   }
+  window.dispatchEvent(new CustomEvent('kafedra:work-updated', { detail: { onWorkRefreshFailed } }));
 }
 
 function localFileKey(prefix, assignmentId, file) {
@@ -332,7 +333,7 @@ async function saveStandaloneProgress(form, submitter) {
         ? 'Задача возвращена в работу.'
         : 'Заметка сохранена.';
     showConfirmedAssignment(form, confirmed, message, true);
-    window.dispatchEvent(new CustomEvent('kafedra:work-updated'));
+    refreshWorkAfterSave(assignmentId);
   } catch (error) {
     setFormError(form, '[data-standalone-progress-error]', error.message);
     buttons.forEach((button) => { button.disabled = false; });
@@ -369,7 +370,7 @@ async function saveStandaloneEvidence(form) {
       })
     });
     showConfirmedAssignment(form, confirmed, 'Материал приложен. Состояние задачи не изменилось.');
-    await refreshWorkAfterSave(form.dataset.assignmentId);
+    refreshWorkAfterSave(form.dataset.assignmentId);
   } catch (error) {
     setFormError(form, '[data-standalone-report-error]', error.message);
     if (form.dataset.uploadedDocumentId && uploadState) {

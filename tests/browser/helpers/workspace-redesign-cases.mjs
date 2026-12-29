@@ -14,15 +14,20 @@ const unique = prefix => `${prefix}-${Date.now()}-${Math.random().toString(36).s
 
 export const workspaceCases = [
   ['Навигация и геометрия каждого раздела', async ({page, expect, layout}) => {
+    const meeting = await page.request.post('/api/meetings', { data: {
+      meetingDate: new Date().toISOString().slice(0,10), protocolNumber: unique('UX'), title: 'Обсуждение плана заседаний кафедры'
+    } });
+    expect(meeting.ok()).toBeTruthy();
     await ready(page);
     const inspected = [];
-    for (const width of layout === 'mobile' ? [393] : [360,768,1280,1920]) {
+    for (const width of layout === 'mobile' ? [393] : [360,768,1024,1280,1920]) {
       await page.setViewportSize({width, height:960});
       const views = await page.locator('.nav-item[data-view]').evaluateAll(nodes => nodes.map(n=>n.dataset.view));
       for (const view of views) {
         await nav(page,view).click();
         const panel = page.locator(`[data-view-panel="${view}"]`);
         await expect(panel).toBeVisible();
+        if (view === 'meetings') await expect(panel.locator('[data-edit-meeting]')).toBeVisible();
         await expect(page.locator(`.nav-item[data-view="${view}"]`)).toHaveAttribute('aria-current','page');
         await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth), {message:`${view} ${width}px`}).toBeLessThanOrEqual(width+1);
         if(view==='calendar') for(const mode of ['week','tasks','month']) await page.locator(`[data-calendar-mode="${mode}"]`).click();
@@ -112,7 +117,7 @@ export const workspaceCases = [
     const today=new Date().toISOString().slice(0,10);const title=unique('Просмотр UX');
     const response=await page.request.post('/api/calendar',{data:{title,startsAt:today,kind:'task',category:'science',importance:'normal',allDay:true}});
     expect(response.ok()).toBeTruthy();const item=await response.json();
-    await ready(page);await page.locator('[data-calendar-mode="tasks"]').click();await page.locator(`[data-calendar-item="${item.id}"]`).first().click();
+    await ready(page);await page.locator('[data-calendar-mode="tasks"]').click();await page.locator(`.task-copy[data-calendar-item="${item.id}"]`).click();
     const inspector=page.locator('#ux-inspector');await expect(inspector).toBeVisible();
     await inspector.locator('[data-inspector-edit]').click();
     const form=page.locator('#event-form');await expect(form).toBeVisible();

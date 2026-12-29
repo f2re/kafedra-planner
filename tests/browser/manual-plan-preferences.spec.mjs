@@ -145,6 +145,8 @@ test('ручной пункт плана: безопасные defaults, рук�
 
   form = await openNewItem(page, plan.id);
   const startValue = await form.locator('[name="startsAt"]').inputValue();
+  await form.locator('#manual-plan-more-fields summary').click();
+  await expect(form.locator('[name="direction"]')).toBeVisible();
   await selectOptionAsUser(form.locator('[name="direction"]'), 'education');
   await selectOptionAsUser(form.locator('[name="primaryExecutorPersonId"]'), otherExecutor.id);
   await expect(form.locator('[name="controllerPersonId"]')).toHaveValue(secondManager.id);
@@ -186,12 +188,15 @@ test('ручной пункт плана: безопасные defaults, рук�
   await expect(editForm.locator('[name="controllerPersonId"]')).toHaveValue(secondManager.id);
   await page.locator('[data-manual-close]').last().click();
 
+  await createPlan(page, `Другой план ${suffix}`);
   await navigationButton(page, 'calendar').click();
   await expect(page.locator('[data-view-panel="calendar"]')).toBeVisible();
   await page.locator('[data-manual-calendar-add]:visible').click();
-  await page.locator('#manual-calendar-plan-select').selectOption(plan.id);
-  await page.locator('[data-manual-calendar-plan-next]').click();
   const calendarForm = page.locator('#manual-plan-item-form[data-manual-adaptive-patched="1"]');
   await expect(calendarForm).toBeVisible({ timeout: 15_000 });
+  const planChoice = calendarForm.getByRole('combobox', { name: 'План для мероприятия' });
+  await planChoice.selectOption(plan.id);
+  await expect(planChoice).toHaveValue(plan.id);
   await expect(calendarForm.locator('[name="startsAt"]')).toHaveValue(today);
+  await expect(calendarForm.locator('[name="startsAt"]')).toHaveAttribute('data-ui-preference-origin', 'domain');
 });
