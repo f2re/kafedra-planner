@@ -2,14 +2,14 @@ id	source	owner	context	selector	label	status
 UI-73a8092d33	public/academic-performance-state.js:141:5	D6	screenMarkup	[data-academic-modal]		запланировано
 UI-b4e9fd31df	public/academic-performance-state.js:142:5	D6	screenMarkup	[data-academic-details]		запланировано
 UI-d1aeff86de	public/action-center.js:94:5	D1	ensureUi	#action-center	Добавить Что нужно сделать? × ⌕ Esc Рекомендуется Контекст важнее частоты ⇧ Перетащите любой документ PDF, Word, Excel, 	запланировано
-UI-3b278fbac8	public/admin-next.js:29:7	D7	ensureAdminUi	#admin-access-panel	Эксплуатация Доступ и готовность Закрыть Готовность Создать аккаунт Сотрудник Логин Роль Сотрудник Руководитель Админист	запланировано
+UI-ffe674bb01	public/admin-next.js:32:7	D7	ensureAdminUi	#admin-access-panel	Эксплуатация Доступ и готовность Закрыть Подчинённость и специализации Новый сотрудник ФИО Добавить сотрудника Сотрудник	запланировано
 UI-37df270ec4	public/assistant-sheet.js:232:15	D1	ensureElements	#assistant-sheet	Ассистент кафедры	запланировано
 UI-71d994774f	public/assistant-sheet.js:1687:7	D1	openPromptEditorModal		{dynamic} Название шаблона * Категория / Раздел Режим ассистента Заседания и повестки Анализ шаблонов (переменные) Нормо	запланировано
 UI-5ab14b927c	public/auth-next.js:153:12	D7	ensurePinDialog	#auth-pin-dialog		запланировано
 UI-40eb2c19ee	public/calendar-start-settings.js:57:11	D1	ensureDialog	#calendar-start-settings-sheet		запланировано
 UI-6151937935	public/directive-archive-next.js:179:7	D4	ensureDirectiveArchiveUi	#directive-modal		запланировано
-UI-8ffe856714	public/index.html:169:3	D1	document	#event-sheet	Календарь Новое событие × Название Тип Событие Задача Дата Категория Организационная Образование Наука Повседневная Важн	запланировано
-UI-aef4bece45	public/index.html:184:3	D1	document	#template-sheet	Новый шаблон Покажите, что извлекать × 1 Документ 2 Поля 3 Проверка Документ Выберите документ Текст появится здесь. Ори	запланировано
+UI-f6d500bddc	public/index.html:170:3	D1	document	#event-sheet	Календарь Новое событие × Название Тип Событие Задача Дата Категория Организационная Образование Наука Повседневная Важн	запланировано
+UI-17c76d2e36	public/index.html:185:3	D1	document	#template-sheet	Новый шаблон Покажите, что извлекать × 1 Документ 2 Поля 3 Проверка Документ Выберите документ Текст появится здесь. Ори	запланировано
 UI-f29463dfb7	public/lifecycle-next.js:187:7	D2	ensureLifecycleUi	#lifecycle-modal		проверить подключение
 UI-3565fafcf1	public/lifecycle-safe.js:118:7	D2	ensureUi	#lifecycle-modal		запланировано
 UI-c6ac185128	public/manual-plans-next.js:50:7	D2	ensureManualUi	#manual-plan-modal		запланировано
@@ -39,4 +39,4 @@ UI-21f8391cec	public/science-lifecycle-next.js:38:5	D5	ensureScienceLifecycleMod
 UI-40c43b6aa7	public/science-reports-next.js:38:7	D5	ensureReportUi	#science-report-modal		запланировано
 UI-b3b931330e	public/source-fragment-viewer.js:144:7	D1	ensureHost	#source-fragment-modal	Фрагмент документа Источник ×	запланировано
 UI-285abbba93	public/supporting-documents-next.js:44:52	D4	ensureSupportingModal	#manual-plan-modal		запланировано
-UI-34f5c682a6	public/workspace-dialogs.js:180:19	D1	requestDismiss			запланировано
+UI-71d62d02e3	public/workspace-dialogs.js:181:19	D1	requestDismiss			запланировано
