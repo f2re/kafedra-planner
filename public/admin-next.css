@@ -100,3 +100,68 @@
   .admin-access-panel { inset: 0; border-radius: 0; }
   .admin-account-form { grid-template-columns: 1fr; }
 }
+
+.admin-access-body { grid-template-columns: minmax(0, 1fr); }
+.admin-section, .admin-account-form label, .admin-account-form input,
+.admin-account-form select { min-width: 0; }
+.admin-account-form input, .admin-account-form select { width: 100%; }
+.admin-access-panel .admin-profile-link {
+  background: transparent;
+  color: var(--accent-strong);
+  text-align: left;
+  padding-inline: 0;
+}
+.admin-profile-link:hover { text-decoration: underline; }
+#admin-register-person summary {
+  color: var(--accent-strong);
+  cursor: pointer;
+  padding-block: 8px;
+  width: fit-content;
+}
+#admin-new-person, #admin-employee-profile {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  align-items: end;
+  margin-top: 8px;
+}
+#admin-new-person button { justify-self: start; }
+#admin-profiles :is(form > label, legend) { display: grid; gap: 6px; color: #4f5e74; font-size: 13px; }
+#admin-profiles :is(select, input[name="displayName"]) {
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #c8cfda;
+  border-radius: 10px;
+  padding: 7px 9px;
+  background: white;
+  color: #172033;
+  font-size: 15px;
+}
+#admin-profiles :is(fieldset, small, .admin-table-actions, [role="alert"]),
+#admin-create-status { grid-column: 1 / -1; }
+#admin-profiles fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
+#admin-profiles legend { padding: 0; }
+#admin-profiles [data-admin-directions] { display: flex; flex-wrap: wrap; gap: 0 20px; }
+#admin-profiles [data-admin-directions] label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+#admin-profiles input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: #1768e5; }
+#admin-profiles button { min-height: 44px; }
+#admin-profiles small, #admin-profile-status, #admin-create-status { font-size: 13px; color: #4f5e74; }
+#admin-profiles small:empty, #admin-profiles span:empty, #admin-create-status:empty { display: none; }
+#admin-profile-status { display: inline-block; margin-top: 10px; }
+#admin-profile-status.admin-error, #admin-new-person [role="alert"] { color: #a3222b; }
+@media (max-width: 720px) {
+  .admin-access-header { padding: 14px; }
+  .admin-access-header h2 { font-size: 19px; }
+  .admin-access-body { padding: 10px; gap: 12px; }
+  .admin-section { padding: 12px; }
+  #admin-new-person, #admin-employee-profile { grid-template-columns: minmax(0, 1fr); }
+  #admin-profiles [data-admin-directions] { column-gap: 16px; }
+}

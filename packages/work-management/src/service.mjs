@@ -21,6 +21,7 @@ export function normalizePersonName(value) {
 }
 
 function categoryFor(direction) {
+  if (direction === 'everyday') return 'everyday';
   if (direction === 'science') return 'science';
   if (direction === 'education') return 'education';
   return 'organizational';
@@ -474,6 +475,9 @@ export function addAssignmentProgress(database, workspaceId, assignmentId, body,
     database.run(`
       UPDATE calendar_items SET status = ?, completed_at = ?, revision = revision + 1, updated_at = ?
       WHERE source_kind = 'assignment' AND source_id = ? AND workspace_id = ?
+        AND (origin_kind IS NOT 'personal_task' OR EXISTS (
+          SELECT 1 FROM assignments a WHERE a.id = calendar_items.source_id AND a.due_date IS NOT NULL
+        ))
     `, status, completedAt, now, assignmentId, workspaceId);
     return assignmentRow(database, workspaceId, assignmentId);
   });

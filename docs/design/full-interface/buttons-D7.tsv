@@ -1,14 +1,19 @@
 id	source	context	label	acceptance	status
-UI-2f7ebecbbe	public/admin-next.js:36:11	ensureAdminUi	Закрыть	C01	запланировано
-UI-cf48b8a916	public/admin-next.js:55:15	ensureAdminUi	Создать	C01	запланировано
-UI-b293d2959a	public/admin-next.js:71:15	ensureAdminUi	Завершить все, кроме моей	C01	запланировано
-UI-e916557acc	public/admin-next.js:155:9	renderAccounts / callback@142	Сохранить	C01	запланировано
-UI-84d468cf6d	public/admin-next.js:156:9	renderAccounts / callback@142	Сбросить пароль	C01	запланировано
-UI-7823656dcd	public/admin-next.js:157:9	renderAccounts / callback@142	Завершить сессии	C01	запланировано
-UI-26ec45299f	public/admin-next.js:176:14	renderSessions / callback@168	Завершить	C01	запланировано
-UI-6505c885ea	public/admin-next.js:233:6	ensureAdminMenu	Управление доступом	C01	запланировано
-UI-1c6d3a0bc2	public/admin-next.js:366:9	ensureObjectAccessUi	Показать доступ	C01	запланировано
-UI-aa55c45251	public/admin-next.js:386:11	ensureObjectAccessUi	Сохранить права	C01	запланировано
+UI-7b3b466c0a	public/admin-next.js:39:11	ensureAdminUi	Закрыть	C01	запланировано
+UI-4996422419	public/admin-next.js:48:17	ensureAdminUi	Добавить сотрудника	C01	запланировано
+UI-6f1b7a4050	public/admin-next.js:58:17	ensureAdminUi	Сохранить профиль	C01	запланировано
+UI-3ece85dd75	public/admin-next.js:59:17	ensureAdminUi	Отменить правки	C01	запланировано
+UI-d9a5ae154c	public/admin-next.js:63:13	ensureAdminUi	Загрузить заново	C01	запланировано
+UI-5de7c3a41f	public/admin-next.js:78:15	ensureAdminUi	Создать	C01	запланировано
+UI-e77b3d2f87	public/admin-next.js:95:15	ensureAdminUi	Завершить все, кроме моей	C01	запланировано
+UI-72be5fcdaf	public/admin-next.js:180:11	renderAccounts / callback@178	{dynamic}	C01	запланировано
+UI-2ec1db40a0	public/admin-next.js:191:9	renderAccounts / callback@178	Сохранить	C01	запланировано
+UI-de3ef86941	public/admin-next.js:192:9	renderAccounts / callback@178	Сбросить пароль	C01	запланировано
+UI-b3acbdf278	public/admin-next.js:193:9	renderAccounts / callback@178	Завершить сессии	C01	запланировано
+UI-2322afa0a8	public/admin-next.js:212:14	renderSessions / callback@204	Завершить	C01	запланировано
+UI-367af8c394	public/admin-next.js:271:6	ensureAdminMenu	Управление доступом	C01	запланировано
+UI-6a86d812e1	public/admin-next.js:410:9	ensureObjectAccessUi	Показать доступ	C01	запланировано
+UI-c8e452f0c1	public/admin-next.js:430:11	ensureObjectAccessUi	Сохранить права	C01	запланировано
 UI-e8c4c89f90	public/auth-next.js:61:9	renderAuthGate	Продолжить	C01	запланировано
 UI-becd876fc1	public/auth-next.js:72:9	renderAuthGate	Открыть	C01	запланировано
 UI-f046374003	public/auth-next.js:83:9	renderAuthGate	Войти	C01	запланировано

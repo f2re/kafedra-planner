@@ -283,7 +283,7 @@ export function documentIdForExtraction(database, workspaceId, extractionId) {
   `, workspaceId, extractionId)?.id || null;
 }
 
-export function assignmentAccess(database, workspaceId, context, assignmentId, action = 'read') {
+export function assignmentAccess(database, workspaceId, context, assignmentId, action = 'read', hierarchy = null) {
   const assignment = database.get(
     'SELECT id FROM assignments WHERE workspace_id = ? AND id = ?', workspaceId, assignmentId
   );
@@ -299,8 +299,9 @@ export function assignmentAccess(database, workspaceId, context, assignmentId, a
   if (ownRoles.some((item) => item === 'observer')) role = 'reader';
   if (ownRoles.some((item) => ['executor', 'coexecutor'].includes(item))) role = 'editor';
   if (ownRoles.some((item) => item === 'controller')) role = 'controller';
-  if (context.role === 'manager' && people.some((row) =>
-    managesPerson(database, workspaceId, context.personId, row.person_id)
+  if (context.role === 'manager' && people.some((row) => hierarchy
+    ? hierarchy.managerIds(row.person_id).includes(context.personId)
+    : managesPerson(database, workspaceId, context.personId, row.person_id)
   )) role = 'controller';
   return { allowed: roleAtLeast(role, action), role };
 }
@@ -382,6 +383,11 @@ export function canReadSearchResult(database, workspaceId, context, result) {
 export function canReadCalendarItem(database, workspaceId, context, item) {
   const sourceKind = String(item.source_kind || item.sourceKind || '');
   const sourceId = String(item.source_id || item.sourceId || '');
+  if (sourceKind === 'personal_event') {
+    return Boolean(context?.personId && database.get(`SELECT 1 FROM personal_work_creations pc
+      JOIN calendar_items c ON c.id = pc.calendar_item_id
+      WHERE c.workspace_id = ? AND c.id = ? AND pc.person_id = ?`, workspaceId, item.id, context.personId));
+  }
   if (sourceKind === 'assignment') return assignmentAccess(database, workspaceId, context, sourceId).allowed;
   if (sourceKind === 'directive') return resolveObjectAccess(database, workspaceId, context, 'directive', sourceId).allowed;
   if (['periodic_task', 'periodic_task_plan'].includes(sourceKind)) {

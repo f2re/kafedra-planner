@@ -1,0 +1,36 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-PERSONAL-WORK-402>
+    <IntentSummary>Issue #402 on c7417c456b3d55239cdaf1a74cf4e8c68f89ad42. Keep existing appointments and work objects authoritative, require explicit routing decisions, isolate personal changes.</IntentSummary>
+    <BaselineAssertions><MustExist><Value>migrations/039_circulation.sql</Value></MustExist><MustExist><Value>packages/work-management/src/service.mjs</Value></MustExist></BaselineAssertions>
+    <TargetAssertions><MustExist><Value>migrations/040_personal_work.sql</Value></MustExist><MustExist><Value>tests/personal-work-migration.test.mjs</Value></MustExist><MustVerify><Module>M-API</Module></MustVerify><MustVerify><Module>M-DATABASE</Module></MustVerify><MustVerify><Module>M-BACKUP</Module></MustVerify></TargetAssertions>
+    <DurableScope><GraphAnchors><M-API /><M-DATABASE /><M-BACKUP /></GraphAnchors><VerificationAnchors><V-M-API /><V-M-DATABASE /><V-M-BACKUP /></VerificationAnchors><ContextArtifacts><ContextArtifact>principles.xml</ContextArtifact><ContextArtifact>technology.xml</ContextArtifact></ContextArtifacts></DurableScope>
+    <ObservedWriteScope>
+      <Glob>.grace/changes/active/C-PERSONAL-WORK-402/**</Glob>
+      <Glob>.grace/changes/archive/C-UPLOAD-397/**</Glob>
+      <File>migrations/040_personal_work.sql</File>
+      <Glob>packages/organization/src/**</Glob>
+      <Glob>packages/auth/src/**</Glob>
+      <Glob>packages/access-control/src/**</Glob>
+      <Glob>packages/work-management/src/**</Glob>
+      <Glob>packages/plans/src/**</Glob>
+      <Glob>packages/calendar/src/**</Glob>
+      <Glob>packages/plan-fact/src/**</Glob>
+      <Glob>packages/storage/src/**</Glob>
+      <Glob>packages/backup/src/**</Glob>
+      <Glob>packages/system/src/**</Glob>
+      <Glob>packages/notifications/src/**</Glob>
+      <Glob>packages/core/src/**</Glob>
+      <Glob>packages/search/src/**</Glob>
+      <Glob>packages/directive-archive/src/**</Glob>
+      <Glob>apps/api/src/**</Glob><Glob>public/**</Glob>
+      <Glob>tests/**</Glob><Glob>docs/**</Glob><File>README.md</File>
+      <Glob>playwright.*.config.mjs</Glob>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Data and permissions</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Append storage for employee expertise and personal calendar ownership. Maintain audited reporting lines and exercise migration and recovery.</Criterion></AcceptanceCriteria><Verification><Command>node --test tests/personal-work-migration.test.mjs</Command></Verification></T-001>
+      <T-002><Title>Specialty approval</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Derive candidates from active extracted work and people. Check authorization, freshness, history and safe retries.</Criterion></AcceptanceCriteria><Verification><Command>Run proposal and hierarchy integration tests</Command></Verification></T-002>
+      <T-003><Title>Personal workspace</Title><DependsOn><T-001 /></DependsOn><AcceptanceCriteria><Criterion>Project assigned and self-created work into a responsive board and calendar. Share only authorized details and busy time. Retain source continuity and update projections.</Criterion></AcceptanceCriteria><Verification><Command>Run personal work and Playwright scenarios</Command></Verification></T-003>
+      <T-004><Title>Integration</Title><DependsOn><T-002 /><T-003 /></DependsOn><AcceptanceCriteria><Criterion>Review integrated security, desktop and mobile behavior, CI and GRACE results.</Criterion></AcceptanceCriteria><Verification><Command>npm run check &amp;&amp; npm run docs:check &amp;&amp; npm test &amp;&amp; npm run smoke</Command></Verification></T-004>
+    </ImplementationPlan>
+  </C-PERSONAL-WORK-402>
+</GraceChangePlan>

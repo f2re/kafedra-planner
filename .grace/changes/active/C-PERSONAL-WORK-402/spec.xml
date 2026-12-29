@@ -1,0 +1,17 @@
+<GraceChangeSpec graceVersion="4.0" status="approved">
+  <C-PERSONAL-WORK-402>
+    <Summary>Issue #402. Route extracted work by specialization and show each employee their board, calendar and team availability. Base main c7417c456b3d55239cdaf1a74cf4e8c68f89ad42.</Summary>
+    <Problem>Existing accounts and appointments do not route unmatched tasks by expertise. Employees lack a single place to accept, plan and finish their own work.</Problem>
+    <Goals><Goal>Let administrators maintain reporting lines and multiple work directions. Present matching candidates to authorized supervisors for explicit assignment.</Goal><Goal>Project existing obligations and self-created tasks and events into an employee workspace and share availability.</Goal></Goals>
+    <Constraints><Constraint>Append schema after 039. Keep previous appointments, explicit choices, source evidence, access control, completion history, PIN and offline operation. Never learn permissions or approvals.</Constraint></Constraints>
+    <NonGoals><NonGoal>Changing authentication mode, creating another task store, deployment or release.</NonGoal></NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>Admin-only hierarchy and specialization changes reject cycles and cross-workspace writes. Respect current reporting lines and inactive users.</Criterion>
+      <Criterion>Only an authorized manager within scope or an admin can confirm visible matching proposals. Preserve explicit and manual assignments, handle ambiguity and independent failures, recheck on commit and avoid duplicates.</Criterion>
+      <Criterion>Session-bound tasks and events, calendar, team availability and board work on desktop and mobile. No restricted details via availability. Start, complete and reopen linked tasks with synchronized projections.</Criterion>
+      <Criterion>Prove clean install, upgrade, repeat migration, integrity, backup, restore and forced failure. Exercise access control and UI on the integrated code.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-API /><M-DATABASE /><M-BACKUP /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>npm run check</ExpectedCommand><ExpectedCommand>npm test</ExpectedCommand><ExpectedCommand>npm run smoke</ExpectedCommand><ExpectedEvidence>Scoped migration, approval, access and browser tests plus project CI and GRACE risk gates.</ExpectedEvidence></VerificationIntent>
+  </C-PERSONAL-WORK-402>
+</GraceChangeSpec>

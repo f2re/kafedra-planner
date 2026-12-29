@@ -1,3 +1,4 @@
+import { currentHierarchy } from '../../organization/src/hierarchy.mjs';
 import { newId } from '../../core/src/ids.mjs';
 import { visibleAssignmentSql } from '../../work-management/src/visibility.mjs';
 import { extractPlanMetrics, extractReportFacts, looksLikeReportFacts, normalizeMetricName } from '../../reports/src/facts.mjs';
@@ -26,18 +27,7 @@ function assignmentBase(database, workspaceId, assignmentId) {
     LEFT JOIN document_versions dv ON dv.id = d.source_document_version_id
     WHERE a.workspace_id = ? AND a.id = ?
   `, workspaceId, assignmentId);
-  if (!assignment) return null;
-  assignment.executors = database.all(`
-    SELECT ae.*, p.display_name, p.email, p.manager_id,
-      manager.display_name AS manager_name
-    FROM assignment_executors ae
-    LEFT JOIN people p ON p.id = ae.person_id
-    LEFT JOIN people manager ON manager.id = p.manager_id
-    WHERE ae.assignment_id = ?
-    ORDER BY CASE ae.role WHEN 'executor' THEN 1 WHEN 'coexecutor' THEN 2 WHEN 'controller' THEN 3 ELSE 4 END,
-      ae.executor_raw
-  `, assignmentId);
-  return assignment;
+  return assignment || null;
 }
 
 export function ensureAssignmentPlanMetrics(database, workspaceId, assignmentId, now = new Date().toISOString()) {
@@ -222,9 +212,20 @@ function latestProgress(database, assignmentId) {
   return update || null;
 }
 
-export function getAssignmentPlanFact(database, workspaceId, assignmentId, { ensure = true, now = new Date() } = {}) {
+export function getAssignmentPlanFact(database, workspaceId, assignmentId, { ensure = true, now = new Date(), hierarchy = currentHierarchy(database, workspaceId) } = {}) {
   const assignment = assignmentBase(database, workspaceId, assignmentId);
   if (!assignment) return null;
+  assignment.executors = database.all(`
+    SELECT ae.*, p.display_name, p.email
+    FROM assignment_executors ae
+    LEFT JOIN people p ON p.id = ae.person_id AND p.workspace_id = ?
+    WHERE ae.assignment_id = ?
+    ORDER BY CASE ae.role WHEN 'executor' THEN 1 WHEN 'coexecutor' THEN 2 WHEN 'controller' THEN 3 ELSE 4 END,
+      ae.executor_raw
+  `, workspaceId, assignmentId).map(row => {
+    const manager = hierarchy.manager(row.person_id);
+    return { ...row, manager_id: manager?.id || null, manager_name: manager?.display_name || null };
+  });
   if (ensure) {
     ensureAssignmentPlanMetrics(database, workspaceId, assignmentId);
     const evidences = database.all(`
@@ -268,7 +269,7 @@ export function getAssignmentPlanFact(database, workspaceId, assignmentId, { ens
   const controllers = assignment.executors.filter((item) => item.role === 'controller');
   const managerIds = [...new Set([
     ...controllers.map((item) => item.person_id),
-    ...owners.map((item) => item.manager_id)
+    ...owners.flatMap(item => hierarchy.managerIds(item.person_id))
   ].filter(Boolean))];
 
   return {
@@ -339,6 +340,7 @@ function periodicPlanFact(row, now) {
 }
 
 export function listPlanFact(database, workspaceId, filters = {}, now = new Date()) {
+  const hierarchy = currentHierarchy(database, workspaceId);
   const assignmentClauses = ['a.workspace_id = ?', visibleAssignmentSql];
   const assignmentParams = [workspaceId];
   if (filters.from) { assignmentClauses.push('a.due_date >= ?'); assignmentParams.push(filters.from); }
@@ -353,14 +355,14 @@ export function listPlanFact(database, workspaceId, filters = {}, now = new Date
     assignmentParams.push(filters.ownerPersonId);
   }
   if (filters.managerPersonId) {
+    const managed = hierarchy.subordinates(filters.managerPersonId).map(p => p.id);
     assignmentClauses.push(`EXISTS (
       SELECT 1 FROM assignment_executors ae
-      LEFT JOIN people p ON p.id = ae.person_id
       WHERE ae.assignment_id = a.id
         AND ((ae.role = 'controller' AND ae.person_id = ?)
-          OR (ae.role IN ('executor','coexecutor') AND p.manager_id = ?))
+          OR (ae.role IN ('executor','coexecutor') AND ae.person_id IN (SELECT value FROM json_each(?))))
     )`);
-    assignmentParams.push(filters.managerPersonId, filters.managerPersonId);
+    assignmentParams.push(filters.managerPersonId, JSON.stringify(managed));
   }
   const assignmentIds = filters.periodKind || filters.periodKey ? [] : database.all(`
     SELECT a.id FROM assignments a
@@ -388,7 +390,7 @@ export function listPlanFact(database, workspaceId, filters = {}, now = new Date
     ORDER BY pt.due_date, pt.title LIMIT 2000
   `, ...periodicParams).map((row) => periodicPlanFact(row, now instanceof Date ? now : new Date(now)));
 
-  const assignments = assignmentIds.map((id) => getAssignmentPlanFact(database, workspaceId, id, { ensure: true, now }));
+  const assignments = assignmentIds.map((id) => getAssignmentPlanFact(database, workspaceId, id, { ensure: true, now, hierarchy }));
   const items = [...assignments, ...periodic]
     .filter(Boolean)
     .sort((a, b) => String(a.dueDate || '9999-12-31').localeCompare(String(b.dueDate || '9999-12-31')) || a.title.localeCompare(b.title, 'ru'));

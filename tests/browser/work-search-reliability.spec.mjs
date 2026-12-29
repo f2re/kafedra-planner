@@ -99,7 +99,7 @@ test('ошибка открытия карточки исправляется п
   await expect(page.locator('#work-open-status')).toContainText('Карточка временно недоступна');
   fail = false;
   await page.locator('[data-work-open-retry]').click();
-  await expect(page.locator('#ux-inspector-body')).toContainText('Открытая карточка');
+  await expect(page.locator('#ux-inspector-title')).toHaveText('Открытая карточка');
   await expect(search).toHaveValue('распоряжение');
 });
 

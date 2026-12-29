@@ -1,6 +1,6 @@
 {
   "schema": "kafedra-ui-source-index-v1",
-  "sourceFingerprint": "1022268821363ec074766cb935608629b8e3bfb1344a402eee2c0bc261ee5aa9",
+  "sourceFingerprint": "8091bd3d4e08dd3bb10bef461aeed71a81af833a6d6f8bd617c116576efb80e5",
   "kindCodes": {
     "control": "c",
     "choice": "o",
@@ -21,23 +21,23 @@
   "recordFormat": "Each token is kind:line:column. Coordinates are 1-based UTF-16. File owner and planned status apply to every token. Reconstruct full labels, contexts, tags and acceptance with inventory.mjs; unknown runtime variants require R0.",
   "status": "planned; runtime evidence pending",
   "summary": {
-    "files": 144,
-    "js": 94,
-    "css": 48,
-    "controls": 1343,
-    "choices": 407,
+    "files": 149,
+    "js": 98,
+    "css": 49,
+    "controls": 1389,
+    "choices": 418,
     "screens": 18,
     "windows": 41,
-    "forms": 81,
-    "surfaces": 531,
-    "calls": 2765,
+    "forms": 85,
+    "surfaces": 549,
+    "calls": 2830,
     "actions": 15,
     "unreachable": [
       "public/lifecycle-next.js",
       "public/plan-fact-origin.js"
     ],
-    "elements": 2644,
-    "records": 5424
+    "elements": 2723,
+    "records": 5568
   },
   "actions": [
     {

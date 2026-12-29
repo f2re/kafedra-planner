@@ -33,7 +33,7 @@ import { systemHealth } from '../../../packages/storage/src/system.mjs';
 import { search } from '../../../packages/storage/src/search.mjs';
 import { getDocumentFragment, getDocumentStructure, setExtractionValueOverride } from '../../../packages/storage/src/document-structure.mjs';
 import {
-  listPeople, createPerson, listDirectives, getDirective, listAssignments,
+  listPeople, listDirectives, getDirective, listAssignments,
   addAssignmentProgress, attachAssignmentReport, createPeriodicTask,
   listPeriodicTasks, searchWork
 } from '../../../packages/work-management/src/service.mjs';
@@ -307,16 +307,6 @@ export function createRouter({ database, config, logger }) {
 
     if (method === 'GET' && path === '/api/people') {
       return sendJson(response, 200, { items: listPeople(database, workspace.id) });
-    }
-    if (method === 'POST' && path === '/api/people') {
-      const body = await readJson(request);
-      try { return sendJson(response, 201, createPerson(database, workspace.id, body)); }
-      catch (error) {
-        if (String(error?.message || error) === 'person_name_required') {
-          throw new AppError('person_name_required', 'Укажите ФИО сотрудника.', 400);
-        }
-        throw error;
-      }
     }
     if (method === 'GET' && path === '/api/directives') {
       return sendJson(response, 200, { items: listDirectives(database, workspace.id, workFilters(url)) });

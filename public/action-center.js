@@ -398,6 +398,7 @@ async function launchExisting(actionId) {
     case 'work.periodic':
       closeCenter({ restoreFocus: false });
       await openFirstExistingView(['work']);
+      if ($('#work-catalog')?.hidden) $('#work-all')?.click();
       if (!await clickFirst(
         ['[data-periodic-create]', '[data-new-periodic-task]', '#periodic-task-create', '#periodic-create-button'],
         ['Периодическая задача', 'Создать периодическую'],

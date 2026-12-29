@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-UPLOAD-397>
     <Summary>Issue #397. Close temporary upload streams safely on rejection. Base main ef72c83142bf865509090cddebc93297f7f23253.</Summary>
     <Problem>Rejecting an oversized input during a pending write can cause an unhandled stream error or leave a temporary file after cleanup.</Problem>

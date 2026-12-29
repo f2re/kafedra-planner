@@ -35,6 +35,12 @@ function pointRights(db, ws, context, scope, id) {
   return { canEdit: access.allowed, canControl: scope.control && access.role === 'controller' };
 }
 
+// Reuse the same per-point policy when reviewing a group of active instructions.
+export function createPointControlCheck(db, ws, context, directiveId) {
+  const scope = rights(db, ws, context, directiveId);
+  return id => pointRights(db, ws, context, scope, id).canControl;
+}
+
 export function directivePoints(db, ws, directiveId, id = null) {
   const directiveHeader = db.get(`
     SELECT d.id, d.document_number, d.title, d.evidence_json, d.source_document_version_id,
@@ -115,6 +121,7 @@ function examplesFor(db, ws, context, pointId) {
     WHERE l.workspace_id = ? AND l.subject_kind = 'assignment'
       AND l.action IN ('assignment.responsibility_changed', 'directive.point_changed')
       AND a.id <> ? AND d.status = 'active' AND doc.lifecycle_status = 'active' AND json_valid(l.details_json)
+      AND json_extract(l.details_json, '$.specialtyApproval') IS NOT 1
     GROUP BY a.id ORDER BY MAX(l.created_at) DESC LIMIT 500
   `, ws, pointId);
   if (!context?.enabled || context.role === 'admin') return rows;

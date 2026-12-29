@@ -4,7 +4,7 @@ import { allRows, bestHeader, classifyHeader } from './rows.mjs';
 
 function directionFor(text) {
   const value = lower(text);
-  if (/науч|нир|исследован|конференц|публикац|стат|грант|патент/iu.test(value)) return 'science';
+  if (/науч|(?<!\p{L})(?:наук|нир)|исследован|конференц|публикац|стат(?:ь|ей)|грант|патент/iu.test(value)) return 'science';
   if (/учеб|образован|занят|экзам|зачет|методич|студент|практик|гиа/iu.test(value)) return 'education';
   if (/хозяйств|бытов|ремонт|инвентар/iu.test(value)) return 'everyday';
   return 'organizational';

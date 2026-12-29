@@ -21,6 +21,8 @@ import { createOcrCorrectionsRouter } from './ocr-corrections-router.mjs';
 import { createAuthRouter } from './auth-router.mjs';
 import { createAccessRouter } from './access-router.mjs';
 import { createOrganizationRouter } from './organization-router.mjs';
+import { createPersonalWorkRouter } from './personal-work-router.mjs';
+import { createSpecialtyRouter } from './specialty-router.mjs';
 import { createDocomatorIntegrationRouter } from './docomator-integration-router.mjs';
 import { createScienceLifecycleRouter } from './science-lifecycle-router.mjs';
 import { createScienceImportRouter020 } from './science-import-router-020.mjs';
@@ -56,7 +58,9 @@ export function createApp({ database, config, logger }) {
   const planSourceRowsRouter = createPlanSourceRowsRouter({ database, config, logger });
   const plansRouter = createPlansRouter({ database, config, logger });
   const meetingsRouter = createMeetingsRouter({ database, config, logger });
-  const organizationRouter = createOrganizationRouter({ database, logger });
+  const organizationRouter = createOrganizationRouter({ database, config, logger });
+  const personalWorkRouter = createPersonalWorkRouter({ database, config });
+  const specialtyRouter = createSpecialtyRouter({ database, config });
   const docomatorIntegrationRouter = createDocomatorIntegrationRouter({ database, config, logger });
   const scienceLifecycleRouter = createScienceLifecycleRouter({ database, logger });
   const scienceImportRouter020 = createScienceImportRouter020({ database });
@@ -89,6 +93,8 @@ export function createApp({ database, config, logger }) {
         if (!authHandled && !response.headersSent) {
           authorizeApiRequest(request.auth, url.pathname);
           assertMonthlyExportDocumentRequest(database, request.auth, url.pathname, request.method);
+          if (await personalWorkRouter(request, response, url) || response.headersSent) return;
+          if (await specialtyRouter(request, response, url) || response.headersSent) return;
           if (await ocrCorrectionsRouter(request, response, url) || response.headersSent) return;
           const lifecycleHandled = await lifecycleRouter(request, response, url, requestId);
           if (lifecycleHandled || response.headersSent) return;

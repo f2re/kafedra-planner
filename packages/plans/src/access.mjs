@@ -1,5 +1,5 @@
 import { AppError } from '../../core/src/errors.mjs';
-import { managesPerson } from '../../auth/src/policy.mjs';
+import { listManagedPeople } from '../../auth/src/policy.mjs';
 import { resolveObjectAccess } from '../../access-control/src/service.mjs';
 
 const RANK = { none: 0, reader: 10, editor: 20, controller: 30, owner: 40, admin: 50 };
@@ -38,42 +38,32 @@ function grantFor(database, workspaceId, planId, personId) {
   `, workspaceId, planId, personId) || null;
 }
 
-function participantCanReadPlan(database, workspaceId, planId, context) {
+function participantCanReadPlan(database, workspaceId, planId, context, managed) {
   if (!context?.personId) return null;
-  const direct = database.get(`
-    SELECT 1 AS present
+  const match = database.get(`
+    SELECT ae.person_id
     FROM plan_items pi
     JOIN plan_item_assignments pia ON pia.plan_item_id = pi.id
     JOIN assignments a ON a.id = pia.assignment_id AND a.workspace_id = ?
     JOIN assignment_executors ae ON ae.assignment_id = a.id
-    WHERE pi.plan_id = ? AND ae.person_id = ?
-    LIMIT 1
-  `, workspaceId, planId, context.personId);
-  if (direct) return { role: 'reader', reason: 'assignment_participant' };
-  if (context.role !== 'manager') return null;
-  const managed = database.get(`
-    SELECT 1 AS present
-    FROM plan_items pi
-    JOIN plan_item_assignments pia ON pia.plan_item_id = pi.id
-    JOIN assignments a ON a.id = pia.assignment_id AND a.workspace_id = ?
-    JOIN assignment_executors ae ON ae.assignment_id = a.id
-    JOIN people p ON p.id = ae.person_id
-    WHERE pi.plan_id = ? AND p.manager_id = ?
-    LIMIT 1
-  `, workspaceId, planId, context.personId);
-  return managed ? { role: 'reader', reason: 'manager_of_assignment_participant' } : null;
+    WHERE pi.plan_id = ? AND (ae.person_id = ? OR ae.person_id IN (SELECT value FROM json_each(?)))
+    ORDER BY ae.person_id = ? DESC LIMIT 1
+  `, workspaceId, planId, context.personId, JSON.stringify(managed), context.personId);
+  if (!match) return null;
+  const reason = match.person_id === context.personId ? 'assignment_participant' : 'manager_of_assignment_participant';
+  return { role: 'reader', reason };
 }
 
 function itemParticipantRole(database, workspaceId, planItemId, context) {
   if (!context?.personId) return { role: 'none', reason: 'no_relation' };
   const rows = database.all(`
-    SELECT ae.person_id, ae.role, p.manager_id
+    SELECT ae.person_id, ae.role
     FROM plan_item_assignments pia
     JOIN assignments a ON a.id = pia.assignment_id AND a.workspace_id = ?
     JOIN assignment_executors ae ON ae.assignment_id = a.id
-    LEFT JOIN people p ON p.id = ae.person_id
     WHERE pia.plan_item_id = ? AND ae.person_id IS NOT NULL
   `, workspaceId, planItemId);
+  const managed = new Set(managedIds(database, workspaceId, context));
   let effective = { role: 'none', reason: 'no_relation' };
   for (const row of rows) {
     if (row.person_id === context.personId) {
@@ -82,11 +72,16 @@ function itemParticipantRole(database, workspaceId, planItemId, context) {
       effective = stronger(effective, { role, reason: `assignment_${row.role}` });
       continue;
     }
-    if (context.role === 'manager' && row.manager_id === context.personId) {
+    if (managed.has(row.person_id)) {
       effective = stronger(effective, { role: 'controller', reason: `manager_of:${row.person_id}` });
     }
   }
   return effective;
+}
+
+function managedIds(database, workspaceId, context) {
+  return context.role === 'manager'
+    ? listManagedPeople(database, workspaceId, context.personId).map(person => person.id) : [];
 }
 
 export function resolvePlanAccess(database, workspaceId, context, planId, action = 'read') {
@@ -106,13 +101,11 @@ export function resolvePlanAccess(database, workspaceId, context, planId, action
   const grant = grantFor(database, workspaceId, planId, context.personId);
   if (grant) effective = stronger(effective, { role: grant.access_role, reason: 'explicit_grant' });
   if (policy?.access_scope === 'workspace') effective = stronger(effective, { role: 'reader', reason: 'workspace_scope' });
-  if (
-    context.role === 'manager' && policy?.owner_person_id
-    && managesPerson(database, workspaceId, context.personId, policy.owner_person_id)
-  ) {
+  const managed = managedIds(database, workspaceId, context);
+  if (managed.includes(policy?.owner_person_id)) {
     effective = stronger(effective, { role: 'controller', reason: `manager_of_owner:${policy.owner_person_id}` });
   }
-  const participant = participantCanReadPlan(database, workspaceId, planId, context);
+  const participant = participantCanReadPlan(database, workspaceId, planId, context, managed);
   if (participant) effective = stronger(effective, participant);
   return {
     allowed: enough(effective.role, action), role: effective.role, reason: effective.reason,

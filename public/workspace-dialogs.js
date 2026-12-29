@@ -12,6 +12,7 @@ const definitions = [
   ['#meeting-modal', '[data-close-meeting-modal]', '#meeting-modal-backdrop', true],
   ['#lifecycle-modal', '[data-lifecycle-close]', '#lifecycle-modal-backdrop', true],
   ['#directive-modal', '[data-directive-modal-close]', '#directive-modal-backdrop', true],
+  ['#admin-access-panel', '[data-admin-close]', '#admin-access-backdrop', false],
   ['#organization-shell-panel', '[data-organization-shell-close]', '#organization-shell-backdrop', false],
   ['#organization-modal', '[data-organization-close]', '#organization-backdrop', true],
   ['#science-import-modal', '[data-science-import-close]', '#science-import-backdrop', true],

@@ -147,47 +147,47 @@ UI-987a1125a2	public/folder-sync.js:136:11	renderAddForm	Отмена	C01	зап
 UI-7d4aa0cb01	public/folder-sync.js:178:11	renderFolderItem	{dynamic}	C01	запланировано
 UI-ab93b176fa	public/folder-sync.js:181:11	renderFolderItem	{dynamic}	C01	запланировано
 UI-5f563f9132	public/folder-sync.js:184:11	renderFolderItem	Удалить	C02	запланировано
-UI-b34dacc8b2	public/index.html:22:9	document	▦ Календарь	C01	запланировано
-UI-8dcaf00769	public/index.html:23:9	document	✓ Поручения	C01	запланировано
-UI-fd92a01b12	public/index.html:24:9	document	▤ Документы	C01	запланировано
-UI-56449b791b	public/index.html:25:9	document	◇ Шаблоны	C01	запланировано
-UI-97067156b5	public/index.html:26:9	document	✓ Проверка 0	C01	запланировано
-UI-28848d0b79	public/index.html:27:9	document	⌕ Поиск	C01	запланировано
-UI-a91c4c1334	public/index.html:32:9	document	Скрыть боковую панель	C01	запланировано
-UI-e4eeb238ca	public/index.html:39:11	document	Показать разделы	C01	запланировано
-UI-c4f958049f	public/index.html:44:11	document	Месяц	C01	запланировано
-UI-7f4d3547a8	public/index.html:45:11	document	Неделя	C01	запланировано
-UI-3b8ff4e948	public/index.html:46:11	document	Задачи	C01	запланировано
-UI-a99f4afdc9	public/index.html:50:11	document	Ассистент кафедры	C01	запланировано
-UI-d5e0eb42c9	public/index.html:51:11	document	Открыть поиск	C01	запланировано
-UI-fbe1bcd887	public/index.html:53:13	document	Уведомления	C01	запланировано
-UI-8f3a22e857	public/index.html:59:11	document	+ Добавить	C01	запланировано
-UI-ab50f131b8	public/index.html:70:17	document	Предыдущий период	C01	запланировано
-UI-304d9c7123	public/index.html:71:17	document	Сегодня	C01	запланировано
-UI-f59e813aa5	public/index.html:72:17	document	Следующий период	C01	запланировано
-UI-2752bec974	public/index.html:98:71	document	Открыть	C01	запланировано
-UI-5fb083b8c9	public/index.html:109:13	document	📁 Сетевые папки	C01	запланировано
-UI-7e38ff0720	public/index.html:119:11	document	Создать из документа	C01	запланировано
-UI-b2859e24d3	public/index.html:138:13	document	Найти даты и номера	C01	запланировано
-UI-cfbd433ad3	public/index.html:139:13	document	Применить реквизиты	C01	запланировано
-UI-a504cd42b6	public/index.html:159:7	document	▦ Календарь	C01	запланировано
-UI-8a638486b7	public/index.html:160:7	document	✓ Поручения	C01	запланировано
-UI-71feaca1e8	public/index.html:161:7	document	▤ Документы	C01	запланировано
-UI-f6acf0fc20	public/index.html:162:7	document	◇ Шаблоны	C01	запланировано
-UI-56e9d9e099	public/index.html:163:7	document	✓ Проверка	C01	запланировано
-UI-77678334ea	public/index.html:170:126	document	Закрыть	C01	запланировано
-UI-a821c2698b	public/index.html:180:39	document	Отмена	C01	запланировано
-UI-4234beda8c	public/index.html:180:118	document	Сохранить	C01	запланировано
-UI-8289b060fe	public/index.html:187:7	document	Закрыть	C01	запланировано
-UI-a4ce2b440c	public/index.html:190:7	document	1 Документ	C01	запланировано
-UI-42caa52a74	public/index.html:191:7	document	2 Поля	C01	запланировано
-UI-0a0c5d0724	public/index.html:192:7	document	3 Проверка	C01	запланировано
-UI-7a11a9b262	public/index.html:205:11	document	Открыть документ	C01	запланировано
-UI-725d230f94	public/index.html:217:13	document	Добавить поле	C01	запланировано
-UI-424b761f12	public/index.html:224:11	document	Проверить на документе	C01	запланировано
-UI-bd8dd8df67	public/index.html:229:34	document	Назад	C01	запланировано
-UI-ff7b322a05	public/index.html:229:138	document	Далее	C01	запланировано
-UI-a734d860cd	public/index.html:229:214	document	Сохранить шаблон	C01	запланировано
+UI-5133edfbeb	public/index.html:23:9	document	▦ Календарь	C01	запланировано
+UI-38d0ef818e	public/index.html:24:9	document	✓ Поручения	C01	запланировано
+UI-d99baa17bc	public/index.html:25:9	document	▤ Документы	C01	запланировано
+UI-40b00a76f4	public/index.html:26:9	document	◇ Шаблоны	C01	запланировано
+UI-c79c319fff	public/index.html:27:9	document	✓ Проверка 0	C01	запланировано
+UI-c9c96191b2	public/index.html:28:9	document	⌕ Поиск	C01	запланировано
+UI-7670c82327	public/index.html:33:9	document	Скрыть боковую панель	C01	запланировано
+UI-89e19a6563	public/index.html:40:11	document	Показать разделы	C01	запланировано
+UI-c31e4171ca	public/index.html:45:11	document	Месяц	C01	запланировано
+UI-c7d3f8e96b	public/index.html:46:11	document	Неделя	C01	запланировано
+UI-2bbdbb242f	public/index.html:47:11	document	Задачи	C01	запланировано
+UI-64d84a7322	public/index.html:51:11	document	Ассистент кафедры	C01	запланировано
+UI-0e50337e8e	public/index.html:52:11	document	Открыть поиск	C01	запланировано
+UI-7057016450	public/index.html:54:13	document	Уведомления	C01	запланировано
+UI-f3db2c6b6a	public/index.html:60:11	document	+ Добавить	C01	запланировано
+UI-939f4848d3	public/index.html:71:17	document	Предыдущий период	C01	запланировано
+UI-16aabd1f16	public/index.html:72:17	document	Сегодня	C01	запланировано
+UI-8b49df9daa	public/index.html:73:17	document	Следующий период	C01	запланировано
+UI-0377d1a131	public/index.html:99:71	document	Открыть	C01	запланировано
+UI-364e40ab12	public/index.html:110:13	document	📁 Сетевые папки	C01	запланировано
+UI-87a5ceb09b	public/index.html:120:11	document	Создать из документа	C01	запланировано
+UI-4138b3d22b	public/index.html:139:13	document	Найти даты и номера	C01	запланировано
+UI-c61851560a	public/index.html:140:13	document	Применить реквизиты	C01	запланировано
+UI-0fd02f4cde	public/index.html:160:7	document	▦ Календарь	C01	запланировано
+UI-3b40702b57	public/index.html:161:7	document	✓ Поручения	C01	запланировано
+UI-7a4f1b2314	public/index.html:162:7	document	▤ Документы	C01	запланировано
+UI-3a49f28829	public/index.html:163:7	document	◇ Шаблоны	C01	запланировано
+UI-86aa119555	public/index.html:164:7	document	✓ Проверка	C01	запланировано
+UI-b43d346d0f	public/index.html:171:126	document	Закрыть	C01	запланировано
+UI-6d5e5d7995	public/index.html:181:39	document	Отмена	C01	запланировано
+UI-fa5e63e4e7	public/index.html:181:118	document	Сохранить	C01	запланировано
+UI-eccc006e00	public/index.html:188:7	document	Закрыть	C01	запланировано
+UI-346bb599dd	public/index.html:191:7	document	1 Документ	C01	запланировано
+UI-d4c3469c90	public/index.html:192:7	document	2 Поля	C01	запланировано
+UI-60c8d43502	public/index.html:193:7	document	3 Проверка	C01	запланировано
+UI-966412fc55	public/index.html:206:11	document	Открыть документ	C01	запланировано
+UI-13bef6e8e4	public/index.html:218:13	document	Добавить поле	C01	запланировано
+UI-258eb63bb2	public/index.html:225:11	document	Проверить на документе	C01	запланировано
+UI-915778f9a4	public/index.html:230:34	document	Назад	C01	запланировано
+UI-8ca67f2b83	public/index.html:230:138	document	Далее	C01	запланировано
+UI-fe885df514	public/index.html:230:214	document	Сохранить шаблон	C01	запланировано
 UI-42ef7f0d2a	public/ocr-corrections.js:52:7	openCorrections	Закрыть	C01	запланировано
 UI-71da57627f	public/ocr-corrections.js:60:7	openCorrections	Проверить с ИИ	C01	запланировано
 UI-aa4ddbdde5	public/ocr-corrections.js:68:7	openCorrections	Назад	C01	запланировано
@@ -219,11 +219,11 @@ UI-cb3d1a4502	public/search-assistant.js:43:13	ensureUi	Повторить по�
 UI-e636640122	public/search-assistant.js:103:24	display	динамическая подпись	C01	запланировано
 UI-f2804f868c	public/search-assistant.js:118:22	display	динамическая подпись	C01	запланировано
 UI-0f064b4d72	public/search-next.js:61:49	ensureReturnAction	К поиску	C01	запланировано
-UI-27aadae25a	public/search-next.js:87:11	ensureUi	Сбросить условия	C01	запланировано
-UI-eb648b3dff	public/search-next.js:88:11	ensureUi	🔄 Переиндексировать всё	C01	запланировано
-UI-7254e16f1c	public/search-next.js:114:20	renderRelatedQueries	динамическая подпись	C01	запланировано
-UI-b032cb4fdb	public/search-next.js:206:31	render / callback@196	Похожие материалы	C01	запланировано
-UI-68249d8825	public/search-next.js:226:45	renderActiveFilters / callback@226	{dynamic}: {dynamic} ×	C01	запланировано
+UI-8b7bc5e9b9	public/search-next.js:87:11	ensureUi	Сбросить условия	C01	запланировано
+UI-f2acdcc078	public/search-next.js:88:11	ensureUi	🔄 Переиндексировать всё	C01	запланировано
+UI-db8561e45a	public/search-next.js:114:20	renderRelatedQueries	динамическая подпись	C01	запланировано
+UI-578826869b	public/search-next.js:206:31	render / callback@196	Похожие материалы	C01	запланировано
+UI-dd5de8d610	public/search-next.js:226:45	renderActiveFilters / callback@226	{dynamic}: {dynamic} ×	C01	запланировано
 UI-6c09fd3a4c	public/source-fragment-viewer.js:150:11	ensureHost	Закрыть	C01	запланировано
 UI-748701eea2	public/source-fragment-viewer.js:374:10	openFragment	← Назад	C01	запланировано
 UI-06de607e4f	public/source-fragment-viewer.js:390:35	openFragment	← Назад	C01	запланировано
@@ -237,21 +237,21 @@ UI-5cb239c0b5	public/source-fragment-viewer.js:516:10	openFullDocument	← На�
 UI-9318c0381f	public/source-fragment-viewer.js:537:33	openFullDocument	← Назад	C01	запланировано
 UI-c5db131b76	public/source-fragment-viewer.js:565:7	renderInlineProvenance	Показать задачу в документе	C01	запланировано
 UI-0390e6413d	public/source-fragment-viewer.js:566:7	renderInlineProvenance	Весь документ	C01	запланировано
-UI-23b0de2b62	public/ux-base.js:140:11	ensureUx	Все записи	C01	запланировано
-UI-6d39afcc37	public/ux-base.js:141:11	ensureUx	События	C01	запланировано
-UI-484cfbed04	public/ux-base.js:142:11	ensureUx	Задачи	C01	запланировано
-UI-fc57da3102	public/ux-base.js:146:11	ensureUx	Наука	C01	запланировано
-UI-d618b47160	public/ux-base.js:147:11	ensureUx	Образование	C01	запланировано
-UI-4db4339abc	public/ux-base.js:148:11	ensureUx	Организация	C01	запланировано
-UI-daac806367	public/ux-base.js:149:11	ensureUx	Повседневная	C01	запланировано
-UI-841ed43b54	public/ux-base.js:160:11	ensureUx	Закрыть инспектор	C01	запланировано
-UI-f76f0aa22b	public/ux-base.js:167:9	ensureUx	Отменить	C01	запланировано
-UI-22e18a7e84	public/ux-base.js:176:14	ensureUx	Продолжить	C01	запланировано
-UI-0a570546ad	public/ux-base.js:176:107	ensureUx	Начать заново	C01	запланировано
-UI-92ed2df069	public/ux-base.js:301:34	openCalendarInspector	Открыть документ	C01	запланировано
-UI-a47e13639d	public/ux-base.js:302:17	openCalendarInspector	{dynamic}	C01	запланировано
-UI-fd49800cae	public/ux-base.js:303:5	openCalendarInspector	Изменить	C01	запланировано
-UI-4da34a111a	public/ux-base.js:386:18	openDocumentInspector	← Назад	C01	запланировано
-UI-f6d7bd17aa	public/ux-base.js:388:119	openDocumentInspector	Создать шаблон	C01	запланировано
-UI-8d1425cd76	public/workspace-dialogs.js:186:7	requestDismiss	Продолжить редактирование	C01	запланировано
-UI-6f8d24921c	public/workspace-dialogs.js:187:7	requestDismiss	Не сохранять	C01	запланировано
+UI-353e51e856	public/ux-base.js:141:11	ensureUx	Все записи	C01	запланировано
+UI-d9042b5e24	public/ux-base.js:142:11	ensureUx	События	C01	запланировано
+UI-013b283d92	public/ux-base.js:143:11	ensureUx	Задачи	C01	запланировано
+UI-c053d74085	public/ux-base.js:147:11	ensureUx	Наука	C01	запланировано
+UI-90698b4801	public/ux-base.js:148:11	ensureUx	Образование	C01	запланировано
+UI-e0a3ffa778	public/ux-base.js:149:11	ensureUx	Организация	C01	запланировано
+UI-eb349f52d1	public/ux-base.js:150:11	ensureUx	Повседневная	C01	запланировано
+UI-4aa05d9e86	public/ux-base.js:161:11	ensureUx	Закрыть инспектор	C01	запланировано
+UI-e0aab20f86	public/ux-base.js:168:9	ensureUx	Отменить	C01	запланировано
+UI-dd04fbbe31	public/ux-base.js:177:14	ensureUx	Продолжить	C01	запланировано
+UI-5effa87ba9	public/ux-base.js:177:107	ensureUx	Начать заново	C01	запланировано
+UI-1430c5677e	public/ux-base.js:303:34	openCalendarInspector	Открыть документ	C01	запланировано
+UI-f35ce717e0	public/ux-base.js:304:17	openCalendarInspector	{dynamic}	C01	запланировано
+UI-2009d5bdb6	public/ux-base.js:305:44	openCalendarInspector	Изменить	C01	запланировано
+UI-561230581a	public/ux-base.js:396:18	openDocumentInspector	← Назад	C01	запланировано
+UI-52b85b2d4d	public/ux-base.js:398:119	openDocumentInspector	Создать шаблон	C01	запланировано
+UI-fe004d0b3b	public/workspace-dialogs.js:187:7	requestDismiss	Продолжить редактирование	C01	запланировано
+UI-8bb4c0c87f	public/workspace-dialogs.js:188:7	requestDismiss	Не сохранять	C01	запланировано

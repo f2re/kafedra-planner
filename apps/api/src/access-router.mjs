@@ -1,4 +1,5 @@
 import { distinctDirectiveDates } from '../../../packages/directive-archive/src/copies.mjs';
+import { assignmentView } from './assignment-view.mjs';
 import { basename } from 'node:path';
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { detectFormat } from '../../../packages/document-intake/src/formats.mjs';
@@ -107,6 +108,9 @@ function sourceDocumentForCalendar(database, workspaceId, item) {
 
 function assertCalendarMutation(database, workspaceId, context, item) {
   if (!item) throw new AppError('calendar_item_not_found', 'Событие или задача не найдены.', 404);
+  if (item.source_kind === 'personal_event' && !canReadCalendarItem(database, workspaceId, context, item)) {
+    throw new AppError('personal_event_forbidden', 'Изменять событие может только его автор.', 403);
+  }
   if (item.source_kind === 'plan_item') {
     return assertPlanItemAccess(database, workspaceId, context, item.source_id, 'edit');
   }
@@ -136,9 +140,11 @@ function matchReadable(database, workspaceId, context, item) {
 }
 
 function filterWork(database, workspaceId, context, payload, limit) {
+  const planAccess = new Map();
   const items = (payload.items || [])
-    .filter((item) => canReadSearchResult(database, workspaceId, context, item))
-    .slice(0, limit);
+    .filter((item) => canReadSearchResult(database, workspaceId, context, { ...item, sourceId: item.id }))
+    .slice(0, limit)
+    .map(item => assignmentView(database, workspaceId, context, item, planAccess));
   return {
     items,
     facets: {
@@ -395,9 +401,11 @@ export function createAccessRouter({ database, config, logger }) {
     }
     if (method === 'GET' && path === '/api/assignments') {
       const limit = integerParam(url.searchParams.get('limit'), 500, 2000);
+      const planAccess = new Map();
       const items = listAssignments(database, workspace.id, { ...workFilters(url), limit: Math.min(2000, limit * 4) })
         .filter((item) => assignmentAccess(database, workspace.id, context, item.id).allowed)
-        .slice(0, limit);
+        .slice(0, limit)
+        .map(item => assignmentView(database, workspace.id, context, item, planAccess));
       return sendJson(response, 200, { items });
     }
     const assignmentProgressMatch = path.match(/^\/api\/assignments\/([^/]+)\/progress$/);
@@ -409,7 +417,7 @@ export function createAccessRouter({ database, config, logger }) {
         ...body, actorPersonId: context.personId || null
       });
       if (!item) throw new AppError('assignment_not_found', 'Поручение не найдено.', 404);
-      return sendJson(response, 200, item);
+      return sendJson(response, 200, assignmentView(database, workspace.id, context, item));
     }
     const assignmentReportMatch = path.match(/^\/api\/assignments\/([^/]+)\/report$/);
     if (method === 'POST' && assignmentReportMatch) {
@@ -542,6 +550,16 @@ export function createAccessRouter({ database, config, logger }) {
       if (!item) throw new AppError('calendar_item_not_found', 'Событие или задача не найдены.', 404);
       if (method === 'GET') {
         if (!canReadCalendarItem(database, workspace.id, context, item)) throw new AppError('calendar_access_forbidden', 'Нет доступа к этой записи.', 403);
+        if (item.origin_kind === 'personal_task') {
+          item.canEditPersonal = item.status !== 'cancelled' && Boolean(database.get(`
+            SELECT 1 FROM personal_work_creations pc
+            JOIN assignment_executors ae ON ae.assignment_id = pc.assignment_id AND ae.person_id = pc.person_id
+            WHERE pc.assignment_id = ? AND pc.person_id = ? AND ae.role = 'executor'
+          `, item.source_id, context.personId));
+        } else if (item.source_kind === 'personal_event') {
+          // The read policy for the full calendar entry already requires ownership.
+          item.canEditPersonal = item.status !== 'cancelled';
+        }
         return sendJson(response, 200, item);
       }
       assertCalendarMutation(database, workspace.id, context, item);

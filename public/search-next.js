@@ -79,7 +79,7 @@ function ensureUi() {
           <label><span>Направление</span><select name="direction"><option value="">Любое</option><option value="science">Наука</option><option value="education">Образование</option><option value="organizational">Организация</option><option value="personnel">Кадры</option><option value="safety">Безопасность</option><option value="finance">Финансы</option><option value="digital">Цифровизация</option></select></label>
           <label><span>Человек</span><input name="person" placeholder="Фамилия или ФИО"></label>
           <label><span>Роль человека</span><select name="role"><option value="">Любая</option><option value="executor">Исполнитель</option><option value="controller">Контролирующий</option><option value="observer">Наблюдатель</option></select></label>
-          <label><span>Состояние</span><select name="status"><option value="">Любое</option><option value="open">Открыто</option><option value="overdue">Просрочено</option><option value="submitted">Отчёт представлен</option><option value="rework">На доработке</option><option value="completed">Выполнено</option><option value="proposed">Предложено</option><option value="active">Действует</option></select></label>
+          <label><span>Состояние</span><select name="status"><option value="">Любое</option><option value="open">Открыто</option><option value="in_progress">В работе</option><option value="overdue">Просрочено</option><option value="submitted">Отчёт представлен</option><option value="rework">На доработке</option><option value="completed">Выполнено</option><option value="proposed">Предложено</option><option value="active">Действует</option></select></label>
           <label><span>Период</span><input name="period" placeholder="2026, 2026/27, семестр…"></label>
           <label><span>Отчёт</span><select name="report"><option value="">Не важно</option><option value="with">Есть отчёт</option><option value="without">Нет отчёта</option><option value="submitted">На проверке</option><option value="confirmed">Подтверждён</option></select></label>
         </div>
@@ -129,7 +129,7 @@ function sourceLabel(kind) {
 function statusLabel(value, overdue) {
   if (overdue) return 'Просрочено';
   return {
-    open: 'Открыто', submitted: 'Отчёт представлен', rework: 'На доработке', completed: 'Выполнено',
+    open: 'Открыто', in_progress: 'В работе', submitted: 'Отчёт представлен', rework: 'На доработке', completed: 'Выполнено',
     cancelled: 'Отменено', proposed: 'Предложено', processed: 'Обработано', active: 'Действует',
     approved: 'Подтверждено', confirmed: 'Подтверждено', archived: 'Архив'
   }[value] || value || '';

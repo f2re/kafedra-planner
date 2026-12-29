@@ -318,7 +318,10 @@ export function updatePlanItem(database, workspaceId, planId, itemId, body = {},
   const responsibleRaw = hasOwn(body, 'responsibleRaw')
     ? cleanOptional(body.responsibleRaw)
     : current.responsible_raw;
-  const responsible = responsibleRaw ? findPerson(database, workspaceId, responsibleRaw) : null;
+  // A confirmed executor may be linked to a unit name or an empty source cell.
+  // Correcting another field must not erase that independent decision.
+  const responsibleId = responsibleRaw === current.responsible_raw && current.responsible_person_id
+    ? current.responsible_person_id : findPerson(database, workspaceId, responsibleRaw)?.id || null;
   const direction = hasOwn(body, 'direction') ? String(body.direction || '').trim() : current.direction;
   if (!DIRECTIONS.has(direction)) fail('plan_item_direction_invalid');
 
@@ -330,7 +333,7 @@ export function updatePlanItem(database, workspaceId, planId, itemId, body = {},
     ends_at: endsAt,
     due_date: dueDate,
     responsible_raw: responsibleRaw,
-    responsible_person_id: responsible?.id || null,
+    responsible_person_id: responsibleId,
     direction,
     expected_result: hasOwn(body, 'expectedResult') ? cleanOptional(body.expectedResult) : current.expected_result
   };
@@ -374,6 +377,8 @@ export function undoPlanItemCorrection(database, workspaceId, planId, itemId, ac
   if (!previous || !previous.title) fail('plan_item_undo_invalid');
   const currentSnapshot = snapshot(current);
   const syncDates = datesChanged(currentSnapshot, previous);
+  const linkedLater = current.responsible_person_id && previous.responsible_raw === current.responsible_raw
+    && current.responsible_person_id !== details.current?.responsible_person_id;
 
   return database.transaction(() => {
     database.run(`
@@ -384,7 +389,7 @@ export function undoPlanItemCorrection(database, workspaceId, planId, itemId, ac
       WHERE id = ? AND plan_id = ?
     `, previous.title, previous.description ?? null, previous.starts_at ?? null,
     previous.ends_at ?? null, previous.due_date ?? null, previous.responsible_raw ?? null,
-    previous.responsible_person_id ?? null, previous.direction || 'organizational',
+    linkedLater ? current.responsible_person_id : previous.responsible_person_id ?? null, previous.direction || 'organizational',
     previous.expected_result ?? null, now, itemId, planId);
     const restored = context(database, workspaceId, planId, itemId);
     rebuildProjection(database, restored, now, { syncDates });

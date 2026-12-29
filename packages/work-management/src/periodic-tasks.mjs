@@ -1,3 +1,4 @@
+import { reportingManagerOn } from '../../organization/src/hierarchy.mjs';
 import { newId } from '../../core/src/ids.mjs';
 
 const PERIOD_KINDS = new Set(['semester', 'academic_year', 'calendar_year', 'quarter', 'custom']);
@@ -34,7 +35,7 @@ function resolveReview(database, workspaceId, taskId, issueCode, now) {
 function person(database, workspaceId, id) {
   if (!id) return null;
   return database.get(`
-    SELECT id, display_name, manager_id FROM people
+    SELECT id, display_name FROM people
     WHERE workspace_id = ? AND id = ? AND status = 'active'
   `, workspaceId, id) || null;
 }
@@ -160,7 +161,7 @@ function responsibility(database, workspaceId, ownerPersonId, requestedManagerId
   const owner = person(database, workspaceId, ownerPersonId);
   if (!owner) throw new Error('periodic_task_owner_invalid');
   const managerId = requestedManagerId === undefined || requestedManagerId === ''
-    ? owner.manager_id || null
+    ? reportingManagerOn(database, workspaceId, owner.id)?.id || null
     : requestedManagerId || null;
   const manager = managerId ? person(database, workspaceId, managerId) : null;
   if (managerId && !manager) throw new Error('periodic_task_manager_invalid');

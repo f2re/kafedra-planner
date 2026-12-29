@@ -1,3 +1,4 @@
+import { currentHierarchy } from '../../organization/src/hierarchy.mjs';
 import { activePlanSql, visibleItemSql } from './visibility.mjs';
 import { parseJson } from './shared.mjs';
 import {
@@ -156,24 +157,34 @@ export function planItemDocumentId(database, workspaceId, planItemId) {
 }
 
 export function planItemAudience(database, workspaceId, planItemId) {
-  const row = database.get(`
-    SELECT pi.responsible_person_id, p.owner_person_id, responsible.manager_id
-    FROM plan_items pi
-    JOIN plans p ON p.id = pi.plan_id AND p.workspace_id = ?
-    LEFT JOIN people responsible ON responsible.id = pi.responsible_person_id
+  return planItemNotification(database, workspaceId, planItemId).personIds;
+}
+
+export function planItemNotification(database, workspaceId, planItemId, hierarchy = currentHierarchy(database, workspaceId)) {
+  const rows = database.all(`
+    SELECT pi.responsible_person_id, p.owner_person_id, p.source_document_version_id,
+      a.id AS assignment_id, a.title AS assignment_title, ae.person_id
+    FROM plan_items pi JOIN plans p ON p.id = pi.plan_id AND p.workspace_id = ?
+    LEFT JOIN plan_item_assignments pia ON pia.plan_item_id = pi.id
+    LEFT JOIN assignments a ON a.id = pia.assignment_id AND a.workspace_id = p.workspace_id
+    LEFT JOIN assignment_executors ae ON ae.assignment_id = a.id AND ae.person_id IS NOT NULL
     WHERE pi.id = ?
   `, workspaceId, planItemId);
-  if (!row) return [];
-  const assignmentPeople = database.all(`
-    SELECT ae.person_id, person.manager_id
-    FROM plan_item_assignments pia
-    JOIN assignment_executors ae ON ae.assignment_id = pia.assignment_id
-    LEFT JOIN people person ON person.id = ae.person_id
-    WHERE pia.plan_item_id = ? AND ae.person_id IS NOT NULL
-  `, planItemId).flatMap((item) => [item.person_id, item.manager_id]);
-  return [...new Set([
-    row.responsible_person_id, row.owner_person_id, row.manager_id, ...assignmentPeople
-  ].filter(Boolean))];
+  const row = rows[0];
+  if (!row) return { personIds: [] };
+  // A task can be visible without access to its full source plan. Personal
+  // reminders use only the assignment's title, id and current participants.
+  if (row.assignment_id) {
+    const recipients = rows.flatMap(p => p.person_id ? [p.person_id, ...hierarchy.managerIds(p.person_id)] : []);
+    return {
+      personIds: [...new Set(recipients)],
+      assignment: row.source_document_version_id ? { id: row.assignment_id, title: row.assignment_title } : null
+    };
+  }
+  if (row.source_document_version_id) return { personIds: [] };
+  return { personIds: [...new Set([
+    row.responsible_person_id, row.owner_person_id, ...hierarchy.managerIds(row.responsible_person_id)
+  ].filter(Boolean))] };
 }
 
 function listWhere(filters, params) {

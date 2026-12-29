@@ -92,11 +92,11 @@ UI-b47d24dc79	public/plan-collection.js:569:96	uploadTemplate	Повторить
 UI-17da613280	public/plan-fact-next.js:53:60	ensurePlanFactUi	◫ План / факт	C01	запланировано
 UI-996912c787	public/plan-fact-next.js:54:61	ensurePlanFactUi	◫ План / факт	C01	запланировано
 UI-1731ae8edb	public/plan-fact-next.js:58:150	ensurePlanFactUi	Пересчитать	C01	запланировано
-UI-d7599e83d4	public/plan-fact-next.js:134:13	renderPlanFact / callback@130	{dynamic} {dynamic} {dynamic} {dynamic} Показатели: {dynamic}/{dynamic} · {dynamic} {dynamic}% {dynamic}	C01	запланировано
-UI-0aa3bd7259	public/plan-fact-next.js:201:300	outcomeHtml	Открыть отчёт	C01	запланировано
-UI-3b38d781d3	public/plan-fact-next.js:220:32	showPlanFact	Открыть основание	C01	запланировано
-UI-50be9e01ee	public/plan-fact-next.js:235:356	refreshPersonalNotifications / callback@235	Прочитано	C01	запланировано
-UI-ef4ef130ea	public/plan-fact-next.js:235:494	refreshPersonalNotifications / callback@235	Скрыть	C01	запланировано
+UI-51c84d5466	public/plan-fact-next.js:134:13	renderPlanFact / callback@130	{dynamic} {dynamic} {dynamic} {dynamic} Показатели: {dynamic}/{dynamic} · {dynamic} {dynamic}% {dynamic}	C01	запланировано
+UI-51e09fb202	public/plan-fact-next.js:201:300	outcomeHtml	Открыть отчёт	C01	запланировано
+UI-f95047c7c6	public/plan-fact-next.js:220:32	showPlanFact	Открыть основание	C01	запланировано
+UI-32eb7888af	public/plan-fact-next.js:235:356	refreshPersonalNotifications / callback@235	Прочитано	C01	запланировано
+UI-c3a8b0c5cd	public/plan-fact-next.js:235:494	refreshPersonalNotifications / callback@235	Скрыть	C01	запланировано
 UI-07030b7cd3	public/plan-fact-tools.js:90:7	ensureToolUi	Сохранить вид	C01	запланировано
 UI-7efe2e35f2	public/plan-fact-tools.js:91:7	ensureToolUi	Удалить	C02	запланировано
 UI-e4e774d902	public/plan-fact-tools.js:93:7	ensureToolUi	CSV	C01	запланировано

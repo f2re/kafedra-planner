@@ -5,6 +5,10 @@ import { join, resolve } from 'node:path';
 import { Database } from '../../packages/storage/src/database.mjs';
 import { ensureDefaultWorkspace } from '../../packages/storage/src/bootstrap.mjs';
 import { createAuthAccount } from '../../packages/auth/src/service.mjs';
+import { registerDocument } from '../../packages/storage/src/documents.mjs';
+import { extractDirective } from '../../packages/work-management/src/extractor.mjs';
+import { persistDirective } from '../../packages/work-management/src/service.mjs';
+import { setObjectAccess } from '../../packages/access-control/src/service.mjs';
 
 const port = String(process.env.KAFEDRA_BROWSER_PORT || '4177');
 const dataDir = mkdtempSync(join(tmpdir(), `kafedra-auth-browser-${port}-`));
@@ -48,6 +52,16 @@ createAuthAccount(database, workspace.id, {
 createAuthAccount(database, workspace.id, {
   personId: 'person-admin', username: 'admin', password: 'AdminPassword2026', role: 'admin'
 }, now);
+const { versionId } = registerDocument(database, {
+  workspaceId: workspace.id, title: 'Годовые поручения', originalName: 'tasks.txt',
+  mediaType: 'text/plain', detectedFormat: 'text',
+  blob: { sha256: '1'.repeat(64), sizeBytes: 120, storagePath: join(dataDir, 'tasks.txt') }
+});
+const directive = persistDirective(database, {
+  workspaceId: workspace.id, documentVersionId: versionId,
+  result: extractDirective('Распоряжение № 402\nПоручаю:\n1. Подготовить отчёт по науке до 12.03.2027.\n2. Обновить учебный план до 14.03.2027.')
+});
+setObjectAccess(database, workspace.id, 'directive', directive.id, { ownerPersonId: 'person-manager', grants: [] });
 for (const suffix of ['desktop', 'mobile']) {
   database.run(`
     INSERT INTO notification_deliveries(
