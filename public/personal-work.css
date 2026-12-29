@@ -316,6 +316,7 @@
     max-width: calc(100% - 180px);
   }
   .workspace:has([data-view-panel="work"].active #work-scopes:not([hidden])) .auth-user-button {
+    min-height: 44px;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -327,7 +328,7 @@
 }
 @media (max-width: 369px) {
   .workspace:has([data-view-panel="work"].active #work-scopes:not([hidden])) :is(#open-assistant, #create-button) {
-    font-size: 13px;
-    padding-inline: 5px;
+    font-size: 12px;
+    padding-inline: 3px;
   }
 }

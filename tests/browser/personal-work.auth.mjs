@@ -123,6 +123,11 @@ test('Моя задача и встреча с выбором дня, прове
   await expect(day).toBeFocused();
   await day.press('Enter');
   await expect(page.locator('.pw-agenda')).toContainText(task);
+  if (info.project.name.endsWith('mobile')) {
+    const entry = page.locator('.pw-agenda .pw-entry').filter({ hasText: task });
+    await expect(day).toBeInViewport();
+    await expect(entry).toBeInViewport();
+  }
   await page.locator('#personal-add-event').click();
   await expect(form.locator('[name=date]')).toHaveValue(date);
   await name.fill(event);

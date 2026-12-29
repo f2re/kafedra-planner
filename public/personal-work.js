@@ -172,7 +172,18 @@ export function installPersonalWork({ api, esc, directionLabel, openCatalog, clo
   function changeDay(day) {
     state.day = day;
     render();
-    find('.pw-days [tabindex="0"]')?.focus({ preventScroll: true });
+    const cell = find('.pw-days [tabindex="0"]');
+    cell?.focus({ preventScroll: true });
+    if (!day || !cell) return;
+    // On a stacked calendar, show the first entries without losing the selected date.
+    const agenda = find('.pw-agenda');
+    const selected = cell.getBoundingClientRect();
+    if (agenda.getBoundingClientRect().top < selected.bottom) return;
+    const entries = agenda.querySelectorAll('.pw-entry');
+    const last = entries[Math.min(entries.length, 3) - 1] || agenda;
+    const bottom = document.querySelector('.mobile-tabs')?.getBoundingClientRect().top || window.innerHeight;
+    const scroll = Math.min(last.getBoundingClientRect().bottom - bottom + 8, selected.top - 8);
+    if (scroll > 0) window.scrollBy({ top: scroll, behavior: 'instant' });
   }
 
   async function shiftMonth(amount) {

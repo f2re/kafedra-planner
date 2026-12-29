@@ -14,6 +14,10 @@ const unique = prefix => `${prefix}-${Date.now()}-${Math.random().toString(36).s
 
 export const workspaceCases = [
   ['Навигация и геометрия каждого раздела', async ({page, expect, layout}) => {
+    const meeting = await page.request.post('/api/meetings', { data: {
+      meetingDate: new Date().toISOString().slice(0,10), protocolNumber: unique('UX'), title: 'Обсуждение плана заседаний кафедры'
+    } });
+    expect(meeting.ok()).toBeTruthy();
     await ready(page);
     const inspected = [];
     for (const width of layout === 'mobile' ? [393] : [360,768,1024,1280,1920]) {
@@ -23,6 +27,7 @@ export const workspaceCases = [
         await nav(page,view).click();
         const panel = page.locator(`[data-view-panel="${view}"]`);
         await expect(panel).toBeVisible();
+        if (view === 'meetings') await expect(panel.locator('[data-edit-meeting]')).toBeVisible();
         await expect(page.locator(`.nav-item[data-view="${view}"]`)).toHaveAttribute('aria-current','page');
         await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth), {message:`${view} ${width}px`}).toBeLessThanOrEqual(width+1);
         if(view==='calendar') for(const mode of ['week','tasks','month']) await page.locator(`[data-calendar-mode="${mode}"]`).click();
