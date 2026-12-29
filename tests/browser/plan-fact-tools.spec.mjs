@@ -47,15 +47,14 @@ test('оператор исправляет показатель, сохраня
 
   const matches = await (await page.request.get('/api/report-matches?status=suggested&limit=100')).json();
   const reportMatch = matches.items.find((item) => item.document_number === '91-р');
-  await page.request.post(`/api/report-matches/${encodeURIComponent(reportMatch.id)}/accept`, {
+  const acceptedResponse = await page.request.post(`/api/report-matches/${encodeURIComponent(reportMatch.id)}/accept`, {
     data: { personId: owner.id }
   });
+  expect(acceptedResponse.ok()).toBeTruthy();
 
   const assignments = await (await page.request.get('/api/assignments?q=статей ВАК')).json();
   const assignment = assignments.items.find((item) => item.document_number === '91-р');
-  await page.request.post(`/api/assignments/${encodeURIComponent(assignment.id)}/review`, {
-    data: { action: 'approve', personId: manager.id, note: 'Проверено.' }
-  });
+  expect(assignment.status).toBe('open');
 
   await page.locator('button[data-view="plan-fact"]:visible').first().click();
   await expect(page.locator('#plan-fact-tools-bar')).toBeVisible();

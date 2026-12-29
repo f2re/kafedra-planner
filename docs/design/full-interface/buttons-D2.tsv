@@ -97,18 +97,18 @@ UI-51e09fb202	public/plan-fact-next.js:201:300	outcomeHtml	Открыть отч
 UI-f95047c7c6	public/plan-fact-next.js:220:32	showPlanFact	Открыть основание	C01	запланировано
 UI-32eb7888af	public/plan-fact-next.js:235:356	refreshPersonalNotifications / callback@235	Прочитано	C01	запланировано
 UI-c3a8b0c5cd	public/plan-fact-next.js:235:494	refreshPersonalNotifications / callback@235	Скрыть	C01	запланировано
-UI-07030b7cd3	public/plan-fact-tools.js:90:7	ensureToolUi	Сохранить вид	C01	запланировано
-UI-7efe2e35f2	public/plan-fact-tools.js:91:7	ensureToolUi	Удалить	C02	запланировано
-UI-e4e774d902	public/plan-fact-tools.js:93:7	ensureToolUi	CSV	C01	запланировано
-UI-36d29c7d15	public/plan-fact-tools.js:94:7	ensureToolUi	JSON	C01	запланировано
-UI-c8f4262e41	public/plan-fact-tools.js:102:9	ensureToolUi	Закрыть	C01	запланировано
-UI-4be8faec5e	public/plan-fact-tools.js:115:41	ensureToolUi	Отмена	C01	запланировано
-UI-fe9e63e17a	public/plan-fact-tools.js:115:118	ensureToolUi	Сохранить исправление	C01	запланировано
-UI-8cbb2847a0	public/plan-fact-tools.js:124:9	ensureToolUi	Закрыть	C01	запланировано
-UI-cb2d4e37f7	public/plan-fact-tools.js:130:41	ensureToolUi	Отмена	C01	запланировано
-UI-c683e02637	public/plan-fact-tools.js:130:118	ensureToolUi	Сохранить	C01	запланировано
-UI-f85cb1879a	public/plan-fact-tools.js:196:18	correctionValueHtml	Изменить	C01	запланировано
-UI-d9cb70582e	public/plan-fact-tools.js:218:25	correctionHistoryHtml / callback@214	Отменить исправление	C01	запланировано
+UI-cc97bde5c5	public/plan-fact-tools.js:92:7	ensureToolUi	Сохранить вид	C01	запланировано
+UI-dbc20196a2	public/plan-fact-tools.js:93:7	ensureToolUi	Удалить	C02	запланировано
+UI-1a8dc06af3	public/plan-fact-tools.js:95:7	ensureToolUi	CSV	C01	запланировано
+UI-caaffdb9ac	public/plan-fact-tools.js:96:7	ensureToolUi	JSON	C01	запланировано
+UI-a83944be44	public/plan-fact-tools.js:104:9	ensureToolUi	Закрыть	C01	запланировано
+UI-032e02e9f3	public/plan-fact-tools.js:117:41	ensureToolUi	Отмена	C01	запланировано
+UI-50ebbabdba	public/plan-fact-tools.js:117:118	ensureToolUi	Сохранить исправление	C01	запланировано
+UI-078d2c557d	public/plan-fact-tools.js:126:9	ensureToolUi	Закрыть	C01	запланировано
+UI-c13692d69a	public/plan-fact-tools.js:132:41	ensureToolUi	Отмена	C01	запланировано
+UI-a74ba0ee38	public/plan-fact-tools.js:132:118	ensureToolUi	Сохранить	C01	запланировано
+UI-9d601310b6	public/plan-fact-tools.js:195:18	correctionValueHtml	Изменить	C01	запланировано
+UI-d1fb1b9187	public/plan-fact-tools.js:217:25	correctionHistoryHtml / callback@213	Отменить исправление	C01	запланировано
 UI-588b286952	public/plan-relevance.js:45:7	mountPlanRelevance	Разобрать с ИИ	C01	запланировано
 UI-56d7edef4f	public/plan-relevance.js:73:8	render / callback@72	{dynamic} · {dynamic}	C01	запланировано
 UI-a03fd184da	public/plan-relevance.js:75:10	render	Скрыть предложенные · {dynamic}	C01	запланировано

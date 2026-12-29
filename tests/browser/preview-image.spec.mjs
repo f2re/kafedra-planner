@@ -17,7 +17,7 @@ test('оригинальное изображение показывается �
     'base64'
   );
   await page.locator('#file-input').setInputFiles({
-    name: `scan-${testInfo.project.name}.png`,
+    name: `native-preview-${testInfo.project.name}.png`,
     mimeType: 'image/png',
     buffer: png
   });
@@ -25,11 +25,11 @@ test('оригинальное изображение показывается �
   await expect.poll(async () => {
     const response = await page.request.get('/api/documents');
     const body = await response.json();
-    return body.items?.find((item) => item.original_name === `scan-${testInfo.project.name}.png`)?.processing_status;
+    return body.items?.find((item) => item.original_name === `native-preview-${testInfo.project.name}.png`)?.processing_status;
   }, { timeout: 30_000 }).toMatch(/processed|needs_review/);
 
   await openDocuments(page, testInfo.project.name);
-  await page.locator('.document-title', { hasText: `scan-${testInfo.project.name}` }).click();
+  await page.locator('.document-title', { hasText: `native-preview-${testInfo.project.name}` }).click();
   await expect(page.locator('#document-native-preview')).toBeVisible();
   await expect(page.locator('#document-preview-image')).toBeVisible();
   await expect(page.locator('#document-native-preview')).toContainText('OCR: отключён');

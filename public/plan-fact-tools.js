@@ -1,3 +1,5 @@
+import { applySavedPlanFactFilters } from './plan-fact-origin.js';
+
 const pftState = {
   activeAssignmentId: '',
   activeDetail: null,
@@ -164,10 +166,7 @@ async function loadViews() {
 function applyView(view) {
   const form = pftOne('#plan-fact-filters');
   if (!form || !view) return;
-  for (const element of form.elements) {
-    if (!element.name) continue;
-    element.value = view.filters?.[element.name] || '';
-  }
+  applySavedPlanFactFilters(form, view.filters);
   form.dispatchEvent(new Event('change', { bubbles: true }));
 }
 

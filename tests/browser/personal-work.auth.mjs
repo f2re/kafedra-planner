@@ -54,12 +54,32 @@ test('Руководитель подтверждает разбор, сотру
   await expect(page.locator('#work-proposals')).toBeHidden();
   const card = status => page.locator(`[data-personal-column="${status}"] [data-personal-task="${id}"]`);
   await expect(card('open')).toContainText(title);
+  const start = card('open').locator('[data-personal-action=start]');
+  await page.route('**/api/personal-work/transition', route => route.fulfill({
+    status: 503, json: { error: { message: 'Не удалось сохранить статус' } }
+  }), { times: 1 });
+  await start.click();
+  await expect(card('open').getByRole('alert')).toContainText('Не удалось сохранить статус');
+  await expect(start).toBeFocused();
+  await page.locator('#personal-find').click();
+  const filter = page.locator('#personal-filter input');
+  await expect(filter).toBeFocused();
+  await filter.fill('несуществующий запрос');
+  await expect(page.locator('#personal-content')).toContainText('По этому запросу задач нет');
+  await filter.fill(title.toUpperCase());
+  await expect(card('open').getByRole('alert')).toBeVisible();
+  await filter.press('Escape');
+  await expect(page.locator('#personal-find')).toBeFocused();
   await card('open').locator('[data-personal-action=start]').click();
-  await expect(card('in_progress')).toBeVisible();
+  await expect(card('in_progress')).toHaveAttribute('data-arrived', 'start');
+  await expect(card('in_progress').locator('.pw-open')).toBeFocused();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await card('in_progress').locator('[data-personal-action=complete]').click();
   await expect(card('completed')).toBeVisible();
+  await expect(card('completed')).toHaveCSS('animation-name', 'none');
   await page.reload();
   await openWork(page);
+  if (mobile) await page.locator('[data-pw-lane=completed]').click();
   await expect(card('completed')).toBeVisible();
   await card('completed').locator('[data-personal-action=reopen]').click();
   await expect(card('open')).toBeVisible();
@@ -95,17 +115,35 @@ test('Моя задача и встреча с выбором дня, прове
   await save.click();
   await expect(own).toContainText('к совету');
   await tab('calendar').click();
-  await page.locator(`[data-personal-day="${date}"]`).click();
+  const day = page.locator(`[data-personal-day="${date}"]`);
+  await page.locator('.pw-days [tabindex="0"]').press('Home');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowLeft');
+  await expect(day).toBeFocused();
+  await day.press('Enter');
   await expect(page.locator('.pw-agenda')).toContainText(task);
   await page.locator('#personal-add-event').click();
   await expect(form.locator('[name=date]')).toHaveValue(date);
   await name.fill(event);
   await form.locator('[name=startTime]').fill('12:00');
   await form.locator('[name=endTime]').fill('11:00');
+  if (info.project.name.endsWith('mobile')) await page.setViewportSize({ width: 320, height: 568 });
   await save.click();
-  await expect(form.locator('[role=alert]')).not.toBeEmpty();
+  const alert = form.locator('[role=alert]');
+  await expect(alert).not.toBeEmpty();
+  await expect(form.locator('[name=endTime]')).toBeFocused();
+  await expect.poll(() => alert.evaluate(el => el.getBoundingClientRect().bottom <=
+    (document.querySelector('.mobile-tabs').getBoundingClientRect().top || window.innerHeight))).toBe(true);
   await expect(name).toHaveValue(event);
   await form.locator('[name=endTime]').fill('13:15');
+  await page.route('**/api/personal-work', route => route.fulfill({
+    status: 503, json: { error: { message: 'Нет соединения' } }
+  }), { times: 1 });
+  await save.click();
+  await expect(alert).toContainText('Нет соединения');
+  await expect(alert).toBeFocused();
+  await expect(name).toHaveValue(event);
   await save.click();
   const meeting = page.locator('[data-personal-event]').filter({ hasText: event });
   await expect(meeting).toContainText('12:00–13:15');

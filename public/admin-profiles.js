@@ -65,17 +65,18 @@ export function setupEmployeeProfiles(api, onPersonAdded) {
     updateActions();
   }
 
-  async function refresh(selectedId = person.value) {
+  async function refresh(selectedId = person.value, discardDraft = false) {
     if (saving) return;
     const request = ++loading;
     message('Загрузка профилей…');
-    form.classList.add('hidden');
+    form.inert = true;
     try {
       const data = await api(path);
       if (request !== loading) return;
       people = new Map(data.items.map(item => [item.personId, item]));
       person.replaceChildren(...data.items.map(item => new Option(item.displayName, item.personId)));
       if (!people.size) {
+        form.classList.add('hidden');
         message('Добавьте первого сотрудника.');
         return;
       }
@@ -89,10 +90,14 @@ export function setupEmployeeProfiles(api, onPersonAdded) {
         label.append(checkbox, title);
         return label;
       }));
+      if (discardDraft) drafts.delete(selectedId);
       select(people.has(selectedId) ? selectedId : person.value);
       form.classList.remove('hidden');
+      return true;
     } catch (error) {
       if (request === loading) message(error.message, true, true);
+    } finally {
+      if (request === loading) form.inert = false;
     }
   }
 
@@ -113,17 +118,23 @@ export function setupEmployeeProfiles(api, onPersonAdded) {
   reset.addEventListener('click', () => {
     drafts.delete(person.value);
     select(person.value);
+    manager.focus();
   });
-  reload.addEventListener('click', () => {
-    drafts.delete(person.value);
-    refresh();
+  reload.addEventListener('click', async () => {
+    if (await refresh(person.value, true)) manager.focus();
+    else if (!reload.classList.contains('hidden')) reload.focus();
   });
   document.querySelector('#admin-accounts-body').addEventListener('click', event => {
     const button = event.target.closest('[data-admin-profile]');
-    if (!button || saving) return;
+    if (!button || saving || form.inert) return;
+    if (!people.has(button.dataset.adminProfile)) {
+      message('Профиль недоступен. Обновите список сотрудников.', true, true);
+      status.focus();
+      return;
+    }
     select(button.dataset.adminProfile);
     section.scrollIntoView({ block: 'start' });
-    manager.focus({ preventScroll: true });
+    manager.focus();
   });
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -134,6 +145,7 @@ export function setupEmployeeProfiles(api, onPersonAdded) {
     const controls = [person, manager, form.querySelector('fieldset'), save, reset, create.querySelector('button')];
     controls.forEach(control => { control.disabled = true; });
     message('Сохранение…');
+    status.focus({ preventScroll: true });
     try {
       const saved = await api(path + '/' + encodeURIComponent(id), {
         method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(draft)
@@ -148,6 +160,7 @@ export function setupEmployeeProfiles(api, onPersonAdded) {
       saving = false;
       controls.forEach(control => { control.disabled = false; });
       updateActions();
+      if (document.activeElement === status) status.scrollIntoView({ block: 'nearest' });
     }
   });
   create.addEventListener('submit', async event => {
@@ -165,8 +178,8 @@ export function setupEmployeeProfiles(api, onPersonAdded) {
       onPersonAdded(added);
       create.reset();
       create.closest('details').open = false;
-      await refresh(added.id);
-      manager.focus();
+      if (await refresh(added.id)) manager.focus();
+      else status.focus();
     } catch (error) {
       errorNode.textContent = error.message;
     } finally {

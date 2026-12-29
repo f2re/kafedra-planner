@@ -2,9 +2,9 @@ id	source	owner	context	selector	label	status
 UI-852864f532	public/academic-performance-cells.js:56:5	D6	renderGradeDetails		Лист «{dynamic}» {dynamic} {dynamic}	запланировано
 UI-a48581601a	public/academic-performance-import.js:14:5	D6	uploadMarkup	[data-academic-upload-form]	Выберите ведомость XLSX, ODS, CSV, DOCX, ODT или скан таблицы в PDF и изображениях Отмена Загрузить и рассчитать	запланировано
 UI-f7fe6db7af	public/academic-performance-import.js:176:5	D6	mappingMarkup	[data-academic-mapping-form]	{dynamic} {dynamic} {dynamic} Лист {dynamic} В столбцах Темы одной дисциплины Разные дисциплины Дисциплина {dynamic} {dy	запланировано
-UI-7e706a27eb	public/admin-next.js:46:15	D7	ensureAdminUi	#admin-new-person	ФИО Добавить сотрудника	запланировано
-UI-09e66ec78c	public/admin-next.js:52:13	D7	ensureAdminUi	#admin-employee-profile	Сотрудник Руководитель Специализации Сохранить профиль Отменить правки	запланировано
-UI-c6094e45ab	public/admin-next.js:68:13	D7	ensureAdminUi	#admin-account-create	Сотрудник Логин Роль Сотрудник Руководитель Администратор Временный пароль Создать	запланировано
+UI-4597f5373e	public/admin-next.js:43:15	D7	ensureAdminUi	#admin-new-person	ФИО Добавить сотрудника	запланировано
+UI-ddfbe72a60	public/admin-next.js:49:13	D7	ensureAdminUi	#admin-employee-profile	Сотрудник Руководитель Специализации Сохранить профиль Отменить правки	запланировано
+UI-76a2febd9c	public/admin-next.js:65:13	D7	ensureAdminUi	#admin-account-create	Сотрудник Логин Роль Сотрудник Руководитель Администратор Временный пароль Создать	запланировано
 UI-93f7c60789	public/assistant-chat.js:10:5	D1	createAssistantChat		Сообщение Shift + Enter для новой строки Остановить Отправить	запланировано
 UI-3a8fe51836	public/auth-next.js:58:7	D7	renderAuthGate	#auth-pin-setup-form	Новый PIN-код {dynamic} {dynamic} Продолжить	запланировано
 UI-d279615046	public/auth-next.js:69:7	D7	renderAuthGate	#auth-pin-login-form	PIN-код{dynamic} {dynamic} Открыть	запланировано
@@ -22,8 +22,8 @@ UI-f17621d28f	public/directive-points.js:150:7	D4	edit	[data-point-form]	Тек�
 UI-54cf8a3cca	public/docomator-integration.js:74:7	D7	ensureDocomatorUi	#docomator-settings-form	Адрес Оформлятора Код доступа Скопируйте адрес из браузера. Ссылку с /api/v1 , /healthz или /readyz можно вставить целик	запланировано
 UI-b012e63ae3	public/event-template-editor.js:88:12	D1	render	[data-template-inspector]	Настройка колонки Подпись Тип значения {dynamic} Относительная ширина В документе Обязательное {dynamic} {dynamic} {dyna	запланировано
 UI-8b59d24508	public/folder-sync.js:94:7	D1	renderAddForm	[data-sync-form]	Подключение новой папки Название папки / метка Тип документов Протоколы заседаний Планы работы кафедры Отчёты кафедры Ав	запланировано
-UI-d5e88e8968	public/index.html:149:11	D1	document	#search-form	⌕ Esc	запланировано
-UI-bc57e3b7f1	public/index.html:172:5	D1	document	#event-form	Название Тип Событие Задача Дата Категория Организационная Образование Наука Повседневная Важность Обычная Высокая Крити	запланировано
+UI-b03545563f	public/index.html:150:11	D1	document	#search-form	⌕ Esc	запланировано
+UI-de941a953c	public/index.html:173:5	D1	document	#event-form	Название Тип Событие Задача Дата Категория Организационная Образование Наука Повседневная Важность Обычная Высокая Крити	запланировано
 UI-32634d6a93	public/lifecycle-next.js:383:5	D2	openDocumentEditor	#lifecycle-document-edit-form	Название в системе Для чего этот документ {dynamic} Исходное имя файла и его содержимое не изменятся. Отмена Сохранить	проверить подключение
 UI-a9a830c7fd	public/lifecycle-next.js:396:5	D2	openPlanEditor	#lifecycle-plan-edit-form	Название Пункты, календарные записи и поручения сохранят свои связи. Отмена Сохранить	проверить подключение
 UI-2a6697b46b	public/lifecycle-next.js:430:5	D2	openArchive	#lifecycle-archive-form	«{dynamic}» исчезнет из рабочего списка, но останется в архиве со всей историей. Останутся связаны с исходным объектом {	проверить подключение
@@ -47,15 +47,15 @@ UI-597c4b809f	public/notification-delivery.js:33:7	D7	ensureDeliveryUi	#notifica
 UI-95a6c37090	public/organization-next.js:206:5	D7	unitForm	[data-organization-unit-form][data-unit-id="_________________________"]	Название Код Вид ___ {dynamic} {dynamic} {dynamic} В составе {dynamic} Действует с Действует по {dynamic} {dynamic} Отме	запланировано
 UI-f5e7e93816	public/organization-next.js:229:5	D7	positionForm	[data-organization-position-form][data-position-id="_____________________________"]	Название Код {dynamic} {dynamic} Отмена Сохранить	запланировано
 UI-3dddd0044b	public/organization-next.js:243:5	D7	appointmentForm	[data-organization-appointment-form][data-appointment-id="________________________________"]	Сотрудник {dynamic} Подразделение {dynamic} Должность {dynamic} Вид назначения Основное Дополнительное Руководитель {dyn	запланировано
-UI-20f22436a1	public/personal-work-proposals.js:12:5	D4	proposalQueue	#proposal-form	Направление Выбрать однозначные Подтвердить назначения	запланировано
-UI-52dced46d9	public/personal-work.js:23:5	D4	module	#personal-create	Название Начало Окончание Добавить Отмена Коллеги увидят название и время в разделе занятости. Отменить событие Снять с 	запланировано
+UI-5bb1e95048	public/personal-work-proposals.js:12:5	D4	proposalQueue	#proposal-form	Выбрать однозначные Подтвердить назначения	запланировано
+UI-e92bc9044f	public/personal-work.js:28:5	D4	module	#personal-create	Название Начало Окончание Добавить Отмена Коллеги увидят название и время в разделе занятости. Отменить событие Снять с 	запланировано
 UI-1f22aab8ac	public/plan-collection.js:81:7	D2	ensureUi	#collection-plan-form	Месяц Сохранённый план Новый план на месяц Название плана Поля и колонки Стандартные поля Образец DOCX Стандартная табли	запланировано
 UI-e1e6910df5	public/plan-collection.js:188:307	D2	renderEventDetails	[data-event-details-form="_________________"]	Данные мероприятия сохраняются в исходном плане и доступны в следующих месячных планах. Место {dynamic}	запланировано
 UI-db7e4ab3a9	public/plan-collection.js:346:7	D2	renderMembers / callback@342	[data-membership="_______________"]	{dynamic} Сохранить формулировки Как в источнике {dynamic}	запланировано
 UI-ae9121f6ec	public/plan-collection.js:526:303	D2	renderTemplateReview	#collection-template-form	Подпись месяца {dynamic} Таблица мероприятий {dynamic} Название образца Сохранить образец Закрыть	запланировано
 UI-f4f3465d69	public/plan-fact-next.js:59:7	D2	ensurePlanFactUi	#plan-fact-filters	Вся кафедра Задачи сотрудника Контроль руководителя Все направления Наука Образование Организация Кадры Безопасность Фин	запланировано
-UI-0685193877	public/plan-fact-tools.js:104:7	D2	ensureToolUi	#metric-correction-form	Показатель Машинное значение Исправленное значение Причина исправления Кто исправляет Не указан Исходное машинное значен	запланировано
-UI-d956d79e94	public/plan-fact-tools.js:126:7	D2	ensureToolUi	#plan-fact-view-form	Название Показывать всей кафедре Сохраняются текущие сотрудник, режим, период, направление и состояние. Отмена Сохранить	запланировано
+UI-fb7410986d	public/plan-fact-tools.js:106:7	D2	ensureToolUi	#metric-correction-form	Показатель Машинное значение Исправленное значение Причина исправления Кто исправляет Не указан Исходное машинное значен	запланировано
+UI-688a60c3b6	public/plan-fact-tools.js:128:7	D2	ensureToolUi	#plan-fact-view-form	Название Показывать всей кафедре Сохраняются текущие сотрудник, режим, период, направление и состояние. Отмена Сохранить	запланировано
 UI-095a4e312f	public/plan-source-rows-next.js:304:5	D2	renderEditor	#plan-source-form	{dynamic} Проверить и сохранить {dynamic} × {dynamic} Что написано в документе {dynamic} {dynamic} {dynamic} Разделить н	запланировано
 UI-e388063ea2	public/plans-next.js:379:5	D2	openItemEditor	#plan-item-form	Мероприятие Начало Окончание Контрольный срок Ответственный Направление {dynamic} Ожидаемый результат Почему исправлено 	запланировано
 UI-1d1d3a3b29	public/plans-next.js:543:5	D2	openTemplateReview	#plan-template-review-form	Система не будет угадывать неоднозначные места. Выберите подпись года и таблицу, которые действительно относятся к плану	запланировано
@@ -65,13 +65,13 @@ UI-5f0354724e	public/project-memory.js:184:11	D1	ensureDialog	#pm-add-entry-form
 UI-95d89c5e25	public/project-memory.js:256:9	D1	ensureDialog	#pm-preview-form	Тип задачи ИИ Направление Пример запроса или фрагмент текста Проверить контекст	запланировано
 UI-0d5e9ce61a	public/protocol-batch.js:81:5	D3	editHeaders		Сохранить правки Найти реквизиты во всех файлах Закрыть	запланировано
 UI-136d85c242	public/protocol-format-editor.js:7:190	D3	openProtocolFormat		Формат Новый формат {dynamic} Название Общая фраза в документах Часть имени файла (необязательно) {dynamic} Исходный тек	запланировано
-UI-4aa6fe8a14	public/reports-science-next.js:21:7	D5	ensureReportsScienceUi	#science-search-form	Все виды Статьи Конференции Гранты Патенты Проекты Отчёты НИР	запланировано
+UI-54ee0aeae1	public/reports-science-next.js:21:7	D5	ensureReportsScienceUi	#science-search-form	Все виды Статьи Конференции Гранты Патенты Проекты Отчёты НИР	запланировано
 UI-55e264eaf6	public/science-import-next.js:82:5	D5	uploadForm	[data-science-import-upload-form]	Загрузите CSV, JSON, XLSX или ODS. Одна ошибочная строка не остановит остальные. Файл Исходный файл сохранится в докумен	запланировано
 UI-004b21acac	public/science-import-next.js:113:5	D5	mappingForm	[data-science-import-mapping-form]	{dynamic} {dynamic} строк {dynamic} {dynamic} {dynamic} Обновлять найденные карточки. Без флага дубликаты будут пропущен	запланировано
-UI-41d022085f	public/science-lifecycle-next.js:144:5	D5	editorForm	[data-science-editor-form]	Название Вид {dynamic} Год DOI Дата публикации Издание или мероприятие Авторы, по одному в строке {dynamic} Классификаци	запланировано
-UI-5a9b86381a	public/science-lifecycle-next.js:178:5	D5	transitionForm	[data-science-transition-form]	Новый этап {dynamic} Дата события Пояснение Подтверждающий документ Не выбран {dynamic} Следующее действие Срок Целевое 	запланировано
-UI-23404ee1b4	public/science-lifecycle-next.js:211:5	D5	planLinkForm	[data-science-plan-form]	План {dynamic} Мероприятие Начало Контрольный срок Режим исполнения Контрольная точка Поручение Открытая задача Исполнит	запланировано
-UI-3b754f5a49	public/science-lifecycle-next.js:313:261	D5	callback@295	[data-science-unlink-form]	Пункт плана и поручение сохранятся. Удалится только связь с научной карточкой. Причина Отмена Убрать связь	запланировано
+UI-337efdfb5a	public/science-lifecycle-next.js:145:5	D5	editorForm	[data-science-editor-form]	Название Вид {dynamic} Год DOI Дата публикации Издание или мероприятие Авторы, по одному в строке {dynamic} Классификаци	запланировано
+UI-51dd0a2b2d	public/science-lifecycle-next.js:179:5	D5	transitionForm	[data-science-transition-form]	Новый этап {dynamic} Дата события Пояснение Подтверждающий документ Не выбран {dynamic} Следующее действие Срок Целевое 	запланировано
+UI-115f625bc0	public/science-lifecycle-next.js:212:5	D5	planLinkForm	[data-science-plan-form]	План {dynamic} Мероприятие Начало Контрольный срок Режим исполнения Контрольная точка Поручение Открытая задача Исполнит	запланировано
+UI-18ec809eb0	public/science-lifecycle-next.js:309:261	D5	callback@296	[data-science-unlink-form]	Пункт плана и поручение сохранятся. Удалится только связь с научной карточкой. Причина Отмена Убрать связь	запланировано
 UI-50fae89baf	public/science-reports-next.js:110:5	D5	reportForm	[data-science-report-form]	Название документа С года По год Этап Все этапы {dynamic} Подразделение {dynamic} Сотрудник {dynamic} Вид материала Все 	запланировано
 UI-4ce84a6160	public/search-next.js:67:40	D1	ensureUi	#search-filters	Что искать Везде Документы Протоколы и решения Указы, приказы, распоряжения Поручения Периодические задачи Планы и пункт	запланировано
 UI-44de0556bb	public/standalone-assignment-next.js:157:9	D4	renderStandaloneAssignment	[data-standalone-progress-form][data-assignment-id="__________________________________"]	Готовность, % Заметка, необязательно {dynamic}	запланировано

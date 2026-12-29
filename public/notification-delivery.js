@@ -61,7 +61,7 @@ function ensureDeliveryUi() {
         </section>
 
         <section id="delivery-admin-section" class="delivery-section hidden">
-          <div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h3>Диагностика доставки</h3><button type="button" class="delivery-button secondary" data-delivery-refresh-admin>Обновить</button></div>
+          <div class="delivery-diagnostics-head"><h3>Диагностика доставки</h3><button type="button" class="delivery-button secondary" data-delivery-refresh-admin>Обновить</button></div>
           <div id="delivery-admin-summary" class="delivery-admin-summary"></div>
           <div id="delivery-admin-failed" class="delivery-failed"></div>
         </section>

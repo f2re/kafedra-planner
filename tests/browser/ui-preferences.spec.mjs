@@ -87,6 +87,8 @@ test('обучаемый UX охватывает новые даты, типы �
   await expect(page.locator('#event-date')).toHaveValue(learnedDate);
 
   await page.locator('#event-title').fill(eventTitle);
+  await page.locator('#event-more-fields summary').click();
+  await expect(page.locator('#event-category')).toBeVisible();
   await selectNativeWithKeyboard(page.locator('#event-category'), 'education');
   const userDate = await changeDateWithKeyboard(page.locator('#event-date'));
   expect(userDate).not.toBe(learnedDate);
@@ -116,36 +118,38 @@ test('обучаемый UX охватывает новые даты, типы �
   expect(saved.category).toBe('education');
   expect(String(saved.starts_at).slice(0, 10)).toBe(userDate);
 
-  await page.evaluate(({ id, date }) => {
-    document.querySelector('#event-form').reset();
-    document.querySelector('#event-id').value = id;
-    document.querySelector('#event-category').value = 'education';
-    document.querySelector('#event-date').value = date;
-    document.querySelector('#event-kind').value = 'task';
-    document.querySelector('#event-sheet').classList.remove('hidden');
-  }, { id: saved.id, date: userDate });
+  await page.locator('[data-calendar-mode="tasks"]').click();
+  await page.locator(`#tasks-view [data-calendar-item="${saved.id}"]`).click();
+  await page.locator(`[data-inspector-edit="${saved.id}"]`).click();
+  await expect(page.locator('#event-sheet')).toBeVisible();
+  await expect(page.locator('#event-id')).toHaveValue(saved.id);
+  await expect(page.locator('#event-title')).toHaveValue(eventTitle);
   await expect(page.locator('#event-category')).toHaveValue('education');
   await expect(page.locator('#event-date')).toHaveValue(userDate);
+  await expect(page.locator('#event-date')).toHaveAttribute('data-ui-preference-origin', 'saved');
   await closeEventSheet(page);
+  await page.locator('#ux-inspector-close').click();
 
-  await page.locator('[data-calendar-mode="month"]').dispatchEvent('click');
+  await page.locator('[data-calendar-mode="month"]').click();
+  await expect(page.locator('[data-calendar-mode="month"]')).toHaveClass(/active/);
   const addOnDay = page.locator('[data-new-on-date]:visible').first();
   const explicitDate = await addOnDay.getAttribute('data-new-on-date');
   await addOnDay.click();
-  await expect(page.locator('#action-center')).toBeVisible();
-  await page.locator('#action-center [data-action-id="calendar.event"]').first().click();
   await expect(page.locator('#event-sheet')).toBeVisible();
+  await expect(page.locator('#action-center')).toBeHidden();
   await expect(page.locator('#event-date')).toHaveValue(explicitDate);
+  await expect(page.locator('#event-date')).toHaveAttribute('data-ui-preference-origin', 'domain');
   await closeEventSheet(page);
 
-  await page.locator('[data-view="work"]').first().dispatchEvent('click');
+  const navigation = testInfo.project.name === 'mobile' ? '.mobile-tab' : '.nav-item';
+  await page.locator(`${navigation}[data-view="work"]`).click();
   await expect(page.locator('#periodic-task-form select[name="periodKind"]')).toHaveValue('calendar_year');
   await expect(page.locator('#periodic-task-form select[name="direction"]')).toHaveValue('science');
   await expect(page.locator('#periodic-task-form input[name="startsAt"]')).toHaveValue(today);
   await expect(page.locator('#periodic-task-form input[name="dueDate"]')).toHaveValue(addDays(today, 14));
   await expect(page.locator('#periodic-task-form input[name="periodKey"]')).toHaveValue(String(new Date(`${today}T12:00:00`).getFullYear()));
 
-  await page.locator('[data-view="search"]').first().dispatchEvent('click');
+  await page.locator('#open-search').click();
   const sourceKind = page.locator('#search-filters select[name="sourceKind"]');
   await expect(sourceKind).toHaveValue('');
   await expect.poll(async () => sourceKind.locator('option').evaluateAll((options) => options.map((option) => option.value).slice(0, 3)))

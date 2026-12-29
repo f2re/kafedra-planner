@@ -16,7 +16,7 @@ export const workspaceCases = [
   ['Навигация и геометрия каждого раздела', async ({page, expect, layout}) => {
     await ready(page);
     const inspected = [];
-    for (const width of layout === 'mobile' ? [393] : [360,768,1280,1920]) {
+    for (const width of layout === 'mobile' ? [393] : [360,768,1024,1280,1920]) {
       await page.setViewportSize({width, height:960});
       const views = await page.locator('.nav-item[data-view]').evaluateAll(nodes => nodes.map(n=>n.dataset.view));
       for (const view of views) {
@@ -112,7 +112,7 @@ export const workspaceCases = [
     const today=new Date().toISOString().slice(0,10);const title=unique('Просмотр UX');
     const response=await page.request.post('/api/calendar',{data:{title,startsAt:today,kind:'task',category:'science',importance:'normal',allDay:true}});
     expect(response.ok()).toBeTruthy();const item=await response.json();
-    await ready(page);await page.locator('[data-calendar-mode="tasks"]').click();await page.locator(`[data-calendar-item="${item.id}"]`).first().click();
+    await ready(page);await page.locator('[data-calendar-mode="tasks"]').click();await page.locator(`.task-copy[data-calendar-item="${item.id}"]`).click();
     const inspector=page.locator('#ux-inspector');await expect(inspector).toBeVisible();
     await inspector.locator('[data-inspector-edit]').click();
     const form=page.locator('#event-form');await expect(form).toBeVisible();

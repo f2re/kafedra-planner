@@ -32,10 +32,7 @@ function ensureAdminUi() {
       <section id="admin-access-panel" class="admin-access-panel hidden"
         role="dialog" aria-modal="true" aria-labelledby="admin-access-title">
         <header class="admin-access-header">
-          <div>
-            <div class="eyebrow">Эксплуатация</div>
-            <h2 id="admin-access-title">Доступ и готовность</h2>
-          </div>
+          <h2 id="admin-access-title">Управление доступом</h2>
           <button type="button" class="admin-secondary" data-admin-close>Закрыть</button>
         </header>
         <div class="admin-access-body">
@@ -59,7 +56,7 @@ function ensureAdminUi() {
                 <button class="admin-secondary hidden" type="button" data-admin-reset-profile>Отменить правки</button>
               </div>
             </form>
-            <span id="admin-profile-status" role="status"></span>
+            <span id="admin-profile-status" role="status" tabindex="-1"></span>
             <button class="admin-secondary hidden" type="button" data-admin-reload-profile>Загрузить заново</button>
           </section>
           <section class="admin-section">
@@ -74,15 +71,15 @@ function ensureAdminUi() {
                 <option value="admin">Администратор</option>
               </select></label>
               <label>Временный пароль<input name="password" type="password"
-                minlength="12" autocomplete="new-password" required></label>
-              <button class="admin-primary" type="submit">Создать</button>
-              <span id="admin-create-status" role="status"></span>
+                minlength="12" placeholder="12+ букв и цифр" autocomplete="new-password" required></label>
+              <button class="admin-primary" type="submit" disabled>Создать</button>
+              <span id="admin-create-status" role="status" tabindex="-1"></span>
             </form>
           </section>
           <section class="admin-section">
             <h3>Аккаунты</h3>
             <div class="admin-table-wrap">
-              <table class="admin-table">
+              <table class="admin-table admin-accounts">
                 <thead><tr><th>Сотрудник</th><th>Логин</th><th>Роль</th>
                   <th>Состояние</th><th>Последний вход</th><th>Действия</th></tr></thead>
                 <tbody id="admin-accounts-body"></tbody>
@@ -90,14 +87,14 @@ function ensureAdminUi() {
             </div>
           </section>
           <section class="admin-section">
-            <div style="display:flex;justify-content:space-between;gap:12px;align-items:center">
+            <div class="admin-session-heading">
               <h3>Активные сессии</h3>
               <button id="admin-revoke-all" class="admin-danger" type="button">
                 Завершить все, кроме моей
               </button>
             </div>
             <div class="admin-table-wrap">
-              <table class="admin-table">
+              <table class="admin-table admin-sessions">
                 <thead><tr><th>Сотрудник</th><th>Устройство</th>
                   <th>Последняя активность</th><th>Истекает</th><th>Действие</th></tr></thead>
                 <tbody id="admin-sessions-body"></tbody>
@@ -115,6 +112,15 @@ function ensureAdminUi() {
     profiles = setupEmployeeProfiles(adminApi, person => {
       adminState.people.push(person);
       renderCreatePeople(person.id);
+    });
+    document.querySelector('#admin-access-panel').addEventListener('change', event => {
+      const field = event.target;
+      if (field.matches('#admin-account-create [name="personId"]')) {
+        field.form.querySelector('[type="submit"]').disabled = !field.value;
+        document.querySelector('#admin-create-status').textContent = '';
+      } else if (field.matches('[data-admin-active]')) {
+        field.nextElementSibling.textContent = field.checked ? 'активен' : 'отключён';
+      }
     });
   }
 }
@@ -160,16 +166,19 @@ function renderReadiness() {
 function renderCreatePeople(selectedId) {
   const select = document.querySelector('#admin-account-create select[name="personId"]');
   if (!select) return;
+  const { username, password, role } = select.form.elements;
+  // Never move credentials already typed for one employee to another.
+  const editing = username.value || password.value || role.value !== 'staff';
+  const id = editing ? select.value : selectedId || select.value;
   const used = new Set(adminState.accounts.map((item) => item.personId));
   const available = adminState.people.filter(person => person.status === 'active' && !used.has(person.id));
-  select.innerHTML = available.length
-    ? available.map((person) =>
-        `<option value="${adminSafe(person.id)}">${adminSafe(person.display_name)}</option>`
-      ).join('')
-    : '<option value="">Все сотрудники уже имеют аккаунты</option>';
+  select.replaceChildren(
+    new Option(available.length ? 'Выберите сотрудника' : 'У всех уже есть аккаунты', ''),
+    ...available.map(person => new Option(person.display_name, person.id))
+  );
+  if (id && available.some(person => person.id === id)) select.value = id;
   select.disabled = !available.length;
-  if (selectedId) select.value = selectedId;
-  select.form.querySelector('button[type="submit"]').disabled = select.disabled;
+  select.form.querySelector('button[type="submit"]').disabled = !select.value;
 }
 
 function renderAccounts() {
@@ -179,14 +188,15 @@ function renderAccounts() {
     <tr data-account-id="${adminSafe(account.id)}">
       <td><button class="admin-profile-link" type="button" data-admin-profile="${adminSafe(account.personId)}">${adminSafe(account.person?.displayName || '—')}</button></td>
       <td><strong>${adminSafe(account.username)}</strong></td>
-      <td><select data-admin-role>
+      <td data-label="Роль"><select data-admin-role aria-label="Роль · ${adminSafe(account.person?.displayName)}">
         ${['staff', 'manager', 'admin'].map((role) =>
           `<option value="${role}" ${account.role === role ? 'selected' : ''}>${roleTitle(role)}</option>`
         ).join('')}
       </select></td>
-      <td><label><input data-admin-active type="checkbox" ${account.active ? 'checked' : ''}>
-        ${account.active ? 'активен' : 'отключён'}</label></td>
-      <td>${adminSafe(String(account.lastLoginAt || '—').replace('T', ' ').slice(0, 16))}</td>
+      <td data-label="Состояние"><label><input data-admin-active type="checkbox" ${account.active ? 'checked' : ''}
+        aria-label="Аккаунт активен · ${adminSafe(account.person?.displayName)}">
+        <span>${account.active ? 'активен' : 'отключён'}</span></label></td>
+      <td data-label="Последний вход">${adminSafe(String(account.lastLoginAt || '—').replace('T', ' ').slice(0, 16))}</td>
       <td><div class="admin-table-actions">
         <button class="admin-secondary" type="button" data-admin-save>Сохранить</button>
         <button class="admin-secondary" type="button" data-admin-reset>Сбросить пароль</button>
@@ -204,9 +214,9 @@ function renderSessions() {
     .map((session) => `
       <tr data-session-id="${adminSafe(session.id)}">
         <td>${adminSafe(session.personName)}${session.current ? ' · текущая' : ''}</td>
-        <td>${adminSafe(session.userAgent || 'не определено')}</td>
-        <td>${adminSafe(String(session.lastSeenAt || '').replace('T', ' ').slice(0, 16))}</td>
-        <td>${adminSafe(String(session.expiresAt || '').replace('T', ' ').slice(0, 16))}</td>
+        <td data-label="Устройство">${adminSafe(session.userAgent || 'не определено')}</td>
+        <td data-label="Активность">${adminSafe(String(session.lastSeenAt || '').replace('T', ' ').slice(0, 16))}</td>
+        <td data-label="Истекает">${adminSafe(String(session.expiresAt || '').replace('T', ' ').slice(0, 16))}</td>
         <td>${session.current
           ? '<span>Текущая</span>'
           : '<button class="admin-danger" type="button" data-admin-revoke-session>Завершить</button>'
@@ -364,9 +374,11 @@ document.addEventListener('submit', async (event) => {
   const values = Object.fromEntries(new FormData(event.target));
   const submit = event.target.querySelector('button[type="submit"]');
   const status = document.querySelector('#admin-create-status');
-  if (submit.disabled) return;
-  submit.disabled = true;
+  if (submit.disabled || !values.personId) return;
+  const controls = [...event.target.elements];
+  controls.forEach(control => { control.disabled = true; });
   status.textContent = 'Создание аккаунта…';
+  status.focus({ preventScroll: true });
   try {
     await adminApi('/api/admin/accounts', {
       method: 'POST',
@@ -377,11 +389,14 @@ document.addEventListener('submit', async (event) => {
       })
     });
     event.target.reset();
-    status.textContent = 'Аккаунт создан. Выберите специализации выше.';
+    status.textContent = 'Аккаунт создан.';
     await loadAdminData(values.personId);
   } catch (error) {
     status.textContent = error.message;
-    submit.disabled = false;
+  } finally {
+    controls.forEach(control => { control.disabled = false; });
+    renderCreatePeople();
+    if (document.activeElement === status) status.scrollIntoView({ block: 'nearest' });
   }
 });
 
@@ -426,7 +441,7 @@ function ensureObjectAccessUi() {
           </table>
         </div>
         <div id="admin-object-inferred" class="admin-status"></div>
-        <div class="admin-table-actions" style="margin-top:12px">
+        <div class="admin-table-actions">
           <button id="admin-object-save" class="admin-primary" type="button">Сохранить права</button>
         </div>
       </div>

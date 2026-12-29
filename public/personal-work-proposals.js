@@ -8,11 +8,11 @@ export function proposalQueue({ api, esc, directionLabel, root }) {
     <div class="pw-inline"><h2>Назначения по специализации</h2>
       <button class="text-button" id="proposal-refresh" type="button">Обновить</button>
     </div>
-    <div role="status"></div><div role="alert"></div>
+    <div role="status" tabindex="-1"></div><div role="alert" tabindex="-1"></div>
     <form id="proposal-form" hidden>
       <fieldset>
         <div class="pw-tools">
-          <label class="field"><span>Направление</span><select id="proposal-direction"></select></label>
+          <label class="field"><select id="proposal-direction" aria-label="Направление"></select></label>
           <label class="pw-check"><input type="checkbox" id="proposal-select-all">Выбрать однозначные</label>
           <button class="primary-button" type="submit" id="proposal-approve" disabled>Подтвердить назначения</button>
         </div>
@@ -22,9 +22,14 @@ export function proposalQueue({ api, esc, directionLabel, root }) {
   const find = selector => root.querySelector(selector);
   const status = find('[role="status"]'), error = find('[role="alert"]');
   const form = find('form'), direction = find('#proposal-direction'), list = find('#proposal-list');
-  const all = find('#proposal-select-all'), submit = find('#proposal-approve');
+  const all = find('#proposal-select-all'), submit = find('#proposal-approve'), refresh = find('#proposal-refresh');
   const count = document.getElementById('proposal-count');
   let rows = [], sequence = 0, saving = false, loading = false, fetchedAt = 0;
+
+  function busy(value) {
+    find('fieldset').disabled = refresh.disabled = value;
+    form.setAttribute('aria-busy', String(value));
+  }
 
   function reset() {
     sequence++;
@@ -35,8 +40,7 @@ export function proposalQueue({ api, esc, directionLabel, root }) {
     direction.replaceChildren();
     status.textContent = error.textContent = count.textContent = '';
     form.hidden = true;
-    find('fieldset').disabled = false;
-    find('#proposal-refresh').disabled = false;
+    busy(false);
   }
 
   function update() {
@@ -44,6 +48,7 @@ export function proposalQueue({ api, esc, directionLabel, root }) {
     const ready = list.querySelectorAll('[data-proposal-check][data-ready]');
     const chosen = [...ready].filter(input => input.checked).length;
     all.disabled = !ready.length;
+    all.closest('label').hidden = !ready.length;
     all.indeterminate = chosen > 0 && chosen < ready.length;
     all.checked = chosen > 0 && chosen === ready.length;
     submit.disabled = !checked;
@@ -51,10 +56,7 @@ export function proposalQueue({ api, esc, directionLabel, root }) {
   }
 
   function render() {
-    rows = rows.filter(Boolean);
-    count.textContent = rows.length ? ` · ${rows.length}` : '';
     form.hidden = !rows.length;
-    if (!rows.length && !status.textContent) status.textContent = 'Нет предложений для подтверждения.';
     const active = direction.value;
     const directions = [...new Set(rows.map(item => item.direction))];
     direction.innerHTML = '<option value="">Все направления</option>' + directions.map(code =>
@@ -63,12 +65,15 @@ export function proposalQueue({ api, esc, directionLabel, root }) {
     list.innerHTML = rows.map((item, index) => {
       if (direction.value && direction.value !== item.direction) return '';
       const ready = unambiguous(item);
+      const { personId, checked } = item.selection || {};
+      const selectable = ready || Boolean(personId);
       const source = [item.sourceTitle, item.itemNo && `п. ${item.itemNo}`].filter(Boolean).join(' · ');
       return `<article data-proposal-id="${esc(item.id)}" data-index="${index}">
         <div>
           <label class="pw-check">
-            <input type="checkbox" data-proposal-check ${ready ? 'data-ready' : 'disabled'}>
-            <strong>${esc(item.title)}</strong>
+            <input type="checkbox" data-proposal-check ${ready ? 'data-ready' : ''} ${selectable ? '' : 'disabled'}
+              ${checked && selectable ? 'checked' : ''} aria-describedby="proposal-person-${index}">
+            <strong id="proposal-title-${index}">${esc(item.title)}</strong>
           </label>
           <div class="pw-proposal-details">
             <span class="pw-hint">${esc(directionLabel(item.direction))} · ${dateLabel(item.dueDate)}</span>
@@ -76,26 +81,15 @@ export function proposalQueue({ api, esc, directionLabel, root }) {
             ${item.responsibleRaw ? `<span>В документе указано «${esc(item.responsibleRaw)}»</span>` : ''}
           </div>
         </div>
-        ${ready ? `<span class="pw-assignee">${esc(item.candidates[0].displayName)}</span>`
-          : `<label class="field"><span>Исполнитель</span><select data-proposal-person>
+        ${ready ? `<span class="pw-assignee" id="proposal-person-${index}">${esc(item.candidates[0].displayName)}</span>`
+          : `<label class="field"><span id="proposal-label-${index}">Исполнитель</span>
+            <select data-proposal-person id="proposal-person-${index}" aria-labelledby="proposal-label-${index} proposal-title-${index}">
             <option value="">Выберите сотрудника</option>
-            ${item.candidates.map(person => `<option value="${esc(person.id)}">${esc(person.displayName)}</option>`).join('')}
+            ${item.candidates.map(person => `<option value="${esc(person.id)}" ${person.id === personId ? 'selected' : ''}>${esc(person.displayName)}</option>`).join('')}
           </select></label>`}
-        <div role="alert"></div>
+        <div role="alert" tabindex="-1">${esc(item.message || '')}</div>
       </article>`;
     }).join('');
-    for (const card of list.children) {
-      const selection = rows[Number(card.dataset.index)].selection;
-      if (!selection) continue;
-      const check = card.querySelector('[data-proposal-check]');
-      const person = card.querySelector('[data-proposal-person]');
-      if (person) {
-        person.value = selection.personId;
-        check.disabled = !person.value;
-      }
-      check.checked = !check.disabled && selection.checked;
-      card.querySelector('[role="alert"]').textContent = selection.message;
-    }
     update();
   }
 
@@ -106,50 +100,71 @@ export function proposalQueue({ api, esc, directionLabel, root }) {
       return;
     }
     const request = ++sequence;
+    const restoreFocus = document.activeElement === refresh;
     loading = true;
     fetchedAt = 0;
     status.textContent = 'Подбираем исполнителей…';
     error.textContent = '';
-    form.hidden = true;
+    busy(true);
     try {
       const data = await api('/api/specialty-proposals');
       if (request !== sequence) return;
+      // Keep an explicit choice only while the source, candidates and their permissions match.
+      const prior = new Map(rows.map(item => [keyOf(item), item]));
+      let changed = false;
+      for (const item of data.items) {
+        const old = prior.get(keyOf(item));
+        if (!old?.selection) continue;
+        if (item.revision && old.revision === item.revision) item.selection = old.selection;
+        else if (old.selection.checked || old.selection.personId) changed = true;
+      }
       rows = data.items;
       fetchedAt = Date.now();
       count.textContent = rows.length ? ` · ${rows.length}` : '';
       status.textContent = rows.length ? '' : 'Нет предложений для подтверждения.';
+      if (changed) status.textContent = 'Часть предложений изменилась. Выберите их заново.';
       if (!root.hidden) render();
+      else form.hidden = true;
     } catch (err) {
       if (request !== sequence) return;
-      status.textContent = count.textContent = '';
+      if ([401, 403].includes(err.status)) reset();
+      status.textContent = '';
       error.textContent = err.message;
+      if (!root.hidden && form.hidden && rows.length) render();
     } finally {
-      if (request === sequence) loading = false;
+      if (request === sequence) {
+        loading = false;
+        busy(false);
+        if (restoreFocus && document.activeElement === document.body) refresh.focus({ preventScroll: true });
+      }
     }
   }
 
-  find('#proposal-refresh').addEventListener('click', load);
+  function remember(input) {
+    const card = input.closest('article');
+    const item = rows[Number(card.dataset.index)];
+    item.selection = { checked: input.checked, personId: card.querySelector('select')?.value };
+  }
+
+  refresh.addEventListener('click', load);
   direction.addEventListener('change', () => {
-    // Keep edits on this set of proposals. Only visible rows can be approved.
-    for (const card of list.children) {
-      rows[Number(card.dataset.index)].selection = {
-        checked: card.querySelector('[data-proposal-check]').checked,
-        personId: card.querySelector('[data-proposal-person]')?.value,
-        message: card.querySelector('[role="alert"]').textContent
-      };
-    }
     render();
+    if (form.getBoundingClientRect().top < 0) form.scrollIntoView({ block: 'start', behavior: 'instant' });
   });
   all.addEventListener('change', () => {
-    for (const input of list.querySelectorAll('[data-ready]')) input.checked = all.checked;
+    for (const input of list.querySelectorAll('[data-ready]')) {
+      input.checked = all.checked;
+      remember(input);
+    }
     update();
   });
   list.addEventListener('change', event => {
+    const input = event.target.closest('article').querySelector('[data-proposal-check]');
     if (event.target.matches('[data-proposal-person]')) {
-      const input = event.target.closest('article').querySelector('[data-proposal-check]');
       input.checked = Boolean(event.target.value);
       input.disabled = !input.checked;
     }
+    remember(input);
     update();
   });
   list.addEventListener('click', event => {
@@ -162,19 +177,18 @@ export function proposalQueue({ api, esc, directionLabel, root }) {
   });
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (saving || submit.disabled) return;
+    if (saving || loading || submit.disabled) return;
     const selected = [...list.querySelectorAll('[data-proposal-check]:checked')].map(check => {
-      const card = check.closest('article');
-      const item = rows[Number(card.dataset.index)];
+      const item = rows[Number(check.closest('article').dataset.index)];
       const { id, kind, revision } = item;
-      const personId = card.querySelector('select')?.value || item.candidates[0].id;
-      return { card, request: { id, kind, revision, personId } };
+      const personId = unambiguous(item) ? item.candidates[0].id : item.selection?.personId;
+      return { item, request: { id, kind, revision, personId } };
     });
     const current = ++sequence;
     let saved = 0;
     saving = true;
-    find('fieldset').disabled = find('#proposal-refresh').disabled = true;
-    status.textContent = 'Сохраняем назначения…';
+    busy(true);
+    submit.textContent = status.textContent = 'Сохраняем назначения…';
     error.textContent = '';
     try {
       for (let offset = 0; offset < selected.length; offset += 500) {
@@ -185,30 +199,36 @@ export function proposalQueue({ api, esc, directionLabel, root }) {
         });
         if (current !== sequence) return;
         const answers = new Map(result.items.map(item => [keyOf(item), item]));
-        for (const { card, request } of batch) {
+        for (const { item, request } of batch) {
           const answer = answers.get(keyOf(request));
           if (answer?.ok) {
-            rows[Number(card.dataset.index)] = null;
-            card.remove();
+            item.saved = true;
             saved++;
-          } else card.querySelector('[role="alert"]').textContent = answer?.message || 'Сохранение не подтверждено.';
+          } else item.message = answer?.message || 'Сохранение не подтверждено.';
         }
       }
     } catch (err) {
-      if (current === sequence) error.textContent = err.message;
+      if (current !== sequence) return;
+      if ([401, 403].includes(err.status)) reset();
+      error.textContent = err.message;
     } finally {
       if (current === sequence) {
         const left = selected.length - saved;
         status.textContent = `Назначено ${saved} из ${selected.length}.${left ? ' Проверьте оставшиеся строки.' : ''}`;
         if (saved) {
-          // Keep the unresolved rows and employee choices visible until an explicit reload.
           window.dispatchEvent(new CustomEvent('kafedra:work-updated'));
-          const remaining = rows.filter(Boolean);
-          count.textContent = remaining.length ? ` · ${remaining.length}` : '';
-          if (!list.childElementCount) { rows = remaining; render(); }
+          rows = rows.filter(item => !item.saved);
+          count.textContent = rows.length ? ` · ${rows.length}` : '';
         }
-        find('fieldset').disabled = find('#proposal-refresh').disabled = saving = false;
-        update();
+        saving = false;
+        busy(false);
+        render();
+        if (document.activeElement === document.body && root.getClientRects().length) {
+          const failed = list.querySelector('article:has([data-proposal-check]:checked) [role="alert"]:not(:empty)');
+          const target = error.textContent ? error : failed || status;
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        }
       }
     }
   });

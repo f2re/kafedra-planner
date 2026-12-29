@@ -87,9 +87,10 @@ function formError(form, message = '') {
   target.classList.toggle('hidden', !message);
 }
 
-async function loadLifecycleItem(itemId = scienceLifecycleState.itemId) {
+export async function loadLifecycleItem(itemId = scienceLifecycleState.itemId, current = () => true) {
   if (!itemId) return null;
   const item = await scienceLifecycleApi(`/api/science/${encodeURIComponent(itemId)}/lifecycle`);
+  if (!current()) return null;
   scienceLifecycleState.itemId = itemId;
   scienceLifecycleState.item = item;
   decorateScienceInspector();
@@ -293,11 +294,6 @@ async function savePlanLink(form) {
 }
 
 document.addEventListener('click', async (event) => {
-  const scienceCard = event.target.closest('[data-science-id]');
-  if (scienceCard) {
-    scienceLifecycleState.itemId = scienceCard.dataset.scienceId;
-    setTimeout(() => loadLifecycleItem().catch(() => {}), 80);
-  }
   if (event.target.closest('[data-science-lifecycle-close]') || event.target === $sl('#science-lifecycle-backdrop')) return closeScienceLifecycleModal();
   if (event.target.closest('[data-science-editor]')) return showScienceLifecycleModal(editorForm(scienceLifecycleState.item));
   if (event.target.closest('[data-science-transition]')) {

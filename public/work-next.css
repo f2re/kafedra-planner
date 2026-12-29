@@ -6,3 +6,8 @@
 .assignment-progress-panel h4,.assignment-evidence-panel h4{margin:0;font-size:15px}.assignment-progress-panel p,.assignment-evidence-panel p{margin:0;color:var(--muted,#64748b)}
 .assignment-progress-form,.work-report-form{display:grid;gap:9px}.assignment-progress-form input,.assignment-progress-form textarea,.work-report-form select{width:100%;box-sizing:border-box}
 .assignment-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.assignment-evidence-history{display:grid;gap:6px;margin:0;padding-left:20px}.assignment-evidence-history small{display:block;color:var(--muted,#64748b)}
+
+.work-toolbar :is(input,select) { min-width: 0; }
+@media (min-width: 1001px) and (max-width: 1249px) {
+  .work-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

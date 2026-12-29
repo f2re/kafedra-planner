@@ -1,4 +1,4 @@
-const rs = { science: [], matches: [], documents: [] };
+const rs = { science: [], matches: [], documents: [], opening: 0 };
 const one = (selector, root = document) => root.querySelector(selector);
 const many = (selector, root = document) => [...root.querySelectorAll(selector)];
 const safe = (value) => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;');
@@ -83,9 +83,10 @@ window.addEventListener('kafedra:lifecycle-changed', () => {
 });
 
 async function showScience(id) {
+  const opening = ++rs.opening;
   const item = await rsApi(`/api/science/${encodeURIComponent(id)}`);
   const inspector = one('#ux-inspector'); const body = one('#ux-inspector-body');
-  if (!inspector || !body) return;
+  if (opening !== rs.opening || !inspector || !body) return;
   body.innerHTML = `<section class="inspector-section"><div class="eyebrow">${safe(kindLabel(item.item_kind))}</div><h2>${safe(item.title)}</h2>
     <p>${safe(item.authors.map((author) => author.display_name || author.author_raw).join(', ') || 'Автор не определён')}</p>
     <p>${safe([item.venue, item.publication_year, item.doi].filter(Boolean).join(' · '))}</p>
@@ -95,6 +96,14 @@ async function showScience(id) {
     ${item.source_document_id ? `<button class="secondary-button" type="button" data-inspector-document="${safe(item.source_document_id)}">Открыть исходный документ</button>` : ''}
   </section>`;
   inspector.classList.remove('hidden'); one('#sheet-backdrop')?.classList.remove('hidden');
+  const section = body.firstElementChild;
+  const current = () => opening === rs.opening && section.isConnected && !inspector.classList.contains('hidden');
+  try {
+    const { loadLifecycleItem } = await import('./science-lifecycle-next.js');
+    if (current()) await loadLifecycleItem(id, current);
+  } catch (error) {
+    if (current()) section.insertAdjacentHTML('beforeend', `<p role="alert">Не удалось загрузить этапы. ${safe(error.message)}</p>`);
+  }
 }
 
 function renderReportMatches(items) {
@@ -115,6 +124,7 @@ async function loadReportMatches() {
 }
 
 document.addEventListener('click', async (event) => {
+  if (event.target.closest('#ux-inspector-close, #sheet-backdrop, [data-view]')) rs.opening++;
   const scienceButton = event.target.closest('[data-view="science"]');
   if (scienceButton) { event.preventDefault(); event.stopPropagation(); openScienceView(); }
   const scienceCard = event.target.closest('[data-science-id]');

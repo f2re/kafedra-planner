@@ -50,6 +50,7 @@ function fallbackFocus() {
   return [...document.querySelectorAll('.nav-item.active,.mobile-tab.active,#create-button')].find(usable);
 }
 function originFor(el) {
+  if (el?.closest('.auth-user-menu')) el = el.closest('#auth-user-control')?.querySelector('.auth-user-button') || el;
   return { element: el, fallback: [...active.values()].find(r => r.element.contains(el))?.origin || null };
 }
 function restore(origin, container = null) {
