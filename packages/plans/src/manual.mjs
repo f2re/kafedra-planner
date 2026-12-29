@@ -323,6 +323,13 @@ function upsertExecutors(database, assignmentId, executors, controller, now, pre
 }
 
 export function setPlanItemExecution(database, workspaceId, itemId, input = {}, actorPersonId = null, now = new Date().toISOString()) {
+  applyPlanItemExecution(database, workspaceId, itemId, input, actorPersonId, now);
+  return savedItem(database, workspaceId, itemId);
+}
+
+// Batch callers only need the link. Hydrating the whole plan once per row
+// would read every other item, its calendar and evidence repeatedly.
+export function applyPlanItemExecution(database, workspaceId, itemId, input, actorPersonId, now) {
   const item = database.get(`
     SELECT pi.*, p.id AS plan_id, p.plan_kind, p.period_key
     FROM plan_items pi JOIN plans p ON p.id = pi.plan_id
@@ -336,7 +343,7 @@ export function setPlanItemExecution(database, workspaceId, itemId, input = {}, 
   if (mode === 'track') {
     if (existing) fail('manual_plan_execution_already_linked');
     database.run("UPDATE plan_items SET execution_mode = 'track', updated_at = ? WHERE id = ?", now, itemId);
-    return savedItem(database, workspaceId, itemId);
+    return null;
   }
   const executors = executorList(database, workspaceId, input, item, mode);
   const controllerId = input.controllerPersonId || actorPersonId || null;
@@ -374,7 +381,7 @@ export function setPlanItemExecution(database, workspaceId, itemId, input = {}, 
     audit(database, workspaceId, actorPersonId, existing ? 'plan_item.assignment_updated' : 'plan_item.assignment_created',
       'plan_item', itemId, { assignmentId, executionMode: mode }, now);
   });
-  return savedItem(database, workspaceId, itemId);
+  return assignmentId;
 }
 
 export function claimOpenPlanItem(database, workspaceId, itemId, actorPersonId, now = new Date().toISOString()) {

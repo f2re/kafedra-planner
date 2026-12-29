@@ -1,4 +1,7 @@
 import { AppError } from '../../../packages/core/src/errors.mjs';
+import { assignmentView } from './assignment-view.mjs';
+import { getAssignment } from '../../../packages/work-management/src/service.mjs';
+import { visibleAssignmentSql } from '../../../packages/work-management/src/visibility.mjs';
 import {
   assertAssignmentAccess,
   assertObjectAccess
@@ -33,13 +36,25 @@ function responsibilityError(error) {
 export function createAssignmentResponsibilityRouter({ database }) {
   return async function routeAssignmentResponsibility(request, response, url) {
     const method = request.method || 'GET';
+    const detail = method === 'GET' && url.pathname.match(/^\/api\/assignments\/([^/]+)$/u);
     const responsibilityMatch = url.pathname.match(/^\/api\/assignments\/([^/]+)\/responsibility$/);
     const evidenceMatch = url.pathname.match(/^\/api\/assignments\/([^/]+)\/report$/);
     const removedReviewMatch = url.pathname.match(/^\/api\/assignments\/([^/]+)\/review$/);
-    if (!responsibilityMatch && !evidenceMatch && !removedReviewMatch) return false;
+    if (!detail && !responsibilityMatch && !evidenceMatch && !removedReviewMatch) return false;
 
     const workspace = workspaceId(database, request);
     if (!workspace) throw new AppError('workspace_not_initialized', 'Рабочее пространство не создано.', 500);
+
+    if (detail) {
+      const id = decodeURIComponent(detail[1]);
+      assertAssignmentAccess(database, workspace, request.auth, id, 'read');
+      if (!database.get(`SELECT 1 FROM assignments a WHERE a.workspace_id = ? AND a.id = ?
+        AND ${visibleAssignmentSql}`, workspace, id)) {
+        throw new AppError('assignment_inactive', 'Поручение больше не в работе.', 409);
+      }
+      const item = getAssignment(database, workspace, id);
+      return sendJson(response, 200, assignmentView(database, workspace, request.auth, item));
+    }
 
     if (responsibilityMatch) {
       if (!['GET', 'PUT'].includes(method)) return false;
@@ -115,6 +130,6 @@ export function createAssignmentResponsibilityRouter({ database }) {
         404
       );
     }
-    return sendJson(response, 200, item);
+    return sendJson(response, 200, assignmentView(database, workspace, request.auth, item));
   };
 }

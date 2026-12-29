@@ -197,7 +197,8 @@ function splitPeople(value) {
 }
 
 function responsibilitySet(text) {
-  const primarySegment = captureSegment(text, 'ответственн(?:ый|ая|ые|ыми)|исполнител(?:ь|и)');
+  // «Соисполнитель» alone does not identify the primary executor.
+  const primarySegment = captureSegment(text, 'ответственн(?:ый|ая|ые|ыми)|(?<!\\p{L})исполнител(?:ь|и)');
   const primaryList = splitPeople(primarySegment);
   const explicitCo = splitPeople(captureSegment(text, 'соисполнител(?:ь|и|я|ей)'));
   const joint = splitPeople(captureSegment(text, 'совместно\\s+с'));
@@ -229,12 +230,13 @@ function expectedResult(text) {
 export function classifyDirection(text) {
   const value = normalized(text);
   const rules = [
-    ['science', /(?:научн|нир|публикац|стать|конференц|грант|патент|исследован)[\p{L}\p{M}-]*/u],
+    ['science', /(?:научн|(?<!\p{L})(?:наук|нир)|публикац|стать|конференц|грант|патент|исследован)[\p{L}\p{M}-]*/u],
     ['education', /(?:учебн|образоват|дисциплин|практик|гиа|студент|методическ)[\p{L}\p{M}-]*/u],
     ['personnel', /(?:кадр|прием|увольнен|назначен|отпуск|штат|должност)[\p{L}\p{M}-]*/u],
     ['safety', /(?:безопасност|охран[аы]\s+труда|пожарн|антитеррор|инструктаж)[\p{L}\p{M}-]*/u],
     ['finance', /(?:финанс|бюджет|закупк|оплат|смет|договор)[\p{L}\p{M}-]*/u],
-    ['digital', /(?:информационн|цифров|систем|сайт|программ|баз[аы]\s+данных)[\p{L}\p{M}-]*/u]
+    ['digital', /(?:информационн|цифров|систем|сайт|программ|баз[аы]\s+данных)[\p{L}\p{M}-]*/u],
+    ['everyday', /хозяйств|бытов|ремонт|инвентар/u]
   ];
   return rules.find(([, pattern]) => pattern.test(value))?.[0] || 'organizational';
 }

@@ -1,3 +1,6 @@
+import { setupEmployeeProfiles } from './admin-profiles.js';
+
+let profiles;
 const adminState = {
   accounts: [],
   sessions: [],
@@ -36,12 +39,32 @@ function ensureAdminUi() {
           <button type="button" class="admin-secondary" data-admin-close>Закрыть</button>
         </header>
         <div class="admin-access-body">
-          <section>
-            <h3>Готовность</h3>
-            <div id="admin-readiness" class="admin-readiness-grid"></div>
+          <section class="admin-section" id="admin-profiles">
+            <h3>Подчинённость и специализации</h3>
+            <details id="admin-register-person">
+              <summary>Новый сотрудник</summary>
+              <form id="admin-new-person">
+                <label>ФИО<input name="displayName" required maxlength="250" autocomplete="off"></label>
+                <button class="admin-secondary" type="submit">Добавить сотрудника</button>
+                <span role="alert"></span>
+              </form>
+            </details>
+            <form id="admin-employee-profile" class="hidden">
+              <label>Сотрудник<select name="personId" required></select></label>
+              <label>Руководитель<select name="managerPersonId"></select></label>
+              <small data-admin-chain></small>
+              <fieldset><legend>Специализации</legend><div data-admin-directions></div></fieldset>
+              <div class="admin-table-actions">
+                <button class="admin-primary" type="submit">Сохранить профиль</button>
+                <button class="admin-secondary hidden" type="button" data-admin-reset-profile>Отменить правки</button>
+              </div>
+            </form>
+            <span id="admin-profile-status" role="status"></span>
+            <button class="admin-secondary hidden" type="button" data-admin-reload-profile>Загрузить заново</button>
           </section>
           <section class="admin-section">
             <h3>Создать аккаунт</h3>
+            ${window.kafedraAuthContext?.authMode === 'pin' ? '<p class="admin-status">Сейчас используется общий PIN. Для отдельных входов включите режим аккаунтов в настройках сервера.</p>' : ''}
             <form id="admin-account-create" class="admin-account-form">
               <label>Сотрудник<select name="personId" required></select></label>
               <label>Логин<input name="username" minlength="3" maxlength="80" required></label>
@@ -53,6 +76,7 @@ function ensureAdminUi() {
               <label>Временный пароль<input name="password" type="password"
                 minlength="12" autocomplete="new-password" required></label>
               <button class="admin-primary" type="submit">Создать</button>
+              <span id="admin-create-status" role="status"></span>
             </form>
           </section>
           <section class="admin-section">
@@ -80,10 +104,18 @@ function ensureAdminUi() {
               </table>
             </div>
           </section>
+          <section>
+            <h3>Готовность</h3>
+            <div id="admin-readiness" class="admin-readiness-grid"></div>
+          </section>
           <p id="admin-access-status" class="admin-status" role="status"></p>
         </div>
       </section>
     `);
+    profiles = setupEmployeeProfiles(adminApi, person => {
+      adminState.people.push(person);
+      renderCreatePeople(person.id);
+    });
   }
 }
 
@@ -91,7 +123,9 @@ async function adminApi(path, options = {}) {
   const response = await fetch(path, options);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data?.error?.message || `Ошибка HTTP ${response.status}`);
+    const error = new Error(data?.error?.message || `Ошибка HTTP ${response.status}`);
+    error.code = data?.error?.code;
+    throw error;
   }
   return data;
 }
@@ -123,17 +157,19 @@ function renderReadiness() {
   `).join('');
 }
 
-function renderCreatePeople() {
+function renderCreatePeople(selectedId) {
   const select = document.querySelector('#admin-account-create select[name="personId"]');
   if (!select) return;
   const used = new Set(adminState.accounts.map((item) => item.personId));
-  const available = adminState.people.filter((person) => !used.has(person.id));
+  const available = adminState.people.filter(person => person.status === 'active' && !used.has(person.id));
   select.innerHTML = available.length
     ? available.map((person) =>
         `<option value="${adminSafe(person.id)}">${adminSafe(person.display_name)}</option>`
       ).join('')
     : '<option value="">Все сотрудники уже имеют аккаунты</option>';
   select.disabled = !available.length;
+  if (selectedId) select.value = selectedId;
+  select.form.querySelector('button[type="submit"]').disabled = select.disabled;
 }
 
 function renderAccounts() {
@@ -141,7 +177,7 @@ function renderAccounts() {
   if (!body) return;
   body.innerHTML = adminState.accounts.map((account) => `
     <tr data-account-id="${adminSafe(account.id)}">
-      <td>${adminSafe(account.person?.displayName || '—')}</td>
+      <td><button class="admin-profile-link" type="button" data-admin-profile="${adminSafe(account.personId)}">${adminSafe(account.person?.displayName || '—')}</button></td>
       <td><strong>${adminSafe(account.username)}</strong></td>
       <td><select data-admin-role>
         ${['staff', 'manager', 'admin'].map((role) =>
@@ -179,10 +215,11 @@ function renderSessions() {
     `).join('');
 }
 
-async function loadAdminData() {
+async function loadAdminData(selectedId) {
   if (adminState.loading) return;
   adminState.loading = true;
   setStatus('Обновление данных…');
+  profiles.refresh(selectedId);
   try {
     const [readiness, accounts, sessions, people] = await Promise.all([
       adminApi('/api/admin/readiness'),
@@ -216,6 +253,7 @@ function openAdminPanel() {
   ensureAdminUi();
   document.querySelector('#admin-access-panel').classList.remove('hidden');
   document.querySelector('#admin-access-backdrop').classList.remove('hidden');
+  document.querySelector('.admin-access-body').scrollTop = 0;
   loadAdminData();
 }
 
@@ -324,6 +362,11 @@ document.addEventListener('submit', async (event) => {
   if (event.target.id !== 'admin-account-create') return;
   event.preventDefault();
   const values = Object.fromEntries(new FormData(event.target));
+  const submit = event.target.querySelector('button[type="submit"]');
+  const status = document.querySelector('#admin-create-status');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  status.textContent = 'Создание аккаунта…';
   try {
     await adminApi('/api/admin/accounts', {
       method: 'POST',
@@ -334,10 +377,11 @@ document.addEventListener('submit', async (event) => {
       })
     });
     event.target.reset();
-    setStatus('Аккаунт создан.');
-    await loadAdminData();
+    status.textContent = 'Аккаунт создан. Выберите специализации выше.';
+    await loadAdminData(values.personId);
   } catch (error) {
-    setStatus(error.message, true);
+    status.textContent = error.message;
+    submit.disabled = false;
   }
 });
 

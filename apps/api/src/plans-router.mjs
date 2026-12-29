@@ -2,7 +2,7 @@ import { distinctDirectiveDates } from '../../../packages/directive-archive/src/
 import { AppError } from '../../../packages/core/src/errors.mjs';
 import { workingPlan } from '../../../packages/plans/src/queries.mjs';
 import { planRelevance } from '../../../packages/plans/src/relevance.mjs';
-import { listPlans, planItemAudience } from '../../../packages/plans/src/service.mjs';
+import { listPlans } from '../../../packages/plans/src/service.mjs';
 import { assertPlanItemAccess, resolvePlanAccess, resolvePlanItemAccess } from '../../../packages/plans/src/access.mjs';
 import {
   analyzePlanTemplate, createPlanTemplate, generatePlanDocument,
@@ -76,7 +76,7 @@ function facetValues(items, field) {
     .map(([value, count]) => ({ value, count }));
 }
 
-function filterPlanNotifications(database, workspaceId, context, personId, items, limit) {
+function filterPlanNotifications(database, workspaceId, context, items, limit) {
   const result = [];
   for (const notification of items) {
     const calendar = getCalendarItem(database, workspaceId, notification.calendarItemId);
@@ -86,9 +86,7 @@ function filterPlanNotifications(database, workspaceId, context, personId, items
       continue;
     }
     if (!canReadCalendar(database, workspaceId, context, calendar)) continue;
-    const audience = planItemAudience(database, workspaceId, calendar.source_id);
-    if (personId && audience.length && !audience.includes(personId)) continue;
-    result.push({ ...notification, audience: { ...(notification.audience || {}), personIds: audience } });
+    result.push(notification);
     if (result.length >= limit) break;
   }
   return result;
@@ -299,7 +297,7 @@ export function createPlansRouter({ database, config }) {
       const candidates = listNotifications(database, workspace.id, {
         limit: Math.min(1000, limit * 5), personId
       });
-      const items = filterPlanNotifications(database, workspace.id, context, personId, candidates, limit);
+      const items = filterPlanNotifications(database, workspace.id, context, candidates, limit);
       return sendJson(response, 200, { items, unread: items.filter((item) => !item.read).length });
     }
 

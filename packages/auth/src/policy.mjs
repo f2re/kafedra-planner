@@ -1,3 +1,4 @@
+import { currentHierarchy } from '../../organization/src/hierarchy.mjs';
 import { AppError } from '../../core/src/errors.mjs';
 
 export function requireSession(context) {
@@ -25,32 +26,12 @@ export function requireRole(context, allowed) {
 }
 
 export function listManagedPeople(database, workspaceId, managerId) {
-  if (!managerId) return [];
-  return database.all(`
-    WITH RECURSIVE managed(id, display_name, email, position, manager_id, depth, path) AS (
-      SELECT p.id, p.display_name, p.email, p.position, p.manager_id, 1,
-        ',' || p.id || ','
-      FROM people p
-      WHERE p.workspace_id = ? AND p.manager_id = ? AND p.status = 'active'
-      UNION ALL
-      SELECT p.id, p.display_name, p.email, p.position, p.manager_id,
-        managed.depth + 1, managed.path || p.id || ','
-      FROM people p
-      JOIN managed ON p.manager_id = managed.id
-      WHERE p.workspace_id = ? AND p.status = 'active'
-        AND managed.depth < 32
-        AND instr(managed.path, ',' || p.id || ',') = 0
-    )
-    SELECT id, display_name, email, position, manager_id, depth
-    FROM managed
-    ORDER BY depth, display_name
-  `, workspaceId, managerId, workspaceId);
+  return managerId ? currentHierarchy(database, workspaceId).subordinates(managerId) : [];
 }
 
 export function managesPerson(database, workspaceId, managerId, personId) {
   if (!managerId || !personId || managerId === personId) return false;
-  return listManagedPeople(database, workspaceId, managerId)
-    .some((item) => item.id === personId);
+  return currentHierarchy(database, workspaceId).managerIds(personId).includes(managerId);
 }
 
 export function assertPersonScope(database, workspaceId, context, personId) {

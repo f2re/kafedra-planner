@@ -1,3 +1,4 @@
+import { installPersonalWork } from './personal-work.js';
 import { renderPeriodicAction } from './periodic-completion-next.js';
 
 const workState = {
@@ -13,7 +14,11 @@ const esc = (value) => String(value ?? '').replaceAll('&','&amp;').replaceAll('<
 async function workApi(path, options = {}) {
   const response = await fetch(path, options);
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data?.error?.message || 'Не удалось выполнить запрос. Повторите попытку.');
+  if (!response.ok) {
+    const error = new Error(data?.error?.message || 'Не удалось выполнить запрос. Повторите попытку.');
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -24,17 +29,18 @@ function ensureWorkUi() {
   }
   if (!q('[data-view-panel="work"]')) {
     q('.workspace')?.insertAdjacentHTML('beforeend', `<section class="view" data-view-panel="work">
+      <div id="work-open-status" role="status" aria-live="polite"></div>
+      <div id="work-catalog">
       <div class="section-heading"><div><h2>Поручения и основания</h2><p>Основания, ответственность, контрольные сроки и периодические задачи в одном месте.</p></div></div>
       <form id="work-search-form" class="work-toolbar">
         <input name="q" type="search" aria-label="Поиск поручений" placeholder="Номер, тема, текст…">
         <input name="from" type="date" aria-label="Дата с">
         <input name="to" type="date" aria-label="Дата по">
-        <select name="direction" aria-label="Направление"><option value="">Все направления</option><option value="science">Наука</option><option value="education">Образование</option><option value="organizational">Организация</option><option value="personnel">Кадры</option><option value="safety">Безопасность</option><option value="finance">Финансы</option><option value="digital">Цифровизация</option></select>
+        <select name="direction" aria-label="Направление"><option value="">Все направления</option><option value="science">Наука</option><option value="education">Образование</option><option value="organizational">Организация</option><option value="personnel">Кадры</option><option value="safety">Безопасность</option><option value="finance">Финансы</option><option value="digital">Цифровизация</option><option value="everyday">Повседневная работа</option></select>
         <input name="executor" aria-label="Исполнитель" placeholder="Исполнитель">
-        <select name="status" aria-label="Состояние"><option value="">Все состояния</option><option value="open">Открыто</option><option value="submitted">Отчёт представлен</option><option value="completed">Выполнено</option><option value="cancelled">Отменено</option></select>
+        <select name="status" aria-label="Состояние"><option value="">Все состояния</option><option value="open">Открыто</option><option value="in_progress">В работе</option><option value="submitted">Отчёт представлен</option><option value="completed">Выполнено</option><option value="cancelled">Отменено</option></select>
       </form>
       <div id="work-load-status" role="status" aria-live="polite"></div>
-      <div id="work-open-status" role="status" aria-live="polite"></div>
       <div id="work-summary" class="work-summary"></div>
       <div id="work-results" class="work-list"></div>
       <form id="periodic-task-form" class="work-periodic-form">
@@ -50,6 +56,7 @@ function ensureWorkUi() {
         <label class="field full"><span>Ожидаемый результат</span><textarea name="expectedResult" rows="2"></textarea></label>
         <div class="full work-form-actions"><button class="primary-button" type="submit">Создать задачу</button><span id="periodic-task-error" role="alert"></span></div>
       </form>
+      </div>
     </section>`);
   }
   if (!q('#work-next-styles')) {
@@ -64,8 +71,7 @@ function openWorkView() {
   q('#page-subtitle').textContent = 'Основания, ответственность, сроки и задачи сотрудников';
   q('#calendar-mode-switch')?.classList.add('hidden');
   document.body.classList.remove('mobile-sidebar-open');
-  loadWork();
-  loadWorkPeople(true);
+  personalWork.open();
 }
 
 function renderPeopleOptions() {
@@ -89,7 +95,7 @@ function renderWork(data) {
   q('#work-summary').innerHTML = `<span>Основания: ${data.items.filter((i)=>i.sourceKind==='directive').length}</span><span>Поручения: ${data.items.filter((i)=>i.sourceKind==='assignment').length}</span><span>Периодические: ${data.items.filter((i)=>i.sourceKind==='periodic_task').length}</span><span>Открыто: ${data.items.filter((i)=>!['completed','cancelled'].includes(i.status)).length}</span>`;
   q('#work-results').innerHTML = data.items.length ? data.items.map((item) => `<button type="button" class="work-card" data-work-kind="${esc(item.sourceKind)}" data-work-id="${esc(item.id)}">
     <div><strong>${esc(item.title)}</strong><div class="work-card-meta"><span class="work-pill">${esc(workKindLabel(item))}</span>${item.documentNumber ? `<span>№ ${esc(item.documentNumber)}</span>` : ''}${item.periodKey ? `<span>${esc(item.periodKey)}</span>` : ''}${item.direction ? `<span>${esc(workDirectionLabel(item.direction))}</span>` : ''}${item.executor ? `<span>${esc(item.executor)}</span>` : ''}</div></div>
-    <div class="work-card-side"><time>${esc(item.eventDate || 'Без даты')}</time><span>${esc(assignmentStatusLabel(item.status))}</span></div>
+    <div class="work-card-side"><time>${esc(item.eventDate || 'Без даты')}</time><span>${esc(assignmentStatusLabel(item.status, item.sourceKind))}</span></div>
   </button>`).join('') : '<div class="empty-state">По выбранным условиям ничего не найдено.</div>';
 }
 
@@ -326,11 +332,15 @@ async function showDirective(id, options = {}) {
   openWorkInspector(item.title, 'Распоряжение', `<div class="work-inspector-grid"><section class="inspector-section"><p>№ ${esc(item.document_number || 'не указан')} · ${esc(item.issued_at || 'дата не указана')}</p><p>${esc(item.issuer_raw || '')}</p><div class="assignment-actions">${dirDocId ? `<button class="secondary-button source-fragment-link-btn" type="button" data-work-fragment-directive="${esc(item.id)}">Фрагмент в документе</button><button class="secondary-button" type="button" data-inspector-document="${esc(dirDocId)}">Открыть оригинал</button>` : ''}
     <button class="secondary-button" type="button" data-work-open-directive="${esc(item.id)}">К распоряжению</button></div></section>
   <section class="inspector-section"><h3>Поручения</h3>${item.assignments.map((a)=>assignmentHtml(a, responsibilities[a.id], options)).join('') || '<div class="empty-state">Поручений не найдено.</div>'}</section></div>`);
+  if (options.assignmentId) {
+    const active = q(`#ux-inspector-body [data-assignment-id="${CSS.escape(options.assignmentId)}"]`);
+    active?.scrollIntoView({ block: 'nearest' });
+  }
   loadWorkDocuments();
 }
 
-function assignmentStatusLabel(status) {
-  return ({ open: 'В работе', in_progress: 'В работе', overdue: 'Просрочено', submitted: 'Отчёт представлен',
+function assignmentStatusLabel(status, sourceKind) {
+  return ({ open: sourceKind === 'directive' ? 'В работе' : 'К выполнению', in_progress: 'В работе', overdue: 'Просрочено', submitted: 'Отчёт представлен',
     completed: 'Выполнено', cancelled: 'Отменено', rework: 'На доработке', draft: 'Черновик',
     active: 'Действует', confirmed_auto: 'Распознано', proposed: 'Предложено', archived: 'В архиве'
   })[status] || 'Неизвестное состояние';
@@ -393,13 +403,12 @@ function assignmentHtml(a, responsibility, options = {}) {
 
 async function showAssignment(id, options = {}) {
   options = workOpenContext(options);
-  const { items } = await workApi('/api/assignments?limit=1000');
+  const item = await workApi(`/api/assignments/${encodeURIComponent(id)}`);
   if (!options.isCurrent()) return;
-  const item = items.find(entry => entry.id === id);
   if (!item) throw new Error('Поручение недоступно. Обновите список.');
-  if (item.directive_id) return showDirective(item.directive_id, options);
+  if (item.directive_id && !item.restrictedSource) return showDirective(item.directive_id, { ...options, assignmentId: id });
   if (typeof window.kafedraOpenStandaloneAssignment !== 'function') throw new Error('Карточка ещё загружается. Повторите открытие.');
-  const opened = await window.kafedraOpenStandaloneAssignment(id, '', options);
+  const opened = await window.kafedraOpenStandaloneAssignment(id, '', { ...options, assignment: item });
   if (!opened && options.isCurrent()) throw new Error('Поручение недоступно. Обновите список.');
 }
 
@@ -420,7 +429,7 @@ async function showPeriodicTask(id, options = {}) {
       <label class="field"><span>Руководитель</span>${personSelect('managerPersonId', task.manager_person_id || '', 'Определить автоматически')}</label>
       <label class="field"><span>Плановый рубеж</span><input name="startsAt" type="date" value="${esc(task.starts_at || '')}"></label>
       <label class="field"><span>Контрольный срок</span><input name="dueDate" type="date" value="${esc(task.due_date)}" required></label>
-      <label class="field"><span>Состояние</span><select name="status"><option value="open"${task.status==='open'?' selected':''}>Открыто</option><option value="completed"${task.status==='completed'?' selected':''}>Выполнено</option><option value="cancelled"${task.status==='cancelled'?' selected':''}>Отменено</option></select></label>
+      <label class="field"><span>Состояние</span><select name="status"><option value="open"${task.status==='open'?' selected':''}>Открыто</option><option value="in_progress"${task.status==='in_progress'?' selected':''}>В работе</option><option value="completed"${task.status==='completed'?' selected':''}>Выполнено</option><option value="cancelled"${task.status==='cancelled'?' selected':''}>Отменено</option></select></label>
       <label class="field full"><span>Причина изменения</span><input name="reason" required minlength="3" placeholder="Например: срок перенесён руководителем"></label>
     </div>
     <div class="work-responsibility-actions"><button class="secondary-button" type="submit">Сохранить изменения</button><span data-periodic-edit-error role="alert"></span></div>
@@ -515,7 +524,7 @@ document.addEventListener('submit', async (event) => {
     const body = Object.fromEntries(new FormData(event.target));
     try {
       await workApi('/api/periodic-tasks', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body) });
-      event.target.reset(); await loadWork();
+      event.target.reset(); window.dispatchEvent(new CustomEvent('kafedra:work-updated'));
     } catch (exception) {
       if (error) error.textContent = exception.message;
     }
@@ -560,8 +569,8 @@ document.addEventListener('submit', async (event) => {
       await workApi(`/api/assignments/${encodeURIComponent(assignment.dataset.assignmentId)}/responsibility`, {
         method:'PUT', headers:{'content-type':'application/json'}, body:JSON.stringify(body)
       });
+      window.dispatchEvent(new CustomEvent('kafedra:work-updated'));
       await showDirective(assignment.dataset.directiveId);
-      await loadWork();
     } catch (exception) {
       if (error) error.textContent = exception.message;
     }
@@ -610,8 +619,9 @@ window.addEventListener('kafedra-auth-changed', event => {
     q('#ux-inspector')?.classList.add('hidden'); q('#sheet-backdrop')?.classList.add('hidden');
   }
   const auth = event.detail;
+  personalWork.reset(auth);
   if ((!auth?.authEnabled || auth.authenticated) && q('[data-view-panel="work"].active')) {
-    loadWork(); loadWorkPeople(true);
+    personalWork.open();
   }
 });
 
@@ -619,7 +629,12 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape') work
 
 window.kafedraOpenPeriodicTask = showPeriodicTask;
 window.addEventListener('kafedra:work-updated', () => {
-  if (q('[data-view-panel="work"].active')) loadWork();
+  if (q('[data-view-panel="work"].active')) personalWork.refresh();
 });
 window.loadWork = loadWork;
 ensureWorkUi();
+const personalWork = installPersonalWork({
+  api: workApi, esc, directionLabel: workDirectionLabel,
+  openCatalog() { loadWork(); loadWorkPeople(true); },
+  closeCatalog() { invalidateWorkSearch(); workState.openSequence += 1; workStatus('#work-open-status', ''); }
+});

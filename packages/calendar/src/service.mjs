@@ -1,3 +1,5 @@
+import { currentHierarchy } from '../../organization/src/hierarchy.mjs';
+import { planItemNotification } from '../../plans/src/queries.mjs';
 import { newId } from '../../core/src/ids.mjs';
 import { resolveCalendarItemSourceRef } from '../../storage/src/source-links.mjs';
 import { visibleSourceSql } from '../../work-management/src/visibility.mjs';
@@ -297,7 +299,8 @@ export function undoCalendarItem(database, workspaceId, itemId, now = new Date()
 
 export function listTasks(database, workspaceId, { limit = 500, categories = [] } = {}) {
   const selectedCategories = normalizedCategories(categories);
-  const clauses = ["workspace_id = ?", "(item_kind = 'task' OR source_kind = 'decision')", visibleSourceSql];
+  const clauses = ["workspace_id = ?", "(item_kind = 'task' OR source_kind = 'decision')",
+    "(origin_kind IS NOT 'personal_task' OR status <> 'cancelled')", visibleSourceSql];
   const params = [workspaceId];
   if (selectedCategories.length) {
     clauses.push(`category IN (${selectedCategories.map(() => '?').join(', ')})`);
@@ -319,18 +322,27 @@ export function listTasks(database, workspaceId, { limit = 500, categories = [] 
   }));
 }
 
-function notificationAudience(database, item) {
+function notificationAudience(database, item, hierarchy) {
+  if (item.source_kind === 'plan_item') {
+    return { ...planItemNotification(database, item.workspace_id, item.source_id, hierarchy),
+      executorPersonIds: [], managerPersonIds: [], executors: [], controllers: [] };
+  }
+  if (item.source_kind === 'personal_event') {
+    const owner = database.get('SELECT person_id FROM personal_work_creations WHERE calendar_item_id = ?', item.id);
+    const personIds = owner ? [owner.person_id] : [];
+    return { personIds, executorPersonIds: personIds, managerPersonIds: [], executors: [], controllers: [] };
+  }
   if (item.source_kind === 'assignment') {
     const rows = database.all(`
-      SELECT ae.role, ae.person_id, ae.executor_raw, p.manager_id
+      SELECT ae.role, ae.person_id, ae.executor_raw
       FROM assignment_executors ae
-      LEFT JOIN people p ON p.id = ae.person_id
+      JOIN assignments a ON a.id = ae.assignment_id AND a.workspace_id = ?
       WHERE ae.assignment_id = ?
-    `, item.source_id);
+    `, item.workspace_id, item.source_id);
     const executorPersonIds = [...new Set(rows.filter((row) => ['executor','coexecutor'].includes(row.role)).map((row) => row.person_id).filter(Boolean))];
     const managerPersonIds = [...new Set(rows.flatMap((row) => [
       row.role === 'controller' ? row.person_id : null,
-      ['executor','coexecutor'].includes(row.role) ? row.manager_id : null
+      ...(['executor','coexecutor'].includes(row.role) ? hierarchy.managerIds(row.person_id) : [])
     ]).filter(Boolean))];
     return {
       personIds: [...new Set([...executorPersonIds, ...managerPersonIds])],
@@ -367,6 +379,8 @@ export function listNotifications(database, workspaceId, {
   `, workspaceId).map((row) => [row.notification_key, row]));
   const today = nowDate.toISOString().slice(0, 10);
   const notifications = [];
+  const hierarchy = items.some(item => ['assignment', 'plan_item'].includes(item.source_kind))
+    ? currentHierarchy(database, workspaceId) : null;
 
   for (const item of items) {
     if (item.source_kind === 'periodic_task_plan') continue;
@@ -375,8 +389,9 @@ export function listNotifications(database, workspaceId, {
     if (!start) continue;
     const isTask = item.item_kind === 'task' || ['decision', 'assignment', 'periodic_task'].includes(item.source_kind);
     const dateKey = String(item.starts_at).slice(0, 10);
-    const audience = notificationAudience(database, item);
-    if (personId && audience.personIds.length && !audience.personIds.includes(personId)) continue;
+    const { assignment, ...audience } = notificationAudience(database, item, hierarchy);
+    const targeted = ['assignment', 'plan_item'].includes(item.source_kind);
+    if (personId && (targeted || audience.personIds.length) && !audience.personIds.includes(personId)) continue;
 
     if (item.source_kind === 'assignment' && item.status === 'submitted') {
       if (personId && audience.managerPersonIds.length && !audience.managerPersonIds.includes(personId)) continue;
@@ -405,15 +420,18 @@ export function listNotifications(database, workspaceId, {
       continue;
     }
 
+    const source = personId && assignment ? { sourceKind: 'assignment', sourceId: assignment.id } : null;
+    const title = source ? assignment.title : item.title;
+    const description = source ? null : item.description;
     if (isTask && dateKey < today) {
       const key = `calendar:${item.id}:overdue:${dateKey}:r${item.revision || 1}`;
       const state = states.get(key);
       if (!state?.dismissed_at) notifications.push({
         key,
-        calendarItemId: item.id,
+        calendarItemId: item.id, ...source,
         kind: 'overdue',
-        title: `Просрочено: ${item.title}`,
-        body: item.description || 'Срок задачи уже прошёл.',
+        title: `Просрочено: ${title}`,
+        body: description || 'Срок задачи уже прошёл.',
         notifyAt: item.starts_at,
         urgency: 'high',
         read: Boolean(state?.read_at),
@@ -429,10 +447,10 @@ export function listNotifications(database, workspaceId, {
         const state = states.get(key);
         if (!state?.dismissed_at) notifications.push({
           key,
-          calendarItemId: item.id,
+          calendarItemId: item.id, ...source,
           kind: 'reminder',
-          title: item.title,
-          body: item.description || (isTask ? 'Наступает срок задачи.' : 'Скоро начнётся событие.'),
+          title,
+          body: description || (isTask ? 'Наступает срок задачи.' : 'Скоро начнётся событие.'),
           notifyAt: reminderAt.toISOString(),
           urgency: importanceRank(item.importance) >= 3 ? 'high' : 'normal',
           read: Boolean(state?.read_at),
@@ -444,9 +462,9 @@ export function listNotifications(database, workspaceId, {
       const state = states.get(key);
       if (!state?.dismissed_at) notifications.push({
         key,
-        calendarItemId: item.id,
+        calendarItemId: item.id, ...source,
         kind: 'today',
-        title: item.title,
+        title,
         body: isTask ? 'Задача запланирована на сегодня.' : 'Событие запланировано на сегодня.',
         notifyAt: item.starts_at,
         urgency: importanceRank(item.importance) >= 3 ? 'high' : 'normal',

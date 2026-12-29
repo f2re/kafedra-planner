@@ -1,3 +1,4 @@
+import { wouldCreateCycle } from './hierarchy.mjs';
 import { newId } from '../../core/src/ids.mjs';
 import {
   APPOINTMENT_KINDS, fail, text, isoDate, today, previousDay, audit,
@@ -39,18 +40,13 @@ export function listOrganizationPeople(database, workspaceId, { asOf = today() }
     }));
 }
 
-function assertManager(database, workspaceId, personId, managerPersonId, asOf) {
+function assertManager(database, workspaceId, personId, managerPersonId, from, to) {
   if (!managerPersonId) return null;
   if (personId === managerPersonId) fail('organization_manager_self');
   const manager = getPerson(database, workspaceId, managerPersonId);
   if (!manager) fail('organization_manager_not_found');
-  let current = managerPersonId;
-  const visited = new Set();
-  while (current && !visited.has(current)) {
-    visited.add(current);
-    if (current === personId) fail('organization_manager_cycle');
-    current = resolvePersonAppointment(database, workspaceId, current, asOf, { kind: 'primary' })?.manager_person_id
-      || getPerson(database, workspaceId, current)?.manager_id || null;
+  if (wouldCreateCycle(database, workspaceId, personId, managerPersonId, from, to)) {
+    fail('organization_manager_cycle');
   }
   return manager;
 }
@@ -69,7 +65,7 @@ function appointmentInput(database, workspaceId, personId, input, current = {}) 
   if (selectedUnit.status === 'inactive' && validFrom >= today()) fail('organization_unit_inactive');
   if (selectedPosition?.status === 'inactive' && validFrom >= today()) fail('organization_position_inactive');
   const managerPersonId = input.managerPersonId === undefined ? current.manager_person_id : (input.managerPersonId || null);
-  assertManager(database, workspaceId, personId, managerPersonId, validFrom);
+  assertManager(database, workspaceId, personId, managerPersonId, validFrom, validTo);
   const appointmentKind = input.appointmentKind ?? current.appointment_kind ?? 'primary';
   if (!APPOINTMENT_KINDS.has(appointmentKind)) fail('organization_appointment_kind_invalid');
   const sourceDocumentVersionId = input.sourceDocumentVersionId === undefined

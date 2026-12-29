@@ -12,6 +12,9 @@ import {
   updateOrganizationUnit,
   updatePersonAppointment
 } from '../../../packages/organization/src/service.mjs';
+import {
+  listEmployeeProfiles, registerEmployee, saveEmployeeProfile
+} from '../../../packages/organization/src/employee-profiles.mjs';
 import { readJson, sendJson } from './http-utils.mjs';
 
 function workspaceId(database, request) {
@@ -27,6 +30,7 @@ function organizationError(error) {
   if (error instanceof AppError) return error;
   const code = String(error?.code || error?.message || error);
   const messages = {
+    person_name_required: ['Укажите ФИО сотрудника.', 400],
     organization_date_invalid: ['Проверьте дату начала или окончания периода.', 400],
     organization_period_invalid: ['Дата окончания не может быть раньше даты начала.', 400],
     organization_parent_period_mismatch: ['Период подразделения должен входить в период действия родительского подразделения.', 409],
@@ -69,11 +73,12 @@ function admin(context) {
   return true;
 }
 
-export function createOrganizationRouter({ database }) {
+export function createOrganizationRouter({ database, config }) {
   return async function routeOrganization(request, response, url) {
     const path = url.pathname;
     const method = request.method || 'GET';
     const relevant = path.startsWith('/api/organization')
+      || (path === '/api/people' && method === 'POST')
       || /^\/api\/people\/[^/]+\/(appointments|organization)$/u.test(path)
       || /^\/api\/appointments\/[^/]+$/u.test(path)
       || /^\/api\/science\/[^/]+\/authors\/[^/]+\/affiliation$/u.test(path);
@@ -84,6 +89,23 @@ export function createOrganizationRouter({ database }) {
     const actorPersonId = context.personId || null;
 
     try {
+      const profileMatch = path.match(/^\/api\/organization\/profiles\/([^/]+)$/u);
+      if (path === '/api/people' || path === '/api/organization/profiles' || profileMatch) {
+        admin(context);
+        const options = { actor: actorPersonId, accounts: context.enabled && config?.authMode !== 'pin' };
+        if (path === '/api/people') {
+          return sendJson(response, 201, registerEmployee(database, workspace, await readJson(request), options));
+        }
+        if (!profileMatch && method === 'GET') {
+          return sendJson(response, 200, listEmployeeProfiles(database, workspace, options.accounts));
+        }
+        if (profileMatch && method === 'PUT') {
+          return sendJson(response, 200, saveEmployeeProfile(
+            database, workspace, decodeURIComponent(profileMatch[1]), await readJson(request), options
+          ));
+        }
+        return false;
+      }
       if (path === '/api/organization') {
         if (method !== 'GET') return false;
         return sendJson(response, 200, organizationSnapshot(database, workspace, {

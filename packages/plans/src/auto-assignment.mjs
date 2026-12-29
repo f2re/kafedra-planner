@@ -1,5 +1,5 @@
 import { newId } from '../../core/src/ids.mjs';
-import { resolvePersonAppointment } from '../../organization/src/appointments.mjs';
+import { reportingManagerOn } from '../../organization/src/hierarchy.mjs';
 import { setPlanItemExecution } from './manual.mjs';
 
 function parseJson(value, fallback = {}) {
@@ -12,32 +12,13 @@ function asOfDate(item, now) {
 
 export function resolvePlanController(database, workspaceId, responsiblePersonId, item = {}, now = new Date().toISOString()) {
   if (!responsiblePersonId) return { personId: null, source: null };
-  const person = database.get(`
-    SELECT id, manager_id FROM people
-    WHERE workspace_id = ? AND id = ? AND status = 'active'
-  `, workspaceId, responsiblePersonId);
-  if (!person) return { personId: null, source: null };
-
-  let appointment = null;
   const validOn = asOfDate(item, now);
-  if (validOn) {
-    try {
-      appointment = resolvePersonAppointment(database, workspaceId, responsiblePersonId, validOn, { kind: 'primary' });
-    } catch {
-      appointment = null;
-    }
-  }
-  const candidateId = appointment?.manager_person_id || person.manager_id || null;
-  if (!candidateId) return { personId: null, source: null };
-  const manager = database.get(`
-    SELECT id FROM people
-    WHERE workspace_id = ? AND id = ? AND status = 'active'
-  `, workspaceId, candidateId);
+  const manager = reportingManagerOn(database, workspaceId, responsiblePersonId, validOn);
   if (!manager) return { personId: null, source: null };
   return {
     personId: manager.id,
-    source: appointment?.manager_person_id ? 'appointment' : 'legacy_manager',
-    appointmentId: appointment?.id || null,
+    source: manager.appointment_id ? 'appointment' : 'legacy_manager',
+    appointmentId: manager.appointment_id || null,
     validOn: validOn || null
   };
 }

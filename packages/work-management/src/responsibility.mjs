@@ -145,6 +145,7 @@ function ensureMissingExecutorReview(database, workspaceId, assignmentId, now) {
 export function updateAssignmentResponsibility(database, workspaceId, assignmentId, body, {
   actorPersonId = null,
   partial = false,
+  specialtyApproval = false,
   now = new Date().toISOString()
 } = {}) {
   const base = assignmentBase(database, workspaceId, assignmentId);
@@ -185,7 +186,7 @@ export function updateAssignmentResponsibility(database, workspaceId, assignment
         id, workspace_id, actor, action, subject_kind, subject_id, details_json, created_at
       ) VALUES (?, ?, ?, 'assignment.responsibility_changed', 'assignment', ?, ?, ?)
     `, newId('audit'), workspaceId, actorPersonId ? `person:${actorPersonId}` : 'operator',
-    assignmentId, JSON.stringify({ reason, before, after, actorPersonId }), now);
+    assignmentId, JSON.stringify({ reason, before, after, actorPersonId, ...(specialtyApproval ? { specialtyApproval } : {}) }), now);
   });
 
   return getAssignmentResponsibility(database, workspaceId, assignmentId);

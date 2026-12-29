@@ -111,6 +111,7 @@ function categoryLabel(value) {
 function statusLabel(value) {
   return {
     open: 'Открыта',
+    in_progress: 'В работе',
     completed: 'Выполнено',
     confirmed: 'Подтверждено',
     proposed: 'Предложено',
@@ -277,7 +278,8 @@ async function openCalendarInspector(itemId) {
   const item = await api(`/api/calendar/${encodeURIComponent(itemId)}`);
   uxState.inspected = { kind: 'calendar', item };
   const isTask = item.item_kind === 'task' || item.source_kind === 'decision';
-  const source = item.source_kind === 'manual'
+  const personal = item.source_kind === 'personal_event' || item.origin_kind === 'personal_task';
+  const source = personal ? (item.canEditPersonal ? 'Моя работа' : 'Личная запись сотрудника') : item.source_kind === 'manual'
     ? 'Создано вручную'
     : item.source_kind === 'decision'
       ? 'Срок из решения протокола'
@@ -296,16 +298,24 @@ async function openCalendarInspector(itemId) {
       <div><dt>Источник</dt><dd>${escapeHtml(source)}</dd></div>
     </dl>
     ${item.description ? `<section class="inspector-section"><h3>Комментарий</h3><p>${escapeHtml(item.description)}</p></section>` : ''}
-    ${item.source_kind !== 'manual' ? '<div class="source-note">Дата получена из документа. Изменение сохраняется в журнале и может быть отменено.</div>' : ''}
+    ${!personal && item.source_kind !== 'manual' ? '<div class="source-note">Дата получена из документа. Изменение сохраняется в журнале и может быть отменено.</div>' : ''}
   `, `
     ${item.source_document_id ? `<button type="button" class="secondary-button" data-inspector-document="${escapeHtml(item.source_document_id)}">Открыть документ</button>` : ''}
     ${isTask ? `<button type="button" class="secondary-button" data-inspector-complete="${escapeHtml(item.id)}">${item.status === 'completed' ? 'Вернуть в работу' : 'Завершить'}</button>` : ''}
-    <button type="button" class="primary-button" data-inspector-edit="${escapeHtml(item.id)}">Изменить</button>
+    ${!personal || item.canEditPersonal ? `<button type="button" class="primary-button" data-inspector-edit="${escapeHtml(item.id)}">Изменить</button>` : ''}
   `);
   window.kafedraSourceLinks?.renderCalendarInspectorProvenance?.(item);
 }
 
 function openEventEditor(item) {
+  if (item.source_kind === 'personal_event' || item.origin_kind === 'personal_task') {
+    closeInspector();
+    const task = item.origin_kind === 'personal_task';
+    window.dispatchEvent(new CustomEvent('kafedra:personal-edit', {
+      detail: { kind: task ? 'task' : 'event', id: task ? item.source_id : item.id, date: item.starts_at }
+    }));
+    return;
+  }
   $('#event-form').reset();
   $('#event-id').value = item.id;
   $('#event-title').value = item.title;
@@ -420,7 +430,12 @@ function preserveTime(oldValue, date) {
 async function moveCalendarItem(itemId, targetDate) {
   const item = await api(`/api/calendar/${encodeURIComponent(itemId)}`);
   if (String(item.starts_at).slice(0, 10) === targetDate) return;
-  if (item.source_kind !== 'manual') {
+  if (item.origin_kind === 'personal_task') {
+    showUndo('Измените срок задачи в разделе «Моя работа».', null);
+    return;
+  }
+  const personalEvent = item.source_kind === 'personal_event';
+  if (!personalEvent && item.source_kind !== 'manual') {
     const accepted = window.confirm('Дата получена из документа. Перенести её и сохранить изменение в журнале?');
     if (!accepted) return;
   }
@@ -429,6 +444,7 @@ async function moveCalendarItem(itemId, targetDate) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       startsAt: preserveTime(item.starts_at, targetDate),
+      ...(personalEvent ? { revision: item.revision, endsAt: item.ends_at && preserveTime(item.ends_at, targetDate) } : {}),
       action: 'reschedule'
     })
   });

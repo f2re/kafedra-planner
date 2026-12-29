@@ -1,3 +1,5 @@
+import { openWorkInspector } from './ux-base.js';
+
 const standaloneAssignmentState = {
   assignmentId: null,
   assignment: null,
@@ -36,9 +38,11 @@ function ensureStandaloneStyles() {
 
 function assignmentStatus(value) {
   return {
-    open: 'В работе',
+    open: 'К выполнению',
+    in_progress: 'В работе',
+    overdue: 'Просрочено',
     submitted: 'В работе · материал приложен',
-    rework: 'В работе',
+    rework: 'На доработке',
     returned: 'В работе',
     completed: 'Выполнено',
     cancelled: 'Отменено'
@@ -98,7 +102,7 @@ function evidenceHistory(assignment) {
 function planSource(assignment) {
   const evidence = assignment.evidence || {};
   return {
-    planId: evidence.planId || null,
+    planId: assignment.restrictedSource ? null : assignment.plan_id || evidence.planId || null,
     planItemId: evidence.planItemId || null
   };
 }
@@ -122,15 +126,17 @@ function renderStandaloneAssignment(assignment, documents, message = '') {
   if (!inspector || !body || !actions) return;
   const names = executorSummary(assignment);
   const source = planSource(assignment);
+  const personal = assignment.evidence?.provenance === 'manual' && assignment.evidence.createdBy === window.kafedraAuthContext?.user?.person?.id;
+  const label = source.planId || assignment.plan_item_id ? 'Задача из плана' : personal ? 'Своя задача' : 'Поручение';
   const latestProgress = assignment.updates?.find((item) => item.progress_percent !== null && item.progress_percent !== undefined)?.progress_percent
     ?? (assignment.status === 'completed' ? 100 : 0);
   const evidenceLocked = assignment.status === 'cancelled';
 
-  body.innerHTML = `<div id="standalone-assignment-inspector" class="standalone-assignment" data-assignment-id="${escapeStandalone(assignment.id)}">
+  openWorkInspector('Выполнение задачи', 'Поручения', `<div id="standalone-assignment-inspector" class="standalone-assignment" data-assignment-id="${escapeStandalone(assignment.id)}">
     <section class="inspector-section standalone-assignment-summary">
-      <div class="eyebrow">Задача из плана</div>
+      <div class="eyebrow">${label}</div>
       <h2>${escapeStandalone(assignment.title)}</h2>
-      <p>${escapeStandalone(assignment.instruction_text || assignment.title)}</p>
+      ${assignment.instruction_text && assignment.instruction_text !== assignment.title ? `<p>${escapeStandalone(assignment.instruction_text)}</p>` : ''}
       <dl class="standalone-facts">
         <div><dt>Состояние</dt><dd>${escapeStandalone(assignmentStatus(assignment.status))}</dd></div>
         <div><dt>Начало</dt><dd>${escapeStandalone(dateLabel(assignment.starts_at))}</dd></div>
@@ -171,9 +177,9 @@ function renderStandaloneAssignment(assignment, documents, message = '') {
         ${evidenceHistory(assignment)}
       </section>
     </article>
-  </div>`;
+  </div>`);
 
-  const sourceDocId = assignment.source_ref?.documentId || assignment.source_document_id;
+  const sourceDocId = !assignment.restrictedSource && (assignment.source_ref?.documentId || assignment.source_document_id);
   const actionButtons = [];
   if (sourceDocId) {
     actionButtons.push('<button type="button" class="secondary-button source-fragment-link-btn" data-standalone-open-fragment>Фрагмент в документе</button>');
@@ -201,20 +207,17 @@ function renderStandaloneAssignment(assignment, documents, message = '') {
       returnCallback: () => openStandaloneAssignment(assignment.id, '', { isCurrent: () => true })
     });
   }
-  inspector.classList.remove('hidden');
-  $sa('#sheet-backdrop')?.classList.remove('hidden');
 }
 
 async function findAssignment(assignmentId) {
-  const response = await standaloneApi('/api/assignments?limit=2000');
-  return (response.items || []).find((item) => item.id === assignmentId) || null;
+  return standaloneApi(`/api/assignments/${encodeURIComponent(assignmentId)}`);
 }
 
 async function openStandaloneAssignment(assignmentId, message = '', options = {}) {
   const sequence = ++standaloneAssignmentState.openSequence;
-  const assignment = await findAssignment(assignmentId);
+  const assignment = options.assignment?.id === assignmentId ? options.assignment : await findAssignment(assignmentId);
   if (sequence !== standaloneAssignmentState.openSequence || (options.isCurrent && !options.isCurrent())) return true;
-  if (!assignment || assignment.directive_id) return false;
+  if (!assignment || (assignment.directive_id && !assignment.restrictedSource)) return false;
   standaloneAssignmentState.assignmentId = assignmentId;
   standaloneAssignmentState.assignment = assignment;
   standaloneAssignmentState.documents = [];
@@ -307,9 +310,7 @@ async function saveStandaloneProgress(form, submitter) {
       ? 'completed'
       : action === 'reopen'
         ? 'open'
-        : currentStatus === 'completed'
-          ? 'completed'
-          : 'open';
+        : currentStatus;
     const requestedProgress = Number(data.get('progressPercent'));
     const progressPercent = status === 'completed'
       ? 100

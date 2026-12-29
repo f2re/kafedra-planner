@@ -62,7 +62,7 @@ function ensurePlanFactUi() {
         <input name="from" type="date" aria-label="Период с">
         <input name="to" type="date" aria-label="Период по">
         <select name="direction" aria-label="Направление"><option value="">Все направления</option><option value="science">Наука</option><option value="education">Образование</option><option value="organizational">Организация</option><option value="personnel">Кадры</option><option value="safety">Безопасность</option><option value="finance">Финансы</option><option value="digital">Цифровизация</option></select>
-        <select name="status" aria-label="Состояние"><option value="">Все состояния</option><option value="open">Открыто</option><option value="submitted">На проверке</option><option value="rework">Доработка</option><option value="completed">Выполнено</option></select>
+        <select name="status" aria-label="Состояние"><option value="">Все состояния</option><option value="open">Открыто</option><option value="in_progress">В работе</option><option value="submitted">На проверке</option><option value="rework">Доработка</option><option value="completed">Выполнено</option></select>
         <select name="periodKind" aria-label="Тип периода"><option value="">Все периоды</option><option value="semester">Семестр</option><option value="academic_year">Учебный год</option><option value="calendar_year">Календарный год</option><option value="quarter">Квартал</option></select>
         <input name="periodKey" aria-label="Код периода" placeholder="2026-1 или 2026/27">
       </form>
@@ -109,7 +109,7 @@ function riskLabel(item) {
 }
 
 function statusLabel(value) {
-  return ({ open: 'Открыто', submitted: 'На проверке', rework: 'Доработка', completed: 'Выполнено', cancelled: 'Отменено' })[value] || value || '';
+  return ({ open: 'Открыто', in_progress: 'В работе', submitted: 'На проверке', rework: 'Доработка', completed: 'Выполнено', cancelled: 'Отменено' })[value] || value || '';
 }
 
 function metricLine(metric) {

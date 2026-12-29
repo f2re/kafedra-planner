@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-UPLOAD-397>
     <IntentSummary>Issue #397 on ef72c83142bf865509090cddebc93297f7f23253. Limit the fix to the lifetime of the temporary upload stream.</IntentSummary>
     <BaselineAssertions>

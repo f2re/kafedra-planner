@@ -24,7 +24,12 @@ function transitionAssignment(db, ws, context, assignmentId, status) {
 // accepted by its domain and reflected in the same projection before commit.
 export function transitionCalendarProjection(db, ws, context, id, body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError('calendar_change_invalid', 'Проверьте данные записи.', 400);
-  if (!Object.hasOwn(body, 'status')) return null;
+  if (!Object.hasOwn(body, 'status')) {
+    if (db.get("SELECT 1 FROM calendar_items WHERE id = ? AND workspace_id = ? AND origin_kind = 'personal_task'", id, ws)) {
+      throw new AppError('personal_task_projection', 'Измените задачу на доске «Моя работа».', 409);
+    }
+    return null;
+  }
   return db.transaction(() => {
     const item = db.get('SELECT * FROM calendar_items WHERE workspace_id = ? AND id = ?', ws, id);
     if (!item || !['assignment', 'periodic_task', 'periodic_task_plan', 'plan_item'].includes(item.source_kind)) return null;
