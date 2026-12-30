@@ -42,6 +42,13 @@ function addRange(ranges,line) {
   if (previous && previous.lineEnd >= line-1) previous.lineEnd=Math.max(previous.lineEnd,line);
   else ranges.push({lineStart:line,lineEnd:line});
 }
+function decisionDates(text) {
+  const found = findRussianDates(text);
+  // A document reference alone is not a deadline. Keep mixed dates for review.
+  const reference = /(?:^|[^\p{L}\d])от[\s.:«„“"']*$/iu;
+  if (found.every(({ index }) => reference.test(text.slice(Math.max(0, index - 32), index)))) return [];
+  return [...new Set(found.map(date => date.value))];
+}
 export function recognizeAgenda(lines,match) {
   const agendaIndex=lines.findIndex((line) => match(line.text,['agenda']));
   const scan=agendaIndex >= 0 ? lines.slice(agendaIndex+1) : lines;
@@ -89,7 +96,7 @@ export function recognizeAgenda(lines,match) {
     if (!item.title) {item.title=`Вопрос ${item.itemNo}`;issue('question_title_missing',`Не найдено название вопроса ${item.itemNo}.`);}
     if (!item.bodyStarted) issue('question_body_missing',`Для вопроса ${item.itemNo} не найден ход обсуждения.`);
     else if (!decisionText) issue('question_decision_missing',`Для вопроса ${item.itemNo} не найдено решение.`);
-    const dates=[...new Set(findRussianDates(decisionText || '').map((date) => date.value))];
+    const dates=decisionDates(decisionText || '');
     if (dates.length > 1) issue('question_due_ambiguous',`В решении вопроса ${item.itemNo} несколько дат. Уточните срок.`);
     return {itemNo:item.itemNo,title:item.title.trim(),heardText:item.heardText.trim() || null,discussedText:item.discussedText.trim() || null,
       decisionText,responsibleRaw:decisionText?.match(/ответственн(?:ый|ая|ые|ого|ым|ыми)?\s*[:–—-]\s*([^\n]+)/iu)?.[1]?.trim().replace(/[;,]+$/u,'') || null,

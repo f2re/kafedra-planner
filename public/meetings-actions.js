@@ -93,6 +93,7 @@ export async function saveAgendaForm(form) {
   if (form.dataset.meetingId !== meetingsState.selectedMeetingId) throw new Error('Откройте нужное заседание заново.');
   if (itemId) {
     for (const name of Object.keys(data)) {
+      if (name === 'responsibleRaw' && data[name] === form.dataset.reviewedName) continue;
       if (data[name] === form.elements[name].defaultValue) delete data[name];
     }
     if (!Object.keys(data).length) return closeMeetingModal();

@@ -94,22 +94,22 @@ UI-5acf8b052d	public/supporting-documents-next.js:153:11	showSupportingModal	З�
 UI-f78d065be4	public/supporting-documents-next.js:154:11	showSupportingModal	Добавить	C01	запланировано
 UI-8f68b3af43	public/supporting-documents-next.js:336:11	supportButton	{dynamic}	C01	запланировано
 UI-912b449f7a	public/template-binding.js:92:5	ensureBindButton	Создать поле из выбранного фрагмента	C01	запланировано
-UI-976ed5dd76	public/upload-feedback-next.js:81:18	resultButton	динамическая подпись	C01	запланировано
+UI-733ef62c23	public/upload-feedback-next.js:90:18	resultButton	динамическая подпись	C01	запланировано
 UI-bd4efeed42	public/work-automation-next.js:36:27	enhancePeriodicForm	Создать периодическую задачу	C01	запланировано
-UI-2359b87603	public/work-next.js:27:56	ensureWorkUi	→ Поручения	C01	запланировано
-UI-02f04b841e	public/work-next.js:28:57	ensureWorkUi	→ Поручения	C01	запланировано
-UI-d7e9617221	public/work-next.js:57:45	ensureWorkUi	Создать задачу	C01	запланировано
-UI-9c9f55f915	public/work-next.js:96:80	renderWork / callback@96	{dynamic} {dynamic} {dynamic} {dynamic} {dynamic}	C01	запланировано
-UI-c614bc0afb	public/work-next.js:125:45	workStatus	Повторить	C01	запланировано
-UI-85ab167759	public/work-next.js:148:59	loadWorkPeople / callback@132	Повторить	C01	запланировано
-UI-e2893c949e	public/work-next.js:177:122	loadWorkDocuments	Повторить	C01	запланировано
-UI-8903d4ca0f	public/work-next.js:292:141	responsibilityEditor	Повторить	C01	запланировано
-UI-6145096d96	public/work-next.js:306:48	responsibilityEditor	Сохранить ответственность	C01	запланировано
-UI-69dc314b42	public/work-next.js:332:298	showDirective	Фрагмент в документе	C01	запланировано
-UI-27aa567dac	public/work-next.js:332:446	showDirective	Открыть оригинал	C01	запланировано
-UI-8abbc330c6	public/work-next.js:333:5	showDirective	К распоряжению	C01	запланировано
-UI-def54cdd5a	public/work-next.js:367:39	assignmentProgressPanel	{dynamic}	C01	запланировано
-UI-7e283581ad	public/work-next.js:399:40	assignmentHtml	Фрагмент в документе{dynamic}	C01	запланировано
-UI-b97ace3f36	public/work-next.js:401:875	assignmentHtml	Приложить отчёт	C01	запланировано
-UI-c6cb19ecd7	public/work-next.js:435:46	showPeriodicTask	Сохранить изменения	C01	запланировано
-UI-c80dcc876a	public/work-next.js:438:320	showPeriodicTask	Повторить	C01	запланировано
+UI-56953a3156	public/work-next.js:28:56	ensureWorkUi	→ Поручения	C01	запланировано
+UI-e7bbeb8f13	public/work-next.js:29:57	ensureWorkUi	→ Поручения	C01	запланировано
+UI-5be1900f42	public/work-next.js:58:45	ensureWorkUi	Создать задачу	C01	запланировано
+UI-754c467d17	public/work-next.js:97:80	renderWork / callback@97	{dynamic} {dynamic} {dynamic} {dynamic} {dynamic}	C01	запланировано
+UI-a1ade04f03	public/work-next.js:126:45	workStatus	Повторить	C01	запланировано
+UI-6e5e28d5c5	public/work-next.js:149:59	loadWorkPeople / callback@133	Повторить	C01	запланировано
+UI-e468e7ce25	public/work-next.js:178:122	loadWorkDocuments	Повторить	C01	запланировано
+UI-bbbdcd4e49	public/work-next.js:299:141	responsibilityEditor	Повторить	C01	запланировано
+UI-2a180f4dc7	public/work-next.js:313:48	responsibilityEditor	Сохранить ответственность	C01	запланировано
+UI-97979af0ea	public/work-next.js:339:298	showDirective	Фрагмент в документе	C01	запланировано
+UI-ec611e53d0	public/work-next.js:339:446	showDirective	Открыть оригинал	C01	запланировано
+UI-cd5c2bda86	public/work-next.js:340:5	showDirective	К распоряжению	C01	запланировано
+UI-3091861fb2	public/work-next.js:374:39	assignmentProgressPanel	{dynamic}	C01	запланировано
+UI-27148746a9	public/work-next.js:406:40	assignmentHtml	Фрагмент в документе{dynamic}	C01	запланировано
+UI-413d49a46b	public/work-next.js:408:875	assignmentHtml	Приложить отчёт	C01	запланировано
+UI-ee78a671d7	public/work-next.js:442:46	showPeriodicTask	Сохранить изменения	C01	запланировано
+UI-fb9f19d33a	public/work-next.js:445:320	showPeriodicTask	Повторить	C01	запланировано

@@ -31,3 +31,15 @@ test('посторонний документ не получает высоки
   });
   assert.ok(result.score < 0.28, `score=${result.score}`);
 });
+
+test('номер основания и фамилия совпадают целиком, число в дате не считается номером', () => {
+  const reasons = (text, documentNumber) => scoreReportCandidate({
+    document: { text }, assignment: { documentNumber, executors: [{ raw: 'Иванов' }] }
+  }).reasons.map(reason => reason.code);
+  for (const number of ['147-р', '47-рс', '47-р/2', '47-р.2', 'А-47-р']) {
+    assert.deepEqual(reasons('Отчёт № ' + number + ' Иванова', '47-р'), ['report_language']);
+  }
+  assert.deepEqual(reasons('Накладная от 4.05.2026. Поставка 4 тракторов.', '4'), []);
+  assert.ok(reasons('По распоряжению № 4.', '4').includes('directive_number'));
+  assert.deepEqual(reasons('№ 47 – р. ИВАНОВ', '47-р'), ['directive_number', 'executor']);
+});

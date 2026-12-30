@@ -343,6 +343,11 @@ export function listPlanFact(database, workspaceId, filters = {}, now = new Date
   const hierarchy = currentHierarchy(database, workspaceId);
   const assignmentClauses = ['a.workspace_id = ?', visibleAssignmentSql];
   const assignmentParams = [workspaceId];
+  // Keep closed work out of the reminder window before LIMIT and metric expansion.
+  if (filters.notificationThrough) {
+    assignmentClauses.push("a.status NOT IN ('cancelled','completed','submitted') AND (a.due_date <= ? OR a.status = 'rework')");
+    assignmentParams.push(filters.notificationThrough);
+  }
   if (filters.from) { assignmentClauses.push('a.due_date >= ?'); assignmentParams.push(filters.from); }
   if (filters.to) { assignmentClauses.push('a.due_date <= ?'); assignmentParams.push(filters.to); }
   if (filters.direction) { assignmentClauses.push('a.direction = ?'); assignmentParams.push(filters.direction); }
@@ -373,6 +378,10 @@ export function listPlanFact(database, workspaceId, filters = {}, now = new Date
 
   const periodicClauses = ['pt.workspace_id = ?'];
   const periodicParams = [workspaceId];
+  if (filters.notificationThrough) {
+    periodicClauses.push("pt.status NOT IN ('cancelled','completed','submitted') AND (pt.due_date <= ? OR pt.status = 'rework')");
+    periodicParams.push(filters.notificationThrough);
+  }
   if (filters.from) { periodicClauses.push('pt.due_date >= ?'); periodicParams.push(filters.from); }
   if (filters.to) { periodicClauses.push('pt.due_date <= ?'); periodicParams.push(filters.to); }
   if (filters.direction) { periodicClauses.push('pt.direction = ?'); periodicParams.push(filters.direction); }
@@ -390,7 +399,7 @@ export function listPlanFact(database, workspaceId, filters = {}, now = new Date
     ORDER BY pt.due_date, pt.title LIMIT 2000
   `, ...periodicParams).map((row) => periodicPlanFact(row, now instanceof Date ? now : new Date(now)));
 
-  const assignments = assignmentIds.map((id) => getAssignmentPlanFact(database, workspaceId, id, { ensure: true, now, hierarchy }));
+  const assignments = assignmentIds.map((id) => getAssignmentPlanFact(database, workspaceId, id, { ensure: !filters.notificationThrough, now, hierarchy }));
   const items = [...assignments, ...periodic]
     .filter(Boolean)
     .sort((a, b) => String(a.dueDate || '9999-12-31').localeCompare(String(b.dueDate || '9999-12-31')) || a.title.localeCompare(b.title, 'ru'));

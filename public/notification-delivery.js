@@ -43,7 +43,7 @@ function ensureDeliveryUi() {
 
         <section class="delivery-section">
           <h3>Когда сообщать</h3>
-          <label class="delivery-switch"><input type="checkbox" name="immediateEnabled"><span><strong>Сразу о существенном</strong><small>Сроки и риски сотруднику; руководителю — только проверка и риск срыва.</small></span></label>
+          <label class="delivery-switch"><input type="checkbox" name="immediateEnabled"><span><strong>Сразу о существенном</strong><small>Близкие сроки и просрочки объединяются в одно сообщение.</small></span></label>
           <div class="delivery-grid">
             <label class="delivery-switch"><input type="checkbox" name="dailyDigestEnabled"><span><strong>Ежедневная сводка</strong></span></label>
             <label class="delivery-field"><span>Время</span><input name="dailyDigestTime" type="time"></label>
@@ -55,7 +55,7 @@ function ensureDeliveryUi() {
 
         <section class="delivery-section">
           <h3>Тихие часы</h3>
-          <label class="delivery-switch"><input type="checkbox" name="quietHoursEnabled"><span><strong>Не беспокоить ночью</strong><small>Сообщение останется в очереди и будет отправлено после окончания тихих часов.</small></span></label>
+          <label class="delivery-switch"><input type="checkbox" name="quietHoursEnabled"><span><strong>Не беспокоить ночью</strong><small>Утром придут только актуальные напоминания.</small></span></label>
           <div class="delivery-grid"><label class="delivery-field"><span>С</span><input name="quietStart" type="time"></label><label class="delivery-field"><span>До</span><input name="quietEnd" type="time"></label></div>
           <label class="delivery-field"><span>Часовой пояс</span><input name="timezone" autocomplete="off" placeholder="Europe/Moscow"></label>
         </section>
@@ -124,7 +124,8 @@ function renderDiagnostics(data) {
   host.innerHTML = [
     ['В очереди', counts.created || 0], ['Отправлено', counts.sent || 0],
     ['Доставлено', counts.delivered || 0], ['Подтверждено', counts.confirmed || 0],
-    ['Ошибки', counts.error || 0], ['Профили', data.enabledProfiles || 0]
+    ['Ошибки', counts.error || 0], ['Профили', data.enabledProfiles || 0],
+    ...(counts.skipped ? [['Уже неактуально', counts.skipped]] : [])
   ].map(([label, count]) => `<div class="delivery-stat"><strong>${deliverySafe(count)}</strong><span>${deliverySafe(label)}</span></div>`).join('');
   failed.innerHTML = (data.failed || []).length
     ? `<p class="delivery-helper">Последние ошибки можно повторить вручную после устранения причины.</p>${data.failed.map((item) => `<div class="delivery-failed-row" data-delivery-id="${deliverySafe(item.id)}"><div><strong>${deliverySafe(item.title)} · ${deliverySafe(item.channel)}</strong><small>${deliverySafe(item.destination)} · попыток ${deliverySafe(item.attempt_count)} · ${deliverySafe(item.last_error || 'ошибка канала')}</small></div><button type="button" class="delivery-button danger" data-delivery-retry>Повторить</button></div>`).join('')}`

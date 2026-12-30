@@ -1,4 +1,5 @@
-import { hintAction, mountAgendaHint, reviewForItem } from './meetings-hints.js';
+import { meetingHeaderReview, reviewHintTarget, mountAgendaHint, reviewForItem } from './meetings-hints.js';
+import { mountDecisionHints } from './meetings-decision-hints.js';
 import { invalidatePlanMeetingLink } from './meetings-plan-links.js';
 import { agendaProposal, closeMeetingModal, meetingsState, $m, escMeeting, meetingApi, openMeetingModal, settingsReady, showMeetingNotice } from './meetings-state.js';
 
@@ -79,7 +80,7 @@ export function openCreateMeetingModal() {
 export function openEditMeetingModal() {
   const meeting = meetingsState.meeting;
   if (!meeting) return;
-  const reviews = (meeting.reviews || []).filter(review => !review.agendaHint);
+  const reviews = (meeting.reviews || []).filter(meetingHeaderReview);
   openMeetingModal(`
     <header class="meeting-modal-head"><div><span>Заседание</span><h3>${reviews.length ? 'Исправить реквизиты' : 'Дата и номер'}</h3></div><button type="button" class="icon-button" data-close-meeting-modal>×</button></header>
     <form id="meeting-edit-form" class="meeting-modal-body">
@@ -99,13 +100,13 @@ export function openAgendaModal(item = null) {
   const decision = item?.decision || item?.decisions?.[0] || null;
   const relatedReviews = (meetingsState.meeting?.reviews || []).filter(review =>
     item ? reviewForItem(review, item) : review.issue_code === 'agenda_missing');
-  const hints = relatedReviews.filter(review => hintAction(review) && review.agendaHint.agendaId === (item?.id || null));
+  const hints = relatedReviews.filter(review => review.agendaHint && reviewHintTarget(review)?.agendaId === (item?.id || null));
   const hintSlot = field => hints.some(review => review.agendaHint.field === field)
     ? `<div class="meeting-callout agenda-hint" data-agenda-hint="${field}" role="status"></div>` : '';
   openMeetingModal(`
-    <header class="meeting-modal-head"><div><span>Вопрос ${item ? `№${Number(item.item_no)}` : ''}</span><h3>${relatedReviews.length ? 'Исправить распознанные данные' : item ? 'Содержание вопроса' : 'Новый вопрос повестки'}</h3></div><button type="button" class="icon-button" data-close-meeting-modal>×</button></header>
+    <header class="meeting-modal-head"><div><span>Вопрос ${item ? `№${Number(item.item_no)}` : ''}</span><h3>${relatedReviews.length ? 'Проверить вопрос' : item ? 'Содержание вопроса' : 'Новый вопрос повестки'}</h3></div><button type="button" class="icon-button" aria-label="Закрыть" data-close-meeting-modal>×</button></header>
     <form id="agenda-item-form" data-agenda-id="${escMeeting(item?.id || '')}" class="meeting-modal-body">
-      ${relatedReviews.length ? `<div class="meeting-callout"><strong>Нужно проверить:</strong> ${relatedReviews.map((review) => escMeeting(review.title)).join(' · ')}</div>` : ''}
+      ${relatedReviews.length ? `<div class="meeting-callout">${relatedReviews.map((review) => escMeeting(review.title)).join(' · ')}</div>` : ''}
       ${item?.source_label ? `<div class="meeting-source-note">Источник: <strong>${escMeeting(item.source_label)}</strong></div>` : ''}
       ${fields.length ? `<details class="meeting-callout"><summary>Проект формулировок</summary>
         ${fields.map(([key, label]) => `<p><b>${label}</b> ${escMeeting(proposal[key])}</p>`).join('')}
@@ -119,8 +120,14 @@ export function openAgendaModal(item = null) {
       <label class="field"><span>Решили</span><textarea name="decisionText" rows="4" placeholder="Итоговое решение по этому вопросу">${escMeeting(item?.decision_text || decision?.text || '')}</textarea></label>
       ${hintSlot('decisionText')}
       <div class="meeting-form-two">
-        <label class="field"><span>Ответственный</span><input name="responsibleRaw" value="${escMeeting(decision?.responsible_raw || '')}" placeholder="Фамилия, подразделение или роль"></label>
-        <label class="field"><span>Срок</span><input name="dueDate" type="date" value="${escMeeting(decision?.due_date || '')}"></label>
+        <div class="meeting-decision-field">
+          <label class="field"><span>Ответственный</span><input name="responsibleRaw" value="${escMeeting(decision?.responsible_raw || '')}" placeholder="Фамилия, подразделение или роль"></label>
+          <div class="meeting-decision-hints" role="status" data-decision-hints="responsibleRaw"></div>
+        </div>
+        <div class="meeting-decision-field">
+          <label class="field"><span>Срок</span><input name="dueDate" type="date" value="${escMeeting(decision?.due_date || '')}"></label>
+          <div class="meeting-decision-hints" role="status" data-decision-hints="dueDate"></div>
+        </div>
       </div>
       <p class="meeting-helper" data-hint-note hidden>Проверьте формулировку. После сохранения она войдёт в протокол.</p>
       <p class="meeting-helper">Сохранение обновит карточку, календарь и поиск. Исходный документ и автоматическое извлечение останутся в истории.</p>
@@ -130,10 +137,14 @@ export function openAgendaModal(item = null) {
   const form = $m('#agenda-item-form');
   form.dataset.meetingId = meetingsState.meeting.id;
   form.dataset.updatedAt = item?.updated_at || meetingsState.meeting.updated_at || '';
+  const checkName = relatedReviews.some(review => reviewHintTarget(review)?.field === 'responsibleRaw');
+  mountDecisionHints(form, meetingsState.resources.users || [], checkName);
   for (const review of hints) mountAgendaHint(form, review);
   form.querySelector('[data-use-proposal]')?.addEventListener('click', () => {
     for (const [key] of fields) {
-      if (!form.elements[key].value.trim()) form.elements[key].value = proposal[key];
+      if (form.elements[key].value.trim()) continue;
+      form.elements[key].value = proposal[key];
+      form.elements[key].dispatchEvent(new Event('input', { bubbles: true }));
     }
     form.elements.decisionText.focus();
   });

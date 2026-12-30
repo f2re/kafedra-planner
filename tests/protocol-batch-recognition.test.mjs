@@ -292,3 +292,17 @@ test('Отклонённое предложение не подставляет�
   deleteAgendaItem(db, workspace.id, target.id, item.id);
   assert.ok(!(await find())?.agendaHint);
 }));
+
+test('Дата приказа не создаёт напоминание, ручной срок сохраняется после повтора', () => fixture(async ({ db, workspace, ingest, tools, reprocess }) => {
+  const record = await ingest('ПРОТОКОЛ заседания кафедры № 74 от 05.07.2026\nПовестка дня:\n1. О плане\nСлушали: Доклад.\nРешили: Исполнить приказ от 01.07.2026.');
+  const { meetingId } = await tools(record);
+  const question = () => getMeeting(db, workspace.id, meetingId).agenda[0];
+  const { id, decision } = question();
+  const calendar = () => db.all("SELECT starts_at FROM calendar_items WHERE source_kind='decision' AND source_id=?", decision.id);
+  assert.equal(decision.due_date, null);
+  assert.deepEqual(calendar(), []);
+  updateAgendaItem(db, workspace.id, meetingId, id, { dueDate: '2026-09-01' });
+  await reprocess(record);
+  assert.equal(question().decision.due_date, '2026-09-01');
+  assert.deepEqual(calendar().map(row => row.starts_at), ['2026-09-01']);
+}));

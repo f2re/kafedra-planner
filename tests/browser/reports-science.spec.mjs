@@ -1,7 +1,12 @@
 import { test, expect } from '@playwright/test';
 
+function view(page, name) {
+  const nav = page.viewportSize().width <= 720 ? '.mobile-tab' : '#navigation .nav-item';
+  return page.locator(`${nav}[data-view="${name}"]`).click();
+}
+
 async function upload(page, name, text) {
-  await page.locator('button[data-view="documents"]:visible').first().click();
+  await view(page, 'documents');
   await page.locator('#file-input').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') });
   await expect.poll(async () => {
     const response = await page.request.get('/api/documents?limit=500');
@@ -21,7 +26,7 @@ test('отчёт прилагается без смены статуса, зад
   await upload(page, 'otchet-71.txt', `ОТЧЁТ ПО РАСПОРЯЖЕНИЮ № 71-р\nСидоров Сергей Сергеевич\nАналитический отчёт по научной работе подготовлен. Поручение выполнено.`);
   await expect.poll(async () => (await (await page.request.get('/api/report-matches?status=suggested')).json()).items?.filter((item) => item.document_title.includes('otchet-71')).length || 0, { timeout: 30_000 }).toBeGreaterThan(0);
 
-  await page.locator('button[data-view="work"]:visible').first().click();
+  await view(page, 'work');
   const matchCard = page.locator('.report-match-card', { hasText: 'otchet-71' });
   await expect(matchCard).toBeVisible();
   await matchCard.getByRole('button', { name: 'Приложить' }).click();
@@ -49,7 +54,7 @@ test('отчёт прилагается без смены статуса, зад
 
   await upload(page, 'science-article.txt', `УДК 551.509\nСидоров С.С., Иванов И.И.\nЛокальные методы прогноза осадков\nАннотация. Рассмотрены методы радарного наукастинга.\nКлючевые слова: радар, прогноз.\nDOI: 10.1234/kafedra.2026.71\nЖурнал Метеорология, 2026\nПубликация входит в РИНЦ и перечень ВАК.`);
   await expect.poll(async () => (await (await page.request.get('/api/science?q=Локальные')).json()).items?.length || 0, { timeout: 30_000 }).toBeGreaterThan(0);
-  await page.locator('button[data-view="science"]:visible').first().click();
+  await view(page, 'science');
   await expect(page.locator('#science-results')).toContainText('Локальные методы прогноза осадков');
   await expect(page.locator('#science-results')).toContainText('10.1234/kafedra.2026.71');
 
@@ -137,4 +142,64 @@ test('отчёт прилагается без смены статуса, зад
   await documentSupportForm.locator('button[type="submit"]').click();
   expect((await documentSupportResponse).ok()).toBeTruthy();
   await expect(page.locator('#manual-plan-modal')).toContainText('ВХ-2026-71', { timeout: 15_000 });
+});
+
+test('подсказки отчёта открываются у источника и переживают ошибку привязки и запоздавший ответ', async ({ page }, testInfo) => {
+  const number = testInfo.project.name === 'mobile' ? '125-р' : '124-р';
+  const topic = number === '125-р' ? 'градиенту влажности' : 'плотности тумана';
+  const directive = await page.request.post('/api/documents', {
+    headers: { 'content-type': 'text/plain', 'x-file-name': encodeURIComponent('Распоряжение ' + number + '.txt') },
+    data: `РАСПОРЯЖЕНИЕ\nот 5 августа 2026 года № ${number}\nО наблюдениях\nРАСПОРЯЖАЮСЬ:\n1. Подготовить сводку по ${topic} до 25 августа 2026 года. Ответственный: Медведев Андрей Иванович.\n2. Проверить оборудование.`
+  });
+  expect(directive.ok()).toBeTruthy();
+  await expect.poll(async () => (await (await page.request.get('/api/assignments')).json()).items
+    .some(item => item.document_number === number && item.title.includes(topic))).toBeTruthy();
+  await page.goto('/');
+  const name = 'Сводка ' + number + '.txt';
+  await upload(page, name, `ОТЧЁТ ПО РАСПОРЯЖЕНИЮ № ${number}\nМедведев Андрей Иванович\nСводку по ${topic} передали. Поручение выполнено.`);
+  const fromFile = page.locator('#ux-inspector [data-report-document]');
+  await expect(fromFile).toBeVisible();
+  await expect(fromFile).toContainText('Основание № ' + number);
+  await expect(fromFile).toContainText('Поручение выполнено');
+  await expect(fromFile).not.toContainText('Совпадение ');
+  await expect(fromFile.locator('details')).toHaveCount(1);
+  await expect(fromFile.getByRole('button', { name: 'Приложить' })).toHaveCount(1);
+  await expect.poll(() => fromFile.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await fromFile.locator('summary').click();
+  await fromFile.locator('details article').filter({ hasText: 'Проверить оборудование.' }).locator('[data-match-action="reject"]').click();
+  await expect(fromFile.locator('[role="status"]')).toContainText('Предложение отклонено');
+  await page.locator('#ux-inspector-close').click();
+
+  await view(page, 'work');
+  const row = page.locator('#report-match-panel [data-report-match]').filter({ hasText: name.slice(0, -4) }).filter({ has: page.locator('.match-assignment', { hasText: topic }) });
+  await expect(row).toBeVisible();
+  await expect.poll(() => row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const id = await row.getAttribute('data-report-match');
+  const accept = row.getByRole('button', { name: 'Приложить' });
+  const path = '**/api/report-matches/' + id + '/accept';
+  await page.route(path, route => route.fulfill({ status: 503, json: { error: { message: 'Временная ошибка' } } }), { times: 1 });
+  await accept.click();
+  await expect(row.getByRole('alert')).toContainText('Временная ошибка');
+  await expect(accept).toBeEnabled();
+
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  await page.route('**/api/report-matches?*', async route => {
+    const response = await route.fetch();
+    started.resolve();
+    await resume.promise;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await page.evaluate(() => { window.oldRefresh = window.refreshReportMatches(); });
+  await started.promise;
+  try {
+    await accept.click();
+    await expect(row).toHaveCount(0);
+  } finally {
+    resume.resolve();
+  }
+  await page.evaluate(() => window.oldRefresh);
+  await expect(row).toHaveCount(0);
+  const matches = await (await page.request.get('/api/report-matches?status=accepted')).json();
+  expect(matches.items.find(item => item.id === id)?.assignment_status).toBe('open');
 });

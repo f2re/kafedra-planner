@@ -1,4 +1,5 @@
 import { openAgendaTransferModal } from './meetings-transfer.js';
+import { reviewHintTarget } from './meetings-hints.js';
 import { meetingsState, $m, ensureMeetingsUi, closeMeetingModal, showMeetingNotice } from './meetings-state.js';
 import { activateMeetingsView } from './meetings-view.js';
 import { openAgendaModal, openCreateMeetingModal, openEditMeetingModal, openSettingsModal, openSourceModal, openAiAgendaModal, renderSources } from './meetings-modals-flow.js';
@@ -104,7 +105,7 @@ document.addEventListener('click', (event) => {
     handleQuestionsReload().catch((error) => showMeetingNotice(error.message));
     return;
   }
-  const card = event.target.closest('[data-meeting-id]');
+  const card = event.target.closest('.meeting-card[data-meeting-id]');
   if (card) return loadMeeting(card.dataset.meetingId).catch((error) => showMeetingNotice(error.message));
   const hint = event.target.closest('[data-review-hint]');
   if (hint) return openReviewHint(hint.dataset.reviewHint);
@@ -256,7 +257,7 @@ if (planDetail) {
 ensureMeetingsUi();
 function openReviewHint(reviewId) {
   const meeting = meetingsState.meeting;
-  const target = meeting?.reviews?.find(review => review.id === reviewId)?.agendaHint;
+  const target = reviewHintTarget(meeting?.reviews?.find(review => review.id === reviewId));
   const item = meeting?.agenda?.find(entry => entry.id === target?.agendaId);
   if (!target || target.meetingId !== meeting?.id || (target.agendaId && !item)) {
     return showMeetingNotice('Вопрос изменился. Проверьте повестку.');
