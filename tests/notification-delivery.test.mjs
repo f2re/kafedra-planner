@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import { Database } from '../packages/storage/src/database.mjs';
 import { ensureDefaultWorkspace } from '../packages/storage/src/bootstrap.mjs';
 import { createAuthAccount } from '../packages/auth/src/service.mjs';
-import { completeJob } from '../packages/storage/src/jobs.mjs';
+import { acquireJob, completeJob, failJob } from '../packages/storage/src/jobs.mjs';
 import { listPersonalNotifications, setPersonalNotificationState } from '../packages/plan-fact/src/notifications.mjs';
 import {
   getDeliveryDiagnostics,
@@ -296,6 +296,47 @@ test('Вместо серии писем отправляется одна св�
     setPersonalNotificationState(db, ws, 'delivery-owner', key, 'read');
   }
   assert.equal(status(), 'confirmed');
+});
+
+test('Повтор после сбоя попадает в тихие часы и переносится без расхода попытки или второго письма', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-08-07T18:59:50Z') });
+  const { dir, database: db, workspace: { id: ws } } = await fixture();
+  t.after(async () => { db.close(); await rm(dir, { recursive: true, force: true }); });
+  saveDeliveryProfile(db, ws, 'delivery-owner', {
+    smtpEnabled: true, emailAddress: 'owner@example.test', timezone: 'Europe/Moscow',
+    quietHoursEnabled: true, quietStart: '22:00', quietEnd: '07:00'
+  }, baseConfig);
+  assert.equal(materializeNotificationDeliveries(db, baseConfig).created, 1);
+  const take = () => acquireJob(db, 'test-worker', 60);
+  const first = take();
+  const error = new Error('temporary_smtp_error');
+  await assert.rejects(processNotificationDeliveryJob(db, first, null, baseConfig, {
+    smtp: async () => { throw error; }
+  }), /temporary_smtp_error/);
+  failJob(db, first, error);
+  t.mock.timers.tick(15_000);
+  const retry = take();
+  const sent = [];
+  const dispatch = job => processNotificationDeliveryJob(db, job, null, baseConfig, {
+    smtp: async message => { sent.push(message); return { accepted: true }; }
+  });
+  const deferred = await dispatch(retry);
+  assert.equal(sent.length, 0);
+  assert.equal(deferred.attempt_count, 1);
+  assert.equal(deferred.available_at, '2026-08-08T04:00:05.000Z');
+  await dispatch(retry);
+  completeJob(db, retry.id);
+  assert.equal(take(), null);
+  assert.equal(materializeNotificationDeliveries(db, baseConfig).created, 0);
+  t.mock.timers.tick(9 * 3600000);
+  const morning = take();
+  assert.equal(morning.max_attempts, first.max_attempts - 1);
+  const delivered = await dispatch(morning);
+  completeJob(db, morning.id);
+  assert.equal(delivered.id, deferred.id);
+  assert.equal(delivered.attempt_count, 2);
+  assert.equal(sent.length, 1);
+  assert.equal(take(), null);
 });
 
 test('После тихих часов закрытая задача не уходит ни отдельным письмом, ни в сводке', async t => {

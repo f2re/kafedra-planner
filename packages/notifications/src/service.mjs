@@ -350,10 +350,12 @@ function currentMessage(database, delivery, config, now) {
   });
   const eligible = eligibleNotifications(personal?.items || [], profile.personId);
   if (!eligible.length) return null;
-  if (!immediate) return { title: delivery.title, body: digestText(eligible) };
-  const keys = new Set(memberKeys(delivery.notification_key));
-  const remaining = eligible.filter(item => keys.has(item.key));
-  return remaining.length ? envelope(remaining) : null;
+  const keys = immediate ? new Set(memberKeys(delivery.notification_key)) : null;
+  const remaining = keys ? eligible.filter(item => keys.has(item.key)) : eligible;
+  if (!remaining.length) return null;
+  const availableAt = nextAllowedAt(new Date(now), profile);
+  if (availableAt > now) return { deferUntil: availableAt };
+  return immediate ? envelope(remaining) : { title: delivery.title, body: digestText(remaining) };
 }
 
 export async function processNotificationDeliveryJob(database, job, logger, config, adapters = {}) {
@@ -361,6 +363,8 @@ export async function processNotificationDeliveryJob(database, job, logger, conf
   const delivery = database.get('SELECT * FROM notification_deliveries WHERE id = ?', payload.deliveryId);
   if (!delivery) throw new Error('notification_delivery_not_found');
   if (['sent', 'delivered', 'confirmed'].includes(delivery.status)) return delivery;
+  // A previous worker may have rescheduled this delivery before releasing its job.
+  if (job.idempotency_key && job.idempotency_key !== `notification-delivery:${delivery.id}:r${delivery.retry_sequence}`) return delivery;
   const now = new Date().toISOString();
   try {
     const message = currentMessage(database, delivery, config, now);
@@ -369,6 +373,11 @@ export async function processNotificationDeliveryJob(database, job, logger, conf
         channel: delivery.channel, reason: 'no_longer_relevant'
       }, now);
       return { ...delivery, status: 'skipped' };
+    }
+    if (message.deferUntil) {
+      // Claiming a job increments attempts. Waiting for quiet hours is not a send.
+      const remaining = Math.max(1, job.max_attempts - Math.max(0, job.attempts - 1));
+      return database.transaction(() => scheduleNextDelivery(database, delivery, now, message.deferUntil, remaining));
     }
     database.run(`UPDATE notification_deliveries SET attempt_count = attempt_count + 1,
       title = ?, body = ?, updated_at = ? WHERE id = ?`, message.title, message.body, now, delivery.id);
@@ -443,6 +452,23 @@ function hasPendingDeliveryJob(database, deliveryId) {
   `, deliveryId));
 }
 
+function scheduleNextDelivery(database, delivery, now, availableAt = now, maxAttempts = 5) {
+  const sequence = delivery.retry_sequence + 1;
+  const deferred = availableAt > now;
+  database.run(`
+    UPDATE notification_deliveries SET status = 'created', retry_sequence = ?,
+      last_error = ?, available_at = ?, updated_at = ? WHERE id = ?
+  `, sequence, deferred ? delivery.last_error : null, availableAt, now, delivery.id);
+  enqueueJob(database, {
+    kind: 'deliver_notification', payload: { deliveryId: delivery.id }, priority: DELIVERY_JOB_PRIORITY,
+    maxAttempts, availableAt, idempotencyKey: `notification-delivery:${delivery.id}:r${sequence}`
+  });
+  const updated = database.get('SELECT * FROM notification_deliveries WHERE id = ?', delivery.id);
+  audit(database, delivery.workspace_id, deferred ? 'notification.delivery_deferred' : 'notification.delivery_retried',
+    updated, { sequence, availableAt }, now);
+  return updated;
+}
+
 export function retryNotificationDelivery(database, workspaceId, deliveryId, now = new Date().toISOString()) {
   return database.transaction(() => {
     const delivery = database.get(`SELECT * FROM notification_deliveries WHERE workspace_id = ? AND id = ?`, workspaceId, deliveryId);
@@ -450,19 +476,7 @@ export function retryNotificationDelivery(database, workspaceId, deliveryId, now
     if (delivery.status !== 'error' || hasPendingDeliveryJob(database, delivery.id)) {
       throw new Error('notification_delivery_not_retryable');
     }
-    const sequence = Number(delivery.retry_sequence || 0) + 1;
-    database.run(`
-      UPDATE notification_deliveries SET status = 'created', retry_sequence = ?, last_error = NULL,
-        available_at = ?, updated_at = ? WHERE id = ?
-    `, sequence, now, now, delivery.id);
-    enqueueJob(database, {
-      kind: 'deliver_notification', payload: { deliveryId: delivery.id }, priority: DELIVERY_JOB_PRIORITY,
-      maxAttempts: 5, availableAt: now,
-      idempotencyKey: `notification-delivery:${delivery.id}:r${sequence}`
-    });
-    const updated = database.get('SELECT * FROM notification_deliveries WHERE id = ?', delivery.id);
-    audit(database, workspaceId, 'notification.delivery_retried', updated, { sequence }, now);
-    return updated;
+    return scheduleNextDelivery(database, delivery, now);
   });
 }
 
