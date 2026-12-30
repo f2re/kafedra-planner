@@ -1,11 +1,9 @@
 id	source	context	label	acceptance	status
-UI-9c0654484a	public/reports-science-next.js:15:58	ensureReportsScienceUi	⌁ Наука	C01	запланировано
-UI-b3a3d837dc	public/reports-science-next.js:16:59	ensureReportsScienceUi	⌁ Наука	C01	запланировано
-UI-64758ec6b5	public/reports-science-next.js:66:75	renderScience / callback@66	{dynamic} {dynamic} {dynamic} {dynamic} {dynamic}	C01	запланировано
-UI-40c0b38760	public/reports-science-next.js:95:5	showScience	Подтверждение публикации	C01	запланировано
-UI-880600a032	public/reports-science-next.js:96:34	showScience	Открыть исходный документ	C01	запланировано
-UI-7d8ff8d52c	public/reports-science-next.js:116:39	renderReportMatches / callback@114	Приложить	C01	запланировано
-UI-c0d9b3427f	public/reports-science-next.js:116:129	renderReportMatches / callback@114	Не относится	C01	запланировано
+UI-878190dfca	public/reports-science-next.js:17:58	ensureReportsScienceUi	⌁ Наука	C01	запланировано
+UI-00725d6419	public/reports-science-next.js:18:59	ensureReportsScienceUi	⌁ Наука	C01	запланировано
+UI-78a8483bb5	public/reports-science-next.js:60:75	renderScience / callback@60	{dynamic} {dynamic} {dynamic} {dynamic} {dynamic}	C01	запланировано
+UI-085600bc92	public/reports-science-next.js:89:5	showScience	Подтверждение публикации	C01	запланировано
+UI-29016f0807	public/reports-science-next.js:90:34	showScience	Открыть исходный документ	C01	запланировано
 UI-b9ed12949f	public/science-import-next.js:43:20	ensureImportUi	Импортировать список	C01	запланировано
 UI-2b0e6df705	public/science-import-next.js:81:141	uploadForm	×	C01	запланировано
 UI-11f5dcbd86	public/science-import-next.js:87:43	uploadForm	Отмена	C01	запланировано

@@ -1,5 +1,6 @@
 import { setWizardStep, clearTemplateFields, runCalendarLoad } from './app.js';
 import { rememberPanel, releasePanel } from './workspace-dialogs.js';
+import { openReportSuggestions, showDocumentSuggestions } from './report-match-refresh.js';
 import { renderPreview } from './preview-next.js';
 import { loadDocumentStructure } from './structure-next.js';
 import { watchDocumentAnalysis } from './document-analysis.js';
@@ -352,10 +353,10 @@ function formatBytes(value) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
 }
 
-async function openDocumentInspector(documentId, target = null) {
+async function openDocumentInspector(documentId, target = null, suggestions = null) {
   const request = ++uxState.documentRequest;
   const document = await api(`/api/documents/${encodeURIComponent(documentId)}`);
-  if (request !== uxState.documentRequest) return;
+  if (request !== uxState.documentRequest || (suggestions && !suggestions.canNavigate())) return;
   uxState.inspected = { kind: 'document', document, target };
   const extractions = (document.templateExtractions || []).map((extraction) => `
     <section class="inspector-section extraction-card">
@@ -398,6 +399,7 @@ async function openDocumentInspector(documentId, target = null) {
     ${document.lifecycle_status === 'active' && ['processed', 'needs_review'].includes(document.processing_status) ? `<button type="button" class="primary-button" data-inspector-template="${escapeHtml(document.id)}">Создать шаблон</button>` : ''}
   `);
   renderPreview(document, target);
+  showDocumentSuggestions($('#document-native-preview'), document, suggestions?.items);
   loadDocumentStructure(document.id, target).catch(error => {
     if (uxState.inspected?.document?.id === document.id) showUndo(error.message, null);
   });
@@ -802,6 +804,7 @@ document.addEventListener('drop', (event) => {
 });
 
 window.kafedraOpenCalendarItem = openCalendarInspector;
+window.kafedraOpenReportSuggestions = (id, canNavigate) => openReportSuggestions(id, canNavigate, openDocumentInspector);
 window.kafedraOpenDocument = openDocumentInspector;
 window.kafedraOpenDocumentWithTarget = openDocumentInspector;
 

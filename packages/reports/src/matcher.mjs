@@ -17,9 +17,8 @@ export function significantTokens(value) {
     .filter((token) => token.length >= 3 && !stopWords.has(token)))];
 }
 
-function overlap(left, right) {
+function overlap(left, b) {
   const a = significantTokens(left);
-  const b = new Set(significantTokens(right));
   if (!a.length || !b.size) return 0;
   const matches = a.filter((token) => b.has(token)).length;
   return matches / Math.max(3, Math.min(a.length, b.size));
@@ -33,16 +32,38 @@ function dateDistanceDays(left, right) {
   return Math.abs(a.getTime() - b.getTime()) / 86_400_000;
 }
 
-export function scoreReportCandidate({ document, assignment }) {
-  const text = String(document?.text || '');
-  const title = String(document?.title || '');
-  const haystack = `${title}\n${text}`;
+function normalizeNumbers(value) {
+  return String(value).toLowerCase().replace(/[‐‑‒–—]/gu, '-').replace(/[ \t]+/gu, ' ').replace(/ ?([/-]) ?/gu, '$1');
+}
+
+function directiveNumbers(text) {
+  const numbers = new Set();
+  // Bare counts and date components need an explicit reference marker.
+  const pattern = /(?:(?:№|(?<![\p{L}\d])(?:No\.?|N|номер|приказ[ау]?|распоряжени[еюя]))\s*)?([\p{L}\d]+(?:[./_-][\p{L}\d]+)*)/giu;
+  for (const [raw, id] of normalizeNumbers(text).matchAll(pattern)) {
+    if (raw !== id || (/\d/u.test(id) && !/^\d+$/u.test(id))) numbers.add(id);
+  }
+  return numbers;
+}
+
+export function prepareReport(document) {
+  const haystack = `${document?.title || ''}\n${document?.text || ''}`;
+  return {
+    normalized: ` ${normalizeSearchText(haystack)} `,
+    tokens: new Set(significantTokens(haystack)),
+    numbers: directiveNumbers(haystack),
+    reportLanguage: /(?<!\p{L})(?:отч[её]т|справка|акт(?!\p{L})|выполнен|исполнен|результат)/iu.test(haystack),
+    date: document?.date
+  };
+}
+
+export function scoreReportCandidate({ document, assignment, report = prepareReport(document) }) {
   let score = 0;
   const reasons = [];
 
   const semanticOverlap = overlap(
     `${assignment?.title || ''} ${assignment?.instructionText || ''} ${assignment?.expectedResult || ''}`,
-    haystack
+    report.tokens
   );
   if (semanticOverlap > 0) {
     const contribution = Math.min(0.42, semanticOverlap * 0.52);
@@ -50,8 +71,8 @@ export function scoreReportCandidate({ document, assignment }) {
     reasons.push({ code: 'text_overlap', value: Number(semanticOverlap.toFixed(3)), contribution });
   }
 
-  const directiveNumber = normalizeSearchText(assignment?.documentNumber || '');
-  if (directiveNumber && normalizeSearchText(haystack).includes(directiveNumber)) {
+  const id = normalizeNumbers(assignment?.documentNumber || '').trim().replace(/^№\s*/u, '').replace(/\.$/u, '');
+  if (id && report.numbers.has(id)) {
     score += 0.22;
     reasons.push({ code: 'directive_number', value: assignment.documentNumber, contribution: 0.22 });
   }
@@ -59,26 +80,26 @@ export function scoreReportCandidate({ document, assignment }) {
   const executors = Array.isArray(assignment?.executors) ? assignment.executors : [];
   const matchedExecutors = executors
     .map((item) => item.displayName || item.raw || item.executor_raw)
-    .filter((name) => name && normalizeSearchText(haystack).includes(normalizeSearchText(name)));
+    .filter(name => name && report.normalized.includes(` ${normalizeSearchText(name)} `));
   if (matchedExecutors.length) {
     const contribution = Math.min(0.24, 0.16 + 0.04 * (matchedExecutors.length - 1));
     score += contribution;
     reasons.push({ code: 'executor', value: matchedExecutors, contribution });
   }
 
-  const distance = dateDistanceDays(document?.date, assignment?.dueDate);
+  const distance = dateDistanceDays(report.date, assignment?.dueDate);
   if (distance !== null && distance <= 120) {
     const contribution = distance <= 14 ? 0.12 : distance <= 45 ? 0.08 : 0.04;
     score += contribution;
     reasons.push({ code: 'date_proximity', value: Math.round(distance), contribution });
   }
 
-  if (/(?:отчет|отчёт|справка|акт|выполнен|исполнен|результат)/iu.test(haystack)) {
+  if (report.reportLanguage) {
     score += 0.06;
     reasons.push({ code: 'report_language', contribution: 0.06 });
   }
 
-  if (assignment?.direction && normalizeSearchText(haystack).includes(normalizeSearchText(assignment.direction))) {
+  if (assignment?.direction && report.normalized.includes(` ${normalizeSearchText(assignment.direction)} `)) {
     score += 0.03;
     reasons.push({ code: 'direction', value: assignment.direction, contribution: 0.03 });
   }

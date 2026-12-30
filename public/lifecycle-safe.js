@@ -482,12 +482,14 @@ window.addEventListener('change', event => {
     lifecycleState.planMode = 'active';
     renderControls();
   }
-  if (event.target.id === 'file-input' && event.target.files?.length) {
-    lifecycleState.documentMode = 'active';
-    lifecycleState.documentQuery = '';
-    renderControls();
-  }
 }, true);
+
+function beginDocumentUpload() {
+  clearTimeout(lifecycleState.searchTimer);
+  lifecycleState.documentMode = 'active';
+  lifecycleState.documentQuery = '';
+  renderControls();
+}
 
 window.addEventListener('kafedra:plan-open', () => {
   lifecycleState.planMode = 'active';
@@ -500,6 +502,6 @@ window.addEventListener('kafedra:view-changed', () => {
 });
 
 window.kafedraLifecycle = {
-  documentListUrl, documentTypeLabel, documentBadge, documentInfo, emptyDocuments, controls, planControls
+  beginDocumentUpload, documentListUrl, documentTypeLabel, documentBadge, documentInfo, emptyDocuments, controls, planControls
 };
 ensureUi();

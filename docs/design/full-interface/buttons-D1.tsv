@@ -1,30 +1,31 @@
 id	source	context	label	acceptance	status
-UI-585fbb079b	public/action-center.js:100:9	ensureUi	Закрыть	C01	запланировано
-UI-f4b86b0f0f	public/action-center.js:124:11	actionButton	{dynamic} {dynamic} ›	C01	запланировано
-UI-e9f23f0ba0	public/action-center.js:340:19	triggerManualPlanCreate	динамическая подпись	C01	запланировано
-UI-92de32a61e	public/app.js:197:11	calendarEventHtml	{dynamic}	C01	запланировано
-UI-8da43b4513	public/app.js:247:79	renderMonth	Создать на _____________________________	C01	запланировано
-UI-2d0ee781ee	public/app.js:249:30	renderMonth	Все записи за _____________________________	C01	запланировано
-UI-6423612ee9	public/app.js:267:50	renderWeek / callback@267	{dynamic} {dynamic} · {dynamic}	C01	запланировано
-UI-713b80fb28	public/app.js:268:9	renderWeek	+ Добавить	C01	запланировано
-UI-244368e71b	public/app.js:278:5	taskGroup / callback@277	_________________________________________________________________________________	C01	запланировано
-UI-c5c5d99b7a	public/app.js:279:5	taskGroup / callback@277	{dynamic} {dynamic}	C01	запланировано
-UI-7085f74d29	public/app.js:431:11	renderDocuments / callback@428	{dynamic}	C01	запланировано
-UI-09d51391ed	public/app.js:442:26	renderDocuments / callback@428	Создать шаблон	C01	запланировано
-UI-e8f66cf218	public/app.js:601:264	renderTemplateFields / callback@601	Удалить поле	C02	запланировано
-UI-79b1a4d9c6	public/app.js:792:11	loadReview / callback@781	Открыть пункт	C01	запланировано
-UI-6623a6d5b6	public/app.js:793:11	loadReview / callback@781	Разобрать пункты с ИИ	C01	запланировано
-UI-e39276aa3b	public/app.js:806:11	loadReview / callback@781	{dynamic}	C01	запланировано
-UI-a0e5149f1c	public/app.js:807:11	loadReview / callback@781	Закрыть без изменений	C01	запланировано
-UI-5f20f3a8c3	public/app.js:821:45	loadReview / callback@781	Проверить текст	C01	запланировано
-UI-f1ba58a757	public/app.js:822:34	loadReview / callback@781	Открыть распоряжение	C01	запланировано
-UI-d3768f45a4	public/app.js:823:11	loadReview / callback@781	Проверено	C01	запланировано
-UI-73aff3319b	public/app.js:846:11	loadReview / callback@781	✨ Подобрать через ИИ	C01	запланировано
-UI-dfd3dc8a60	public/app.js:853:31	loadReview / callback@781	Применить	C01	запланировано
-UI-f2c4c9707c	public/app.js:854:30	loadReview / callback@781	Открыть заседание	C01	запланировано
-UI-4d611f81a3	public/app.js:855:9	loadReview / callback@781	Закрыть без изменений	C01	запланировано
-UI-e5988b1709	public/app.js:887:406	renderNotifications / callback@887	Прочитано	C01	запланировано
-UI-8b2c625e3b	public/app.js:887:548	renderNotifications / callback@887	Скрыть	C01	запланировано
+UI-99efaade5e	public/action-center.js:101:9	ensureUi	Закрыть	C01	запланировано
+UI-3eb0a759de	public/action-center.js:125:11	actionButton	{dynamic} {dynamic} ›	C01	запланировано
+UI-1c9f50f9bd	public/action-center.js:341:19	triggerManualPlanCreate	динамическая подпись	C01	запланировано
+UI-9bdda9859a	public/app.js:196:11	calendarEventHtml	{dynamic}	C01	запланировано
+UI-533684a3de	public/app.js:246:79	renderMonth	Создать на _____________________________	C01	запланировано
+UI-828090ce22	public/app.js:248:30	renderMonth	Все записи за _____________________________	C01	запланировано
+UI-467453b5bf	public/app.js:266:50	renderWeek / callback@266	{dynamic} {dynamic} · {dynamic}	C01	запланировано
+UI-2ce7d51cda	public/app.js:267:9	renderWeek	+ Добавить	C01	запланировано
+UI-476407dae2	public/app.js:277:5	taskGroup / callback@276	_________________________________________________________________________________	C01	запланировано
+UI-f1c95ce41c	public/app.js:278:5	taskGroup / callback@276	{dynamic} {dynamic}	C01	запланировано
+UI-622236e4ad	public/app.js:430:11	renderDocuments / callback@427	{dynamic}	C01	запланировано
+UI-51db5655d9	public/app.js:441:26	renderDocuments / callback@427	Создать шаблон	C01	запланировано
+UI-0eb42c3be9	public/app.js:600:264	renderTemplateFields / callback@600	Удалить поле	C02	запланировано
+UI-6db41ad235	public/app.js:791:11	loadReview / callback@780	Открыть пункт	C01	запланировано
+UI-a9e0af5573	public/app.js:792:11	loadReview / callback@780	Разобрать пункты с ИИ	C01	запланировано
+UI-5ba203d7a8	public/app.js:805:11	loadReview / callback@780	{dynamic}	C01	запланировано
+UI-88659d9883	public/app.js:806:11	loadReview / callback@780	Закрыть без изменений	C01	запланировано
+UI-2c99004f82	public/app.js:820:45	loadReview / callback@780	Проверить текст	C01	запланировано
+UI-178cce1f55	public/app.js:821:34	loadReview / callback@780	Открыть распоряжение	C01	запланировано
+UI-bec2ac45f5	public/app.js:822:11	loadReview / callback@780	Проверено	C01	запланировано
+UI-6688025c0c	public/app.js:845:11	loadReview / callback@780	✨ Подобрать через ИИ	C01	запланировано
+UI-5437fd6976	public/app.js:852:31	loadReview / callback@780	Применить	C01	запланировано
+UI-1436464f78	public/app.js:853:30	loadReview / callback@780	Открыть заседание	C01	запланировано
+UI-25cdc46d01	public/app.js:854:9	loadReview / callback@780	Закрыть без изменений	C01	запланировано
+UI-b6abd5d38b	public/app.js:898:26	showNotifications / callback@895	Открыть задачу	C01	запланировано
+UI-971ed71d0c	public/app.js:905:29	showNotifications / callback@895	Прочитано	C01	запланировано
+UI-18fb10383d	public/app.js:906:9	showNotifications / callback@895	Скрыть	C01	запланировано
 UI-ebf21f8795	public/assistant-chat.js:6:7	createAssistantChat	Новый чат	C01	запланировано
 UI-5ad664bb40	public/assistant-chat.js:16:9	createAssistantChat	Остановить	C01	запланировано
 UI-b00ec184dd	public/assistant-chat.js:17:9	createAssistantChat	Отправить	C01	запланировано
@@ -213,8 +214,11 @@ UI-5e45b5624c	public/project-memory.js:576:28	renderEntries	Вернуть ав�
 UI-b38918d703	public/project-memory.js:585:30	renderEntries	Подтвердить удаление	C01	запланировано
 UI-bd1182121e	public/project-memory.js:591:32	renderEntries	Отмена	C01	запланировано
 UI-9c076f2930	public/project-memory.js:601:26	renderEntries	Удалить	C01	запланировано
-UI-ccb7695746	public/report-match-refresh.js:23:41	refreshReportMatchesOnOpen / callback@21	Приложить	C01	запланировано
-UI-efe10124bc	public/report-match-refresh.js:23:131	refreshReportMatchesOnOpen / callback@21	Не относится	C01	запланировано
+UI-2bbb36cdda	public/report-match-refresh.js:26:28	card	{dynamic}	C01	запланировано
+UI-b1f2dbfb68	public/report-match-refresh.js:27:7	card	{dynamic}	C01	запланировано
+UI-e7d2259d7d	public/report-match-refresh.js:31:7	card	Приложить	C01	запланировано
+UI-14d12d4083	public/report-match-refresh.js:32:7	card	Не относится	C01	запланировано
+UI-17d592b2bf	public/report-match-refresh.js:118:88	refresh	Повторить	C01	запланировано
 UI-cb3d1a4502	public/search-assistant.js:43:13	ensureUi	Повторить подбор	C01	запланировано
 UI-e636640122	public/search-assistant.js:103:24	display	динамическая подпись	C01	запланировано
 UI-f2804f868c	public/search-assistant.js:118:22	display	динамическая подпись	C01	запланировано
@@ -237,21 +241,21 @@ UI-5cb239c0b5	public/source-fragment-viewer.js:516:10	openFullDocument	← На�
 UI-9318c0381f	public/source-fragment-viewer.js:537:33	openFullDocument	← Назад	C01	запланировано
 UI-c5db131b76	public/source-fragment-viewer.js:565:7	renderInlineProvenance	Показать задачу в документе	C01	запланировано
 UI-0390e6413d	public/source-fragment-viewer.js:566:7	renderInlineProvenance	Весь документ	C01	запланировано
-UI-353e51e856	public/ux-base.js:141:11	ensureUx	Все записи	C01	запланировано
-UI-d9042b5e24	public/ux-base.js:142:11	ensureUx	События	C01	запланировано
-UI-013b283d92	public/ux-base.js:143:11	ensureUx	Задачи	C01	запланировано
-UI-c053d74085	public/ux-base.js:147:11	ensureUx	Наука	C01	запланировано
-UI-90698b4801	public/ux-base.js:148:11	ensureUx	Образование	C01	запланировано
-UI-e0a3ffa778	public/ux-base.js:149:11	ensureUx	Организация	C01	запланировано
-UI-eb349f52d1	public/ux-base.js:150:11	ensureUx	Повседневная	C01	запланировано
-UI-4aa05d9e86	public/ux-base.js:161:11	ensureUx	Закрыть инспектор	C01	запланировано
-UI-e0aab20f86	public/ux-base.js:168:9	ensureUx	Отменить	C01	запланировано
-UI-dd04fbbe31	public/ux-base.js:177:14	ensureUx	Продолжить	C01	запланировано
-UI-5effa87ba9	public/ux-base.js:177:107	ensureUx	Начать заново	C01	запланировано
-UI-1430c5677e	public/ux-base.js:303:34	openCalendarInspector	Открыть документ	C01	запланировано
-UI-f35ce717e0	public/ux-base.js:304:17	openCalendarInspector	{dynamic}	C01	запланировано
-UI-2009d5bdb6	public/ux-base.js:305:44	openCalendarInspector	Изменить	C01	запланировано
-UI-561230581a	public/ux-base.js:396:18	openDocumentInspector	← Назад	C01	запланировано
-UI-52b85b2d4d	public/ux-base.js:398:119	openDocumentInspector	Создать шаблон	C01	запланировано
+UI-f217a2349d	public/ux-base.js:142:11	ensureUx	Все записи	C01	запланировано
+UI-3668427114	public/ux-base.js:143:11	ensureUx	События	C01	запланировано
+UI-b46baa4f42	public/ux-base.js:144:11	ensureUx	Задачи	C01	запланировано
+UI-935ac3404a	public/ux-base.js:148:11	ensureUx	Наука	C01	запланировано
+UI-b7afcab5fc	public/ux-base.js:149:11	ensureUx	Образование	C01	запланировано
+UI-9203ababc5	public/ux-base.js:150:11	ensureUx	Организация	C01	запланировано
+UI-a523eb4697	public/ux-base.js:151:11	ensureUx	Повседневная	C01	запланировано
+UI-9be58b61ed	public/ux-base.js:162:11	ensureUx	Закрыть инспектор	C01	запланировано
+UI-9e72a4bd4a	public/ux-base.js:169:9	ensureUx	Отменить	C01	запланировано
+UI-06395dbb1c	public/ux-base.js:178:14	ensureUx	Продолжить	C01	запланировано
+UI-054a1eb7e8	public/ux-base.js:178:107	ensureUx	Начать заново	C01	запланировано
+UI-39ce0584d4	public/ux-base.js:304:34	openCalendarInspector	Открыть документ	C01	запланировано
+UI-56c7a8467b	public/ux-base.js:305:17	openCalendarInspector	{dynamic}	C01	запланировано
+UI-2c27522ec7	public/ux-base.js:306:44	openCalendarInspector	Изменить	C01	запланировано
+UI-336e5b8ad4	public/ux-base.js:397:18	openDocumentInspector	← Назад	C01	запланировано
+UI-b56aaad058	public/ux-base.js:399:119	openDocumentInspector	Создать шаблон	C01	запланировано
 UI-832fad7d4e	public/workspace-dialogs.js:188:7	requestDismiss	Продолжить редактирование	C01	запланировано
 UI-96879b9751	public/workspace-dialogs.js:189:7	requestDismiss	Не сохранять	C01	запланировано

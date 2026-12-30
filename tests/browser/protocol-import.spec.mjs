@@ -232,3 +232,75 @@ test('Пропуск решения открывает нужный вопрос
   await expect(page.locator('#meeting-detail')).toContainText('Рекомендовать статью к публикации.');
   await expect.poll(() => annualSummary(page, year)).toMatchObject({ ready: 1, needs_review: 0 });
 });
+
+test('Протоколы: из замечания к сроку и ФИО, без автоматического утверждения решения', async ({ page }, info) => {
+  const mobile = info.project.name === 'mobile';
+  const year = mobile ? 2062 : 2061;
+  const surname = mobile ? 'Озёрная' : 'Ледяная';
+  const fullName = surname + ' Анна Павловна';
+  const rawName = surname + ' А.П.';
+  expect((await page.request.post('/api/people', { data: { displayName: fullName } })).ok()).toBeTruthy();
+  const decision = 'Изучить приказ от 10.09.' + year + ' и подготовить отчёт до 20 октября ' + year + ' года.';
+  const text = [
+    'ПРОТОКОЛ заседания кафедры № 406 от 15.09.' + year,
+    'ПОВЕСТКА ДНЯ', '1. О практике', 'Слушали: Доклад.', 'Решили: Одобрить программу практики.',
+    '2. Об отчёте', 'Слушали: О выполнении приказа.', 'Решили: ' + decision, 'Ответственная: ' + rawName,
+    '3. О плане', 'Слушали: Доклад.', 'Решили: Уточнить план.', 'Ответственный: Учебный отдел'
+  ].join('\n');
+  await page.goto('/');
+  await navigationButton(page).click();
+  await page.locator('#meeting-year-filter').fill(String(year));
+  await page.locator('#meeting-year-filter').blur();
+  await expect(page.locator('#protocol-import-summary')).toContainText(year + ' год');
+  await page.locator('#protocol-import-input').setInputFiles({
+    name: 'Срок-' + year + '.txt', mimeType: 'text/plain', buffer: Buffer.from(text)
+  });
+  await expect.poll(() => annualSummary(page, year), { timeout: 25_000 }).toMatchObject({ needs_review: 1 });
+  await page.locator('[data-open-import-meeting]').click();
+  const summary = page.locator('.meeting-review-summary');
+  await expect(summary).toContainText('Нужно проверить 3');
+  const firstQuestion = page.locator('[data-extract-item]').first();
+  await firstQuestion.check();
+  await summary.getByRole('button', { name: 'Уточнить срок · №2' }).click();
+  const form = page.locator('#agenda-item-form');
+  const due = form.locator('[name=dueDate]');
+  const owner = form.locator('[name=responsibleRaw]');
+  await expect(due).toBeFocused();
+  await expect(due).toHaveValue('');
+  await expect(owner).toHaveValue(rawName);
+  await expect(form.locator('[name=title]')).toHaveValue('Об отчёте');
+  await expect.poll(() => form.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath('decision-hints.png') });
+  await form.getByRole('button', { name: /Вставить срок из решения · до 20 октября/ }).press('Enter');
+  await expect(due).toHaveValue(year + '-10-20');
+  await form.getByRole('button', { name: 'Отмена' }).click();
+  await expect(firstQuestion).toBeChecked();
+  await summary.getByRole('button', { name: 'Уточнить ответственного · №2' }).click();
+  await expect(owner).toBeFocused();
+  await expect(due).toHaveValue('');
+  await form.getByRole('button', { name: 'Из справочника · ' + fullName }).click();
+  await expect(owner).toHaveValue(fullName);
+  await form.getByRole('button', { name: /Вставить срок из решения/ }).click();
+  await expect(summary).toContainText('Нужно проверить 3');
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().includes('/agenda/')),
+    form.locator('[type=submit]').click()
+  ]);
+  expect(response.ok()).toBeTruthy();
+  const saved = await response.json();
+  expect(saved.agenda[1].decision).toMatchObject({
+    responsible_raw: fullName, due_date: year + '-10-20', status: 'proposed'
+  });
+  expect(saved.agenda[0].decision.due_date).toBeNull();
+  expect(saved.agenda[1].decision.text).toContain(rawName);
+  await expect(summary).toContainText('Нужно проверить 1');
+  await summary.getByRole('button', { name: 'Уточнить ответственного · №3' }).click();
+  await expect(owner).toHaveValue('Учебный отдел');
+  await expect(form.getByRole('button', { name: /Из справочника/ })).toHaveCount(0);
+  await form.getByRole('button', { name: 'Оставить как в протоколе' }).click();
+  await expect(summary).toContainText('Нужно проверить 1');
+  await form.locator('[type=submit]').click();
+  await expect(summary).toHaveCount(0);
+  await expect.poll(() => annualSummary(page, year)).toMatchObject({ ready: 1, needs_review: 0 });
+  await expect(firstQuestion).toBeChecked();
+});

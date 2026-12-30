@@ -8,7 +8,8 @@ import { once } from 'node:events';
 import { Database } from '../packages/storage/src/database.mjs';
 import { ensureDefaultWorkspace } from '../packages/storage/src/bootstrap.mjs';
 import { createAuthAccount } from '../packages/auth/src/service.mjs';
-import { setPersonalNotificationState } from '../packages/plan-fact/src/notifications.mjs';
+import { completeJob } from '../packages/storage/src/jobs.mjs';
+import { listPersonalNotifications, setPersonalNotificationState } from '../packages/plan-fact/src/notifications.mjs';
 import {
   getDeliveryDiagnostics,
   materializeNotificationDeliveries,
@@ -55,7 +56,8 @@ async function fixture() {
   return { dir, database, workspace };
 }
 
-test('outbox создаётся атомарно один раз, автоматические повторы завершаются до ручного retry', async () => {
+test('outbox создаётся атомарно один раз, автоматические повторы завершаются до ручного retry', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-08-07T12:00:00Z') });
   const { dir, database, workspace } = await fixture();
   try {
     saveDeliveryProfile(database, workspace.id, 'delivery-owner', {
@@ -226,4 +228,116 @@ test('Telegram-адаптер не раскрывает токен в ошибк
     botToken: 'secret-token', chatId: '42', subject: 'x', body: 'y',
     fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({ ok: false }) })
   }), (error) => error.message === 'telegram_http_401' && !error.message.includes('secret-token'));
+});
+test('Правка прогресса не возобновляет скрытое напоминание, новый срок и просрочка дают новые этапы', async t => {
+  const { dir, database: db, workspace: { id: ws } } = await fixture();
+  t.after(async () => { db.close(); await rm(dir, { recursive: true, force: true }); });
+  const personId = 'delivery-owner';
+  const alerts = day => listPersonalNotifications(db, ws, { personId, now: new Date(day + 'T09:00:00Z') });
+  const first = alerts('2026-08-06');
+  assert.equal(first.items.length, 1);
+  assert.equal(first.items[0].calendarItemId, 'delivery-calendar');
+  const key = first.items[0].key;
+  // Simulate a read state from the old format, before the first new sweep.
+  setPersonalNotificationState(db, ws, personId, key + ':0:2026-08-01T12:00:00.000Z', 'read');
+  assert.equal(alerts('2026-08-06').unread, 0);
+  setPersonalNotificationState(db, ws, personId, key, 'dismiss');
+  db.run(`INSERT INTO assignment_updates(id, assignment_id, actor_person_id, status, progress_percent, note, created_at)
+    VALUES ('new-progress','delivery-assignment','delivery-owner','in_progress',60,'Черновик','2026-08-06T10:00:00Z')`);
+  db.run("UPDATE calendar_items SET revision = 2 WHERE id = 'delivery-calendar'");
+  assert.deepEqual(alerts('2026-08-07').items, []);
+  db.run("UPDATE assignments SET due_date = '2026-08-08' WHERE id = 'delivery-assignment'");
+  db.run("UPDATE calendar_items SET starts_at = '2026-08-08', revision = 3 WHERE id = 'delivery-calendar'");
+  const today = alerts('2026-08-08');
+  assert.equal(today.unread, 1);
+  setPersonalNotificationState(db, ws, personId, today.items[0].key, 'dismiss');
+  const late = alerts('2026-08-09');
+  assert.equal(late.unread, 1);
+  assert.notEqual(late.items[0].key, key);
+  assert.equal(late.items[0].urgency, 'critical');
+});
+
+test('Вместо серии писем отправляется одна сводка с актуальным остатком, повтор не дублируется', async t => {
+  const now = new Date('2026-08-07T12:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now: now.getTime() });
+  const { dir, database: db, workspace: { id: ws } } = await fixture();
+  t.after(async () => { db.close(); await rm(dir, { recursive: true, force: true }); });
+  saveDeliveryProfile(db, ws, 'delivery-owner', {
+    smtpEnabled: true, emailAddress: 'owner@example.test', immediateEnabled: true, quietHoursEnabled: false
+  }, baseConfig);
+  for (const number of [1, 2]) {
+    db.run(`INSERT INTO periodic_tasks(id, workspace_id, owner_person_id, period_kind, period_key, title,
+      due_date, created_at, updated_at) VALUES (?,?,'delivery-owner','semester','2026-1',?,'2026-08-02',?,?)`,
+    'periodic-' + number, ws, 'Ведомость ' + number, now.toISOString(), now.toISOString());
+  }
+  const sweep = () => materializeNotificationDeliveries(db, baseConfig, now);
+  assert.equal(sweep().created, 1);
+  const delivery = db.get('SELECT * FROM notification_deliveries');
+  assert.match(delivery.title, /3$/u);
+  const job = db.get("SELECT * FROM jobs WHERE kind='deliver_notification'");
+  db.run("UPDATE periodic_tasks SET status='completed' WHERE id='periodic-1'");
+  db.run("UPDATE assignments SET updated_at = '2026-08-07T12:30:00Z'");
+  assert.equal(sweep().created, 0);
+  const sent = [];
+  const smtp = async message => { sent.push(message); return { accepted: true }; };
+  await processNotificationDeliveryJob(db, job, null, baseConfig, { smtp });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].subject, /2$/u);
+  assert.doesNotMatch(sent[0].body, /Ведомость 1/u);
+  assert.match(sent[0].body, /Ведомость 2/u);
+  assert.match(sent[0].body, /Подготовить отчёт/u);
+  assert.equal(sweep().created, 0);
+  await processNotificationDeliveryJob(db, job, null, baseConfig, { smtp });
+  assert.equal(sent.length, 1);
+  const keys = JSON.parse(delivery.notification_key.slice('group:'.length));
+  const status = () => db.get('SELECT status FROM notification_deliveries').status;
+  for (const key of keys) {
+    assert.equal(status(), 'sent');
+    setPersonalNotificationState(db, ws, 'delivery-owner', key, 'read');
+  }
+  assert.equal(status(), 'confirmed');
+});
+
+test('После тихих часов закрытая задача не уходит ни отдельным письмом, ни в сводке', async t => {
+  const now = new Date('2026-08-07T20:30:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now: now.getTime() });
+  const { dir, database: db, workspace: { id: ws } } = await fixture();
+  t.after(async () => { db.close(); await rm(dir, { recursive: true, force: true }); });
+  for (const [id, immediate] of [['delivery-owner', true], ['delivery-manager', false]]) {
+    saveDeliveryProfile(db, ws, id, {
+      smtpEnabled: true, emailAddress: id + '@example.test', immediateEnabled: immediate,
+      dailyDigestEnabled: !immediate, quietHoursEnabled: true, timezone: 'Europe/Moscow'
+    }, baseConfig);
+  }
+  assert.equal(materializeNotificationDeliveries(db, baseConfig, now).created, 2);
+  db.run("UPDATE assignments SET status='completed' WHERE id='delivery-assignment'");
+  t.mock.timers.tick(9 * 3600000);
+  for (const job of db.all("SELECT * FROM jobs WHERE kind='deliver_notification'")) {
+    const result = await processNotificationDeliveryJob(db, job, null, baseConfig, { smtp: () => assert.fail('Устаревшая отправка') });
+    assert.equal(result.status, 'skipped');
+    completeJob(db, job.id);
+  }
+  const { counts } = getDeliveryDiagnostics(db, ws, baseConfig);
+  assert.equal(counts.skipped, 2);
+  assert.equal(counts.created + counts.error + counts.sent, 0);
+});
+
+test('Безадресное остаётся в общем календаре, выбранное время напоминания учитывается для исполнителя', async t => {
+  const { dir, database: db, workspace: { id: ws } } = await fixture();
+  t.after(async () => { db.close(); await rm(dir, { recursive: true, force: true }); });
+  const now = new Date('2026-08-02T12:00:00Z');
+  const alerts = personId => listPersonalNotifications(db, ws, { now, personId }).items;
+  db.run("UPDATE assignments SET priority='normal'");
+  db.run("UPDATE calendar_items SET reminder_minutes=4320");
+  db.run(`INSERT INTO calendar_items(id, workspace_id, source_kind, source_id, title, starts_at, category, importance,
+    status, item_kind, revision, created_at, updated_at)
+    VALUES ('common',?,'manual','common','Общая запись','2026-08-01','education','normal','open','task',1,?,?)`,
+  ws, now.toISOString(), now.toISOString());
+  const owner = alerts('delivery-owner');
+  assert.equal(owner.length, 1);
+  assert.equal(owner[0].kind, 'reminder');
+  assert.equal(owner[0].calendarItemId, 'delivery-calendar');
+  assert.deepEqual(alerts('delivery-manager'), []);
+  db.run("UPDATE assignments SET status='completed'");
+  assert.deepEqual(alerts('delivery-owner'), []);
 });

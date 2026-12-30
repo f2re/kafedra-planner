@@ -5,7 +5,8 @@ import {
   ensureReportFactExtraction
 } from '../../plan-fact/src/service.mjs';
 import { acceptOptionalEvidenceMatch } from '../../work-management/src/optional-evidence.mjs';
-import { scoreReportCandidate } from './matcher.mjs';
+import { findRussianDates } from '../../protocols/src/russian-date.mjs';
+import { prepareReport, scoreReportCandidate } from './matcher.mjs';
 
 function parseJson(value, fallback) {
   try { return JSON.parse(value); } catch { return fallback; }
@@ -48,14 +49,19 @@ export function generateReportMatchCandidates(database, workspaceId, documentVer
   if (['directive', 'order', 'decree', 'department_protocol'].includes(document.document_type)) return [];
 
   ensureReportFactExtraction(database, workspaceId, documentVersionId, now);
-  const reportDateMatch = String(document.extracted_text).match(/(?:от|дата\s*[:№]?)\s*(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4})/iu);
-  const date = reportDateMatch?.[1] || String(document.uploaded_at || '').slice(0, 10);
+  const header = document.extracted_text.slice(0, 2000);
+  const reportDate = findRussianDates(header).find(({ index }) =>
+    /(?:^|\n|отч[её]т\s+)(?:дата(?:\s+отч[её]та)?\s*[:№]?|от)\s*$/iu.test(header.slice(0, index).trimStart()));
+  const report = prepareReport({
+    title: document.title, text: document.extracted_text,
+    date: reportDate?.value || String(document.uploaded_at || '').slice(0, 10)
+  });
 
   database.transaction(() => {
     for (const assignment of assignmentCandidates(database, workspaceId)) {
       ensureAssignmentPlanMetrics(database, workspaceId, assignment.id, now);
       const result = scoreReportCandidate({
-        document: { title: document.title, text: document.extracted_text, date },
+        report,
         assignment: {
           title: assignment.title,
           instructionText: assignment.instruction_text,
@@ -89,7 +95,14 @@ export function generateReportMatchCandidates(database, workspaceId, documentVer
 }
 
 export function listReportMatches(database, workspaceId, filters = {}) {
-  const clauses = ['rm.workspace_id = ?', `(rm.status <> 'suggested' OR ${visibleAssignmentSql})`];
+  const clauses = ['rm.workspace_id = ?', `(rm.status <> 'suggested' OR (
+    ${visibleAssignmentSql} AND a.status NOT IN ('completed', 'cancelled')
+    AND doc.lifecycle_status = 'active' AND doc.current_version_id = dv.id
+    AND NOT EXISTS (
+      SELECT 1 FROM assignment_evidence ev WHERE ev.assignment_id = a.id
+        AND ev.document_version_id = dv.id AND ev.evidence_kind = 'report'
+    )
+  ))`];
   const params = [workspaceId];
   if (filters.documentVersionId) { clauses.push('rm.document_version_id = ?'); params.push(filters.documentVersionId); }
   if (filters.documentId) {
@@ -113,7 +126,7 @@ export function listReportMatches(database, workspaceId, filters = {}) {
     LEFT JOIN report_fact_extractions rfe ON rfe.document_version_id = rm.document_version_id
       AND rfe.workspace_id = rm.workspace_id
     WHERE ${clauses.join(' AND ')}
-    ORDER BY rm.score DESC, rm.created_at DESC
+    ORDER BY rm.score DESC, rm.created_at DESC, rm.id
     LIMIT ?
   `, ...params).map((row) => ({
     ...row,

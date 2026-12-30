@@ -1,10 +1,32 @@
 import { meetingsState, meetingApi, escMeeting } from './meetings-state.js';
 
-export function hintAction(review) {
+export function meetingHeaderReview(review) {
+  return ['meeting_date_missing', 'protocol_number_missing', 'protocol_year_mismatch'].includes(review.issue_code)
+    || review.issue_code.startsWith('protocol_meeting_');
+}
+
+export function reviewHintTarget(review) {
   const session = window.kafedraAuthContext;
-  if (session?.authEnabled && !['manager', 'admin'].includes(session.role)) return '';
-  if (!review.agendaHint || review.agendaHint.meetingId !== meetingsState.meeting?.id) return '';
-  return review.agendaHint.field === 'title' ? 'Подобрать вопрос' : 'Подобрать решение';
+  if (session?.authEnabled && !['manager', 'admin'].includes(session.role)) return null;
+  const meeting = meetingsState.meeting;
+  if (!meeting || !review) return null;
+  if (review.agendaHint?.meetingId === meeting.id) {
+    const label = review.agendaHint.field === 'title' ? 'Подобрать вопрос' : 'Подобрать решение';
+    return { ...review.agendaHint, label };
+  }
+  const { agendaId, decisionId } = review.context || {};
+  // The editor only writes the first decision. Don't direct another decision's review there.
+  if (!decisionId) return null;
+  const item = meeting.agenda.find(row => row.decision?.id === decisionId);
+  if (!item || (agendaId && agendaId !== item.id)) return null;
+  const target = { meetingId: meeting.id, agendaId: item.id };
+  if (review.issue_code === 'responsible_person_unresolved_' + decisionId) {
+    return { ...target, field: 'responsibleRaw', label: 'Уточнить ответственного · №' + item.item_no };
+  }
+  if (review.issue_code === 'protocol_recognition_question_due_ambiguous_' + item.id) {
+    return { ...target, field: 'dueDate', label: 'Уточнить срок · №' + item.item_no };
+  }
+  return null;
 }
 
 export function reviewForItem(review, item) {

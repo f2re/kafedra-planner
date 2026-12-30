@@ -140,6 +140,87 @@ test('Импорт протокола можно удалить и вернут�
   await expect(row.locator('[data-open-import-meeting]')).toHaveAttribute('data-open-import-meeting', meeting);
 });
 
+function directiveFile(value) {
+  return {
+    name: value + '.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('РАСПОРЯЖЕНИЕ № ' + value + ' от 11.09.2027\nО работе учебной части\nРАСПОРЯЖАЮСЬ:\n1. Подготовить отчёт по заданиям до 25.10.2027.')
+  };
+}
+
+test('Одиночная загрузка открывает готовое дело, а после ввода сохраняет текущий экран', async ({ page }, info) => {
+  const number = info.project.name === 'mobile' ? '905-м' : '906-д';
+  await page.goto('/');
+  await view(page, 'documents');
+  const input = page.locator('#file-input');
+  await input.setInputFiles(directiveFile(number));
+  const detail = page.locator('#directive-detail .directive-detail-head .directive-eyebrow');
+  await expect(detail).toContainText(number, { timeout: 25_000 });
+  await view(page, 'documents');
+  const search = page.locator('#document-lifecycle-toolbar input');
+  await page.route('**/api/documents/*', async route => {
+    const response = await route.fetch();
+    await search.pressSequentially('pending-906-search');
+    await route.fulfill({ response });
+  }, { times: 1 });
+  const read = page.waitForResponse('**/api/documents/*');
+  await input.setInputFiles(directiveFile(number + 'а'));
+  await read;
+  await expect(page.locator('#documents-table .empty-state')).toContainText('ничего не найдено');
+  await expect(search).toHaveValue('pending-906-search');
+  await expect(search).toBeFocused();
+  await expect(detail).toBeHidden();
+});
+
+test('Центр действий принимает весь пакет и ведёт к вопросу нужного файла', async ({ page }, info) => {
+  const number = info.project.name === 'mobile' ? '907-м' : '908-д';
+  await page.goto('/');
+  await view(page, 'documents');
+  await page.locator('[data-document-lifecycle="archived"]').click();
+  await page.locator('#create-button').click();
+  const note = 'note-' + number + '.txt';
+  await page.locator('#action-center-dropzone').evaluate((zone, { body, note }) => {
+    const dataTransfer = new DataTransfer();
+    for (const [name, text] of [['order.txt', body], [note, 'Записка о погоде']]) {
+      dataTransfer.items.add(new File([text], name, { type: 'text/plain' }));
+    }
+    zone.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer }));
+  }, { body: directiveFile(number).buffer.toString(), note });
+  const panel = page.locator('[data-upload-results]');
+  await expect(panel).toContainText('Готово 1 · Нужна проверка 1', { timeout: 25_000 });
+  await expect(page.locator('#upload-progress')).toBeHidden();
+  await expect(page.locator('[data-document-lifecycle="active"]')).toHaveAttribute('aria-pressed', 'true');
+  await fits(panel);
+  const id = await page.locator('#documents-table tr').filter({ hasText: note }).getAttribute('data-document-id');
+  await panel.getByRole('button', { name: 'К первому вопросу' }).click();
+  await expect(page.locator(`[data-review-document="${id}"]`).first()).toBeFocused();
+});
+
+test('Загруженный план открывается по источнику даже вне текущего отбора', async ({ page }, info) => {
+  const title = 'Прежний отбор ' + info.project.name;
+  const first = await page.request.post('/api/plans', { data: {
+    title, planKind: 'department', periodKind: 'calendar', yearStart: 2031
+  } });
+  expect(first.ok()).toBeTruthy();
+  await page.goto('/');
+  await view(page, 'plans');
+  const filter = page.locator('#plans-q');
+  const filtered = page.waitForResponse(response => new URL(response.url()).searchParams.get('q') === title);
+  await filter.fill(title);
+  await filtered;
+  await expect(page.locator('#plan-detail h3').first()).toHaveText(title);
+  await view(page, 'documents');
+  const uploaded = page.waitForResponse(response => response.url().endsWith('/api/documents') && response.request().method() === 'POST');
+  await page.locator('#file-input').setInputFiles({
+    name: 'План кафедры ' + info.project.name + '.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('ПЛАН РАБОТЫ КАФЕДРЫ на 2032 календарный год\n1. Провести семинар. Срок 15.03.2032. Ответственный Иванов И.И.')
+  });
+  const { documentId } = await (await uploaded).json();
+  await expect(page.locator(`#plan-detail a[href*="/api/documents/${documentId}/content"]`).first()).toBeVisible({ timeout: 25_000 });
+  await expect(page.locator('#plan-detail')).toContainText('Вне текущего списка');
+  await expect(filter).toHaveValue(title);
+  await expect(page.locator('#plans-list')).toContainText(title);
+});
+
 test('Частичный приём сохраняет результаты, повторяет только ошибку и открывает точное дело', async ({ page }, info) => {
   const number = info.project.name === 'mobile' ? '903-м' : '904-д';
   await page.goto('/');
@@ -149,13 +230,10 @@ test('Частичный приём сохраняет результаты, п�
     if (route.request().method() === 'POST' && ++requests === 2) return route.abort();
     await route.continue();
   });
-  const file = value => ({
-    name: value + '.txt', mimeType: 'text/plain',
-    buffer: Buffer.from('РАСПОРЯЖЕНИЕ № ' + value + ' от 11.09.2027\nО работе учебной части\nРАСПОРЯЖАЮСЬ:\n1. Подготовить отчёт по заданиям до 25.10.2027.')
-  });
-  await page.locator('#file-input').setInputFiles([file(number), file(number + 'а')]);
+  await page.locator('#file-input').setInputFiles([directiveFile(number), directiveFile(number + 'а')]);
   const panel = page.locator('[data-upload-results]');
   await expect(panel).toContainText('Загрузка не подтверждена');
+  await expect(panel).toContainText('Ошибок 1');
   await panel.getByText('Повторить').click();
   await expect(panel.getByRole('button', { name: /Открыть|Проверить/u })).toHaveCount(2);
   expect(requests).toBe(3);

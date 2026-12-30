@@ -1,6 +1,6 @@
 import { newId } from '../../core/src/ids.mjs';
 import { enqueueJob } from '../../storage/src/jobs.mjs';
-import { listPersonalNotifications } from '../../plan-fact/src/notifications.mjs';
+import { listPersonalNotifications, notificationStage } from '../../plan-fact/src/notifications.mjs';
 import { sendSmtpMessage } from './smtp.mjs';
 import { sendTelegramMessage } from './telegram.mjs';
 
@@ -173,18 +173,39 @@ function audienceRole(item, personId) {
   return null;
 }
 
-function eligibleImmediate(items, personId) {
-  const risks = new Set(items.filter((item) => ['executor_risk', 'manager_risk'].includes(item.kind))
-    .map((item) => `${item.sourceKind}:${item.sourceId}:${audienceRole(item, personId)}`));
-  return items.filter((item) => {
+function eligibleNotifications(items, personId) {
+  return items.filter(item => {
     if (item.read) return false;
     const role = audienceRole(item, personId);
-    if (!role) return false;
-    if (['overdue', 'rework'].includes(item.kind)
-      && item.sourceKind && item.sourceId
-      && risks.has(`${item.sourceKind}:${item.sourceId}:${role}`)) return false;
     if (role === 'manager') return ['manager_review', 'manager_risk'].includes(item.kind);
-    return ['reminder', 'today', 'overdue', 'rework', 'executor_risk'].includes(item.kind);
+    return role === 'executor' && ['reminder', 'today', 'overdue', 'rework', 'executor_risk'].includes(item.kind);
+  });
+}
+
+// A sweep can find a whole backlog at once. One envelope per recipient and
+// channel keeps retries atomic. Its member keys prevent resends on later sweeps.
+function memberKeys(key) {
+  return key.startsWith('group:') ? JSON.parse(key.slice(6)) : [notificationStage(key)];
+}
+
+function envelope(items) {
+  if (items.length === 1) return { title: items[0].title, body: items[0].body || '' };
+  return { title: 'Требуют внимания: ' + items.length, body: digestText(items) };
+}
+
+function queueImmediate(database, profile, channel, destination, items, availableAt, now) {
+  return database.transaction(() => {
+    const previous = database.all(`SELECT notification_key FROM notification_deliveries
+      WHERE workspace_id = ? AND person_id = ? AND channel = ? AND delivery_kind = 'immediate'`,
+    profile.workspaceId, profile.personId, channel);
+    const known = new Set(previous.flatMap(row => memberKeys(row.notification_key)));
+    const fresh = items.filter(item => !known.has(item.key));
+    if (!fresh.length) return false;
+    const notificationKey = fresh.length === 1 ? fresh[0].key : 'group:' + JSON.stringify(fresh.map(item => item.key).sort());
+    return createDelivery(database, {
+      workspaceId: profile.workspaceId, personId: profile.personId, channel, destination,
+      notificationKey, deliveryKind: 'immediate', ...envelope(fresh), availableAt
+    }, now).created;
   });
 }
 
@@ -251,21 +272,25 @@ function createDelivery(database, { workspaceId, personId, notificationKey, chan
 
 function digestText(items) {
   const visible = items.slice(0, 12);
-  const lines = visible.map((item) => `• ${item.title}${item.body ? ` — ${item.body}` : ''}`);
+  const lines = visible.map(item => {
+    const line = `• ${item.title}${item.body ? ` — ${item.body}` : ''}`;
+    return line.length > 300 ? line.slice(0, 299).toWellFormed() + '…' : line;
+  });
   if (items.length > visible.length) lines.push(`• Ещё ${items.length - visible.length} уведомлений — откройте систему для подробностей.`);
   return lines.join('\n');
 }
 
-function activeProfiles(database, config) {
+function activeProfiles(database, config, delivery = null) {
   return database.all(`
     SELECT ndp.*, p.display_name, p.email AS person_email
     FROM notification_delivery_profiles ndp
     JOIN people p ON p.id = ndp.person_id AND p.workspace_id = ndp.workspace_id AND p.status = 'active'
     JOIN auth_accounts aa ON aa.person_id = p.id AND aa.workspace_id = p.workspace_id AND aa.is_active = 1
-    WHERE ndp.smtp_enabled = 1 OR ndp.telegram_enabled = 1
-       OR ndp.daily_digest_enabled = 1 OR ndp.weekly_digest_enabled = 1
+    WHERE (ndp.smtp_enabled = 1 OR ndp.telegram_enabled = 1
+       OR ndp.daily_digest_enabled = 1 OR ndp.weekly_digest_enabled = 1)
+      ${delivery ? 'AND ndp.workspace_id = ? AND ndp.person_id = ?' : ''}
     ORDER BY ndp.workspace_id, p.display_name
-  `).map((row) => ({ ...profilePayload(row, config), workspaceId: row.workspace_id }));
+  `, ...(delivery ? [delivery.workspace_id, delivery.person_id] : [])).map((row) => ({ ...profilePayload(row, config), workspaceId: row.workspace_id }));
 }
 
 export function materializeNotificationDeliveries(database, config, nowValue = new Date()) {
@@ -280,18 +305,11 @@ export function materializeNotificationDeliveries(database, config, nowValue = n
         personId: profile.personId, now, limit: 500
       });
       if (!personal) continue;
-      const eligible = eligibleImmediate(personal.items, profile.personId);
+      const eligible = eligibleNotifications(personal.items, profile.personId);
       const availableAt = nextAllowedAt(now, profile);
-      if (profile.immediateEnabled) {
-        for (const item of eligible) {
-          for (const [channel, destination] of channels(profile, config)) {
-            const result = createDelivery(database, {
-              workspaceId: profile.workspaceId, personId: profile.personId,
-              notificationKey: item.key, channel, deliveryKind: 'immediate', destination,
-              title: item.title, body: item.body || '', availableAt
-            }, createdAt);
-            if (result.created) created += 1;
-          }
+      if (profile.immediateEnabled && eligible.length) {
+        for (const [channel, destination] of channels(profile, config)) {
+          if (queueImmediate(database, profile, channel, destination, eligible, availableAt, createdAt)) created += 1;
         }
       }
       for (const kind of ['daily_digest', 'weekly_digest']) {
@@ -317,14 +335,43 @@ export function materializeNotificationDeliveries(database, config, nowValue = n
   return { status: errors.length ? 'partial' : 'ok', created, errors };
 }
 
+// Recheck the current audience, active destination and task state after quiet
+// hours or a retry. A digest is rebuilt from live data, never from stale text.
+function currentMessage(database, delivery, config, now) {
+  const [profile] = activeProfiles(database, config, delivery);
+  if (!profile || !channels(profile, config).some(([channel, destination]) =>
+    channel === delivery.channel && destination === delivery.destination)) return null;
+  const immediate = delivery.delivery_kind === 'immediate';
+  const enabled = immediate ? profile.immediateEnabled
+    : delivery.delivery_kind === 'daily_digest' ? profile.dailyDigestEnabled : profile.weeklyDigestEnabled;
+  if (!enabled) return null;
+  const personal = listPersonalNotifications(database, delivery.workspace_id, {
+    personId: delivery.person_id, now: new Date(now), limit: 500
+  });
+  const eligible = eligibleNotifications(personal?.items || [], profile.personId);
+  if (!eligible.length) return null;
+  if (!immediate) return { title: delivery.title, body: digestText(eligible) };
+  const keys = new Set(memberKeys(delivery.notification_key));
+  const remaining = eligible.filter(item => keys.has(item.key));
+  return remaining.length ? envelope(remaining) : null;
+}
+
 export async function processNotificationDeliveryJob(database, job, logger, config, adapters = {}) {
   const payload = JSON.parse(job.payload_json);
   const delivery = database.get('SELECT * FROM notification_deliveries WHERE id = ?', payload.deliveryId);
   if (!delivery) throw new Error('notification_delivery_not_found');
   if (['sent', 'delivered', 'confirmed'].includes(delivery.status)) return delivery;
   const now = new Date().toISOString();
-  database.run(`UPDATE notification_deliveries SET attempt_count = attempt_count + 1, updated_at = ? WHERE id = ?`, now, delivery.id);
   try {
+    const message = currentMessage(database, delivery, config, now);
+    if (!message) {
+      audit(database, delivery.workspace_id, 'notification.delivery_skipped', delivery, {
+        channel: delivery.channel, reason: 'no_longer_relevant'
+      }, now);
+      return { ...delivery, status: 'skipped' };
+    }
+    database.run(`UPDATE notification_deliveries SET attempt_count = attempt_count + 1,
+      title = ?, body = ?, updated_at = ? WHERE id = ?`, message.title, message.body, now, delivery.id);
     let result;
     if (delivery.channel === 'smtp') {
       const sender = adapters.smtp || sendSmtpMessage;
@@ -334,8 +381,8 @@ export async function processNotificationDeliveryJob(database, job, logger, conf
         startTls: config.smtpStartTls, requireTls: config.smtpRequireTls,
         rejectUnauthorized: config.smtpRejectUnauthorized,
         username: config.smtpUsername, password: config.smtpPassword,
-        from: config.smtpFrom, to: delivery.destination, subject: delivery.title,
-        body: delivery.body, timeoutMs: config.smtpTimeoutMs,
+        from: config.smtpFrom, to: delivery.destination, subject: message.title,
+        body: message.body, timeoutMs: config.smtpTimeoutMs,
         messageId: `${delivery.id}@kafedra-planner`
       });
     } else if (delivery.channel === 'telegram') {
@@ -343,7 +390,8 @@ export async function processNotificationDeliveryJob(database, job, logger, conf
       if (!config.telegramBotToken) throw new Error('telegram_not_configured');
       result = await sender({
         apiBase: config.telegramApiBase, botToken: config.telegramBotToken,
-        chatId: delivery.destination, subject: delivery.title, body: delivery.body,
+        chatId: delivery.destination, subject: message.title.slice(0, 400).toWellFormed(),
+        body: message.body.slice(0, 3690).toWellFormed(),
         timeoutMs: config.telegramTimeoutMs
       });
     } else {
@@ -420,8 +468,10 @@ export function retryNotificationDelivery(database, workspaceId, deliveryId, now
 
 export function getDeliveryDiagnostics(database, workspaceId, config) {
   const counts = Object.fromEntries(database.all(`
-    SELECT status, COUNT(*) AS count FROM notification_deliveries
-    WHERE workspace_id = ? GROUP BY status
+    SELECT CASE WHEN nd.status = 'created' AND j.status = 'completed' THEN 'skipped'
+      ELSE nd.status END AS status, COUNT(*) AS count FROM notification_deliveries nd
+    LEFT JOIN jobs j ON j.idempotency_key = 'notification-delivery:' || nd.id || ':r' || nd.retry_sequence
+    WHERE nd.workspace_id = ? GROUP BY 1
   `, workspaceId).map((row) => [row.status, Number(row.count)]));
   const profiles = database.get(`SELECT COUNT(*) AS count FROM notification_delivery_profiles WHERE workspace_id = ?`, workspaceId)?.count || 0;
   const enabledProfiles = database.get(`

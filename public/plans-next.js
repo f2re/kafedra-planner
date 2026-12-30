@@ -180,11 +180,10 @@ function activatePlansView(planId = null) {
   ensurePlansUi();
   plansState.active = true;
   if (planId) {
-    plansState.selectedPlanId = planId;
     window.dispatchEvent(new CustomEvent('kafedra:plan-open', { detail: { planId } }));
   }
   if (typeof window.kafedraSetView === 'function') window.kafedraSetView('plans');
-  loadPlans().catch((error) => showPlanNotice(error.message));
+  loadPlans(planId).catch((error) => showPlanNotice(error.message));
 }
 
 function deactivatePlansView() {
@@ -210,8 +209,15 @@ function fillFacetSelects() {
 let listRevision = 0;
 let detailRevision = 0;
 
-async function loadPlans() {
+async function loadPlans(requestedId = null) {
   if (!plansState.active) return;
+  if (requestedId) {
+    plansState.selectedPlanId = requestedId;
+    if (plansState.selectedPlan?.id !== requestedId) {
+      plansState.selectedPlan = null;
+      renderPlanDetail(null);
+    }
+  }
   const revision = ++listRevision;
   const query = queryString();
   ++detailRevision;
@@ -220,7 +226,8 @@ async function loadPlans() {
   plansState.items = data.items || [];
   plansState.facets = data.facets || plansState.facets;
   fillFacetSelects();
-  if (plansState.selectedPlanId && !plansState.items.some((item) => item.id === plansState.selectedPlanId)) {
+  // A direct link may point outside the filtered list. Fetch that plan by ID with its own access check.
+  if (!requestedId && plansState.selectedPlanId && !plansState.items.some((item) => item.id === plansState.selectedPlanId)) {
     plansState.selectedPlanId = null;
     plansState.selectedPlan = null;
   }
@@ -295,7 +302,7 @@ function renderPlanDetail(plan, relevanceView) {
   target.innerHTML = `
     <header class="plan-detail-head">
       <div>
-        <div class="plan-detail-kicker">${esc(kindFullLabel(plan.plan_kind))} · ${esc(plan.period_key || 'период не определён')}</div>
+        <div class="plan-detail-kicker">${esc(kindFullLabel(plan.plan_kind))} · ${esc(plan.period_key || 'период не определён')}${plansState.items.some(item => item.id === plan.id) ? '' : ' · Вне текущего списка'}</div>
         <h3>${esc(plan.title)}</h3>
         <p>${plan.owner_name || plan.owner_raw ? `Владелец: ${esc(plan.owner_name || plan.owner_raw)}` : 'Общий план подразделения'}</p>
       </div>
@@ -474,8 +481,7 @@ async function processPlanUpload(item, { reprocess = false } = {}) {
       if (['processed', 'needs_review', 'failed'].includes(document.processing_status)) {
         item.status = document.processing_status === 'failed' ? 'failed' : document.processing_status === 'needs_review' || !item.planId ? 'review' : 'ready';
         if (item.status === 'failed') item.error = 'Исходник сохранён. Повторите обработку без новой загрузки.';
-        if (item.planId && plansState.uploads.length === 1) plansState.selectedPlanId = item.planId;
-        await loadPlans();
+        await loadPlans(plansState.uploads.length === 1 ? item.planId : null);
         window.dispatchEvent(new CustomEvent('kafedra:plan-imported', { detail: { planId: item.planId, documentId: item.documentId } }));
         showPlanNotice(item.status === 'failed' ? 'Исходник сохранён. Не удалось завершить обработку.' : item.planId ? 'План загружен. Мероприятия доступны в плане и календаре.' : 'Документ обработан. Проверьте вопросы распознавания.');
         return;

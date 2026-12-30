@@ -7,6 +7,7 @@ import { Database } from '../packages/storage/src/database.mjs';
 import { ensureDefaultWorkspace } from '../packages/storage/src/bootstrap.mjs';
 import {
   generateReportMatchCandidates,
+  listReportMatches,
   acceptReportMatch,
   reviewAssignmentReport
 } from '../packages/reports/src/service.mjs';
@@ -81,13 +82,23 @@ test('материал прикладывается без согласован�
       ocr_status, preview_status, structure_status
     ) VALUES (
       'dv-report','doc-report',1,'sha-b','material.txt','text/plain','text','processed',
-      'Иванов Иван Иванович подготовил материалы по НИР. Распоряжение № 47-р выполнено.',
+      'Отчёт от 18.08.2026. Иванов Иван Иванович подготовил материалы по НИР. Распоряжение № 47-р выполнено.',
       ?,'not_needed','unsupported','ready'
     )`, now);
 
     const matches = generateReportMatchCandidates(database, workspace.id, 'dv-report', now);
     assert.equal(matches.length, 1);
     assert.ok(matches[0].score >= 0.65);
+
+    assert.equal(matches[0].reasons.find(reason => reason.code === 'date_proximity').value, 2);
+    const suggestions = () => listReportMatches(database, workspace.id, { status: 'suggested' });
+    database.run("UPDATE assignments SET status = 'completed' WHERE id = 'as-1'");
+    assert.deepEqual(suggestions(), []);
+    database.run("UPDATE assignments SET status = 'open' WHERE id = 'as-1'");
+    database.run("UPDATE documents SET lifecycle_status = 'archived' WHERE id = 'doc-report'");
+    assert.deepEqual(suggestions(), []);
+    database.run("UPDATE documents SET lifecycle_status = 'active' WHERE id = 'doc-report'");
+    assert.equal(suggestions()[0].id, matches[0].id);
 
     const accepted = acceptReportMatch(database, workspace.id, matches[0].id, { personId: 'p-1' }, now);
     assert.equal(accepted.assignmentStatus, 'open');
@@ -109,6 +120,7 @@ test('материал прикладывается без согласован�
     assert.equal(completed.status, 'completed');
     assert.equal(database.get("SELECT status FROM calendar_items WHERE id='cal-1'").status, 'completed');
 
+    assert.equal(listReportMatches(database, workspace.id, { status: 'accepted' })[0].id, matches[0].id);
     const attachedAgain = attachOptionalAssignmentEvidence(database, workspace.id, 'as-1', {
       documentId: 'doc-report',
       actorPersonId: 'p-1'

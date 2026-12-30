@@ -72,9 +72,12 @@ test('После перевода доступ к плану, План / фак�
       assert.deepEqual(new Set(row.managerPersonIds), new Set([head.id, direct.id, controller.id]));
     }
     const notifications = alerts(person);
-    for (const id of [item.id, item.assignment.id, assignments[0].id]) {
-      assert.equal(notifications.some(alert => alert.sourceId === id), allowed);
-    }
+    // A plan row and its assignment now share one actionable alert.
+    const calendar = db.get("SELECT id FROM calendar_items WHERE source_kind='plan_item' AND source_id=?", item.id);
+    assert.equal(notifications.length, allowed ? 2 : 0);
+    assert.equal(notifications.some(alert => alert.sourceId === item.assignment.id
+      && alert.calendarItemId === calendar.id), allowed);
+    assert.equal(notifications.some(alert => alert.sourceId === assignments[0].id), allowed);
     assert.ok(!notifications.some(alert => alert.sourceId === assignments[1].id));
   }
   assert.equal(listNotifications(db, ws, { personId: previous.id, now }).length, 0);
@@ -118,4 +121,32 @@ test('Автоматический контроль по дате не возв�
   db.run('UPDATE people SET manager_id = ? WHERE id = ?', previous.id, staff.id);
   assert.equal(control(staff, '2027-06-13'), null);
   assert.equal(control(staff, '2027-07-05'), null);
+});
+
+test('Обычный срок не дублируется начальству, просрочка поднимается по цепочке с третьего дня', t => {
+  const { db, ws, source, previous, head, direct, staff, controller } = fixture(t);
+  const { assignments: [task] } = persistDirective(db, {
+    workspaceId: ws, documentVersionId: source.versionId, documentTitle: 'Распоряжение',
+    result: { kind: 'directive', issuedAt: '2027-04-01', documentNumber: '63-р', assignments: [
+      { itemNo: '1', title: 'Подготовить отчёт', instructionText: 'Собрать результаты', dueDate,
+        executorRaw: staff.display_name, controllerRaw: controller.display_name }
+    ] }
+  });
+  const alerts = (person, day) => listPersonalNotifications(db, ws, {
+    personId: person.id, now: new Date('2027-04-' + String(day).padStart(2, '0') + 'T12:00:00Z')
+  }).items;
+  assert.equal(alerts(staff, 5).length, 0);
+  assert.equal(alerts(staff, 9)[0].kind, 'today');
+  for (const person of [head, previous, controller, direct]) assert.equal(alerts(person, 9).length, 0);
+  for (const person of [controller, direct]) {
+    const items = alerts(person, 10);
+    assert.equal(items.length, 1);
+    assert.equal(items[0].sourceId, task.id);
+    assert.ok(items[0].body.includes(staff.display_name));
+  }
+  assert.equal(alerts(head, 11).length, 0);
+  assert.equal(alerts(head, 12)[0].sourceId, task.id);
+  assert.equal(alerts(previous, 12).length, 0);
+  db.run("UPDATE assignments SET status = 'cancelled' WHERE id = ?", task.id);
+  for (const person of [staff, direct, controller, head]) assert.equal(alerts(person, 13).length, 0);
 });

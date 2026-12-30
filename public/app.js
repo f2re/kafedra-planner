@@ -8,7 +8,6 @@ const state = {
   tasks: [],
   documents: [],
   templates: [],
-  notifications: [],
   reviewItems: [],
   refreshTimer: null,
   calendarLoadSequence: 0,
@@ -98,7 +97,7 @@ async function api(path, options = {}) {
   return data;
 }
 
-function toast(message) {
+export function toast(message) {
   const element = $('#toast');
   element.textContent = message;
   element.classList.remove('hidden');
@@ -875,21 +874,83 @@ function updateReviewBadge(count) {
   $('#review-badge').classList.toggle('hidden', count === 0);
 }
 
+let notificationRequest = 0;
+let notificationProfile;
+let notificationHtml;
+
+function selectedPerson() {
+  const auth = window.kafedraAuthContext;
+  if (auth?.role === 'staff' && auth.user?.person?.id) return auth.user.person.id;
+  return localStorage.getItem('kafedra-current-person-id') || '';
+}
+
+function showNotifications(data) {
+  const badge = $('#notification-badge');
+  badge.textContent = data.unread;
+  badge.classList.toggle('hidden', data.unread === 0);
+  const actor = window.kafedraAuthContext?.user?.person?.id;
+  const own = !actor || !notificationProfile || actor === notificationProfile;
+  const list = $('#notification-list');
+  const focus = list.contains(document.activeElement) ? document.activeElement.dataset : null;
+  const html = data.items.map(item => {
+    const key = escapeHtml(item.key);
+    const task = item.sourceId && ['assignment', 'periodic_task'].includes(item.sourceKind);
+    const link = task ? `<button type="button" class="text-button notification-open"
+      data-notification-open="${key}" data-work-kind="${item.sourceKind}" data-work-id="${escapeHtml(item.sourceId)}">Открыть задачу</button>`
+      : `<time>${escapeHtml(dateLabel(item.notifyAt, { short: true }))}</time>`;
+    return `<article class="notification-item ${item.read ? 'read' : ''}">
+      <span class="notification-dot"></span><div><strong>${escapeHtml(item.title)}</strong>
+      <p>${escapeHtml(item.body)}</p>${link}</div>
+      ${own ? `<div class="notification-actions">
+        ${item.read ? '' : `<button type="button" data-notification-action="read" data-notification-key="${key}" aria-label="Прочитано" title="Прочитано">✓</button>`}
+        <button type="button" data-notification-action="dismiss" data-notification-key="${key}" aria-label="Скрыть" title="Скрыть">×</button>
+      </div>` : ''}
+    </article>`;
+  }).join('') || '<div class="empty-state">Новых уведомлений нет.</div>';
+  if (notificationHtml === html) return;
+  notificationHtml = html;
+  list.innerHTML = html;
+  if (focus) {
+    const same = $$('button', list).find(button => focus.notificationOpen
+      ? button.dataset.notificationOpen === focus.notificationOpen
+      : button.dataset.notificationKey === focus.notificationKey && button.dataset.notificationAction === focus.notificationAction);
+    (same || $('button', list) || $('#notification-button')).focus({ preventScroll: true });
+  }
+}
+
 async function loadNotifications() {
-  const data = await api('/api/notifications?limit=100');
-  state.notifications = data.items;
-  $('#notification-badge').textContent = data.unread;
-  $('#notification-badge').classList.toggle('hidden', data.unread === 0);
-  renderNotifications();
+  const sequence = ++notificationRequest;
+  const person = selectedPerson();
+  if (notificationProfile !== person) {
+    notificationProfile = person;
+    showNotifications({ items: [], unread: 0 });
+  }
+  const path = person ? '/api/personal-notifications?personId=' + encodeURIComponent(person) + '&' : '/api/notifications?';
+  const data = await api(path + 'limit=100');
+  if (sequence === notificationRequest && person === selectedPerson()) showNotifications(data);
 }
 
-function renderNotifications() {
-  $('#notification-list').innerHTML = state.notifications.length ? state.notifications.map((item) => `<article class="notification-item ${item.read ? 'read' : ''}"><span class="notification-dot"></span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.body)}</p><time>${escapeHtml(dateLabel(item.notifyAt, { short: true }))}</time></div><div class="notification-actions">${!item.read ? `<button type="button" data-notification-action="read" data-notification-key="${escapeHtml(item.key)}" aria-label="Прочитано">✓</button>` : ''}<button type="button" data-notification-action="dismiss" data-notification-key="${escapeHtml(item.key)}" aria-label="Скрыть">×</button></div></article>`).join('') : '<div class="empty-state">Новых уведомлений нет.</div>';
-}
+window.addEventListener('kafedra-auth-changed', () => {
+  notificationRequest++;
+  notificationProfile = undefined;
+  showNotifications({ items: [], unread: 0 });
+});
+window.addEventListener('kafedra:notification-profile-changed', () => loadNotifications().catch(error => toast(error.message)));
+window.addEventListener('kafedra-profiles-changed', () => loadNotifications().catch(error => toast(error.message)));
 
-async function changeNotification(key, action) {
-  await api('/api/notifications/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, action }) });
-  await loadNotifications();
+async function changeNotification(button) {
+  const personId = notificationProfile;
+  if (personId !== selectedPerson()) return loadNotifications();
+  button.disabled = true;
+  try {
+    const { notificationKey: key, notificationAction: action } = button.dataset;
+    await api(personId ? '/api/personal-notifications/state' : '/api/notifications/state', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, action, personId })
+    });
+    await loadNotifications();
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function performSearch(query) {
@@ -1041,7 +1102,11 @@ document.body.addEventListener('click', async (event) => {
     return;
   }
   const notificationAction = event.target.closest('[data-notification-action]');
-  if (notificationAction) await changeNotification(notificationAction.dataset.notificationKey, notificationAction.dataset.notificationAction);
+  if (notificationAction) await changeNotification(notificationAction).catch(error => toast(error.message));
+  if (event.target.closest('[data-notification-open]')) {
+    $('#notification-popover').classList.add('hidden');
+    $('#notification-button').setAttribute('aria-expanded', 'false');
+  }
   if (event.target.closest('[data-close-sheet]')) closeSheets(event.target.closest('.sheet'));
   else if (event.target === $('#sheet-backdrop')) closeSheets();
 });
@@ -1090,6 +1155,7 @@ $('#notification-button').addEventListener('click', () => {
   const opening = popover.classList.contains('hidden');
   popover.classList.toggle('hidden', !opening);
   $('#notification-button').setAttribute('aria-expanded', String(opening));
+  if (opening) loadNotifications().catch(error => toast(error.message));
 });
 const assistantSheet = createAssistantSheet();
 window.kafedraAssistant = assistantSheet;
@@ -1109,7 +1175,11 @@ $('#show-sidebar').addEventListener('click', () => {
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     if (!$('.sheet:not(.hidden)')) {
-      $('#notification-popover').classList.add('hidden');
+      if (!$('#notification-popover').classList.contains('hidden')) {
+        $('#notification-popover').classList.add('hidden');
+        $('#notification-button').setAttribute('aria-expanded', 'false');
+        $('#notification-button').focus();
+      }
       if (state.currentView === 'search' && $('#search-input').value) $('#search-input').value = '';
     } else closeSheets();
   }

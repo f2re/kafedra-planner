@@ -270,16 +270,26 @@ mark { padding: 0 2px; border-radius: 3px; background: rgba(255,214,10,.55); }
 .popover-head { padding: 15px; border-bottom: 1px solid var(--border); }
 .popover-head strong, .popover-head span { display: block; }
 .popover-head span { margin-top: 2px; color: var(--muted); font-size: 11px; }
-.notification-list { max-height: 430px; overflow-y: auto; }
+#notification-popover { background: var(--surface-solid); }
+#notification-list p { display: block; }
+.notification-list { max-height: min(430px, 65dvh); overflow-y: auto; overscroll-behavior: contain; }
+.notification-item > div { min-width: 0; overflow-wrap: anywhere; }
+.notification-item .notification-open { min-height: 44px; padding-inline: 0; font-size: 13px; }
+@media (max-width: 720px) {
+  .topbar:has(#notification-popover) { position: relative; }
+  .topbar .popover-anchor { position: static; }
+  #notification-popover { top: calc(100% + 6px); left: 0; right: 0; width: auto; }
+  #notification-list { max-height: min(430px, max(180px, 100dvh - 380px)); }
+}
 .notification-item { display: grid; grid-template-columns: 9px 1fr auto; gap: 9px; padding: 12px 14px; border-top: 1px solid rgba(60,60,67,.08); }
 .notification-item:first-child { border-top: 0; }
 .notification-dot { width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--accent); }
 .notification-item.read .notification-dot { background: transparent; }
-.notification-item strong { display: block; font-size: 12px; }
-.notification-item p { margin: 3px 0; font-size: 11px; line-height: 1.4; }
+.notification-item strong { display: block; font-size: 14px; }
+.notification-item p { margin: 4px 0; font-size: 13px; line-height: 1.4; }
 .notification-item time { color: var(--muted); font-size: 9px; }
-.notification-actions { display: flex; gap: 3px; }
-.notification-actions button { width: 27px; height: 27px; border: 0; border-radius: 8px; color: var(--muted); background: transparent; }
+.notification-actions { display: flex; flex-direction: column; gap: 3px; }
+.notification-actions button { width: 44px; height: 44px; border: 0; border-radius: 8px; color: var(--muted); background: transparent; }
 .notification-actions button:hover { background: rgba(118,118,128,.12); }
 
 .sheet-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.22); backdrop-filter: blur(2px); }

@@ -1,3 +1,4 @@
+import { toast } from './app.js';
 import { installPersonalWork } from './personal-work.js';
 import { renderPeriodicAction } from './periodic-completion-next.js';
 
@@ -228,7 +229,7 @@ function workOpenContext(options = {}) {
   return { ...options, isCurrent: () => sequence === workState.openSequence && session === workState.session };
 }
 
-async function openWorkCard(kind, id) {
+async function openWorkCard(kind, id, fromNotification = false) {
   const options = workOpenContext();
   workState.lastOpen = { kind, id };
   workStatus('#work-open-status', 'Открываем запись…');
@@ -238,6 +239,12 @@ async function openWorkCard(kind, id) {
     else await showAssignment(id, options);
     if (options.isCurrent()) workStatus('#work-open-status', '');
   } catch (error) {
+    if (fromNotification && options.isCurrent()) {
+      workStatus('#work-open-status', '');
+      toast(error.message || 'Не удалось открыть задачу. Повторите из уведомлений.');
+      q('#notification-button')?.focus();
+      return;
+    }
     if (options.isCurrent()) workStatus('#work-open-status', error.message || 'Не удалось открыть запись.', 'data-work-open-retry');
   }
 }
@@ -475,7 +482,7 @@ document.addEventListener('click', (event) => {
     return window.kafedraOpenDirectiveArchive(directive.dataset.workOpenDirective);
   }
   const card = event.target.closest('[data-work-id]');
-  if (card) openWorkCard(card.dataset.workKind, card.dataset.workId);
+  if (card) openWorkCard(card.dataset.workKind, card.dataset.workId, card.hasAttribute('data-notification-open'));
 }, true);
 
 document.addEventListener('change', (event) => {

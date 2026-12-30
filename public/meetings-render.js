@@ -1,4 +1,4 @@
-import { hintAction, reviewForItem } from './meetings-hints.js';
+import { meetingHeaderReview, reviewHintTarget, reviewForItem } from './meetings-hints.js';
 import { agendaProposal, meetingsState, $m, escMeeting, meetingDate, settingsReady } from './meetings-state.js';
 
 export function renderSettingsSummary() {
@@ -123,10 +123,15 @@ function documentHtml(document) {
 function reviewSummary(meeting) {
   const reviews = meeting.reviews || [];
   if (!reviews.length) return '';
+  const row = review => {
+    const target = reviewHintTarget(review);
+    return `<li>${escMeeting(review.title)}
+      ${target ? `<button type="button" class="quiet-button" data-review-hint="${escMeeting(review.id)}">${escMeeting(target.label)}</button>` : ''}</li>`;
+  };
   return `<section class="meeting-review-summary" aria-label="Что нужно проверить">
     <div><strong>Нужно проверить ${reviews.length}</strong><span>Исходник сохранён. Исправьте только сомнительные поля — остальные данные уже используются.</span></div>
-    <ul>${reviews.slice(0, 5).map(review => `<li>${escMeeting(review.title)}
-      ${hintAction(review) ? `<button type="button" class="quiet-button" data-review-hint="${escMeeting(review.id)}">${hintAction(review)}</button>` : ''}</li>`).join('')}</ul>
+    <ul>${reviews.slice(0, 5).map(row).join('')}</ul>
+    ${reviews.length > 5 ? `<details><summary>Ещё · ${reviews.length - 5}</summary><ul>${reviews.slice(5).map(row).join('')}</ul></details>` : ''}
     ${meeting.source_document_id ? `<a class="secondary-button" href="/api/documents/${encodeURIComponent(meeting.source_document_id)}/content?variant=original" target="_blank" rel="noopener">Открыть исходник</a>` : ''}
   </section>`;
 }
@@ -142,8 +147,7 @@ export function renderMeetingDetail() {
   const agenda = meeting.agenda || [];
   const decidedCount = agenda.filter((item) => item.decision_text?.trim() || item.decisions?.some((decision) => decision.text?.trim())).length;
   const selectedCount = [...meetingsState.selectedForExtract].filter((id) => agenda.some((item) => item.id === id)).length;
-  const hasReviews = meeting.reviews?.some(r => r.issue_code === 'meeting_date_missing' || r.issue_code === 'protocol_number_missing'
-    || r.issue_code.startsWith('protocol_meeting_') || r.issue_code === 'protocol_year_mismatch');
+  const hasReviews = meeting.reviews?.some(meetingHeaderReview);
   target.innerHTML = `
     <div class="meeting-detail-head">
       <div><span class="meeting-kicker">${escMeeting(meetingDate(meeting.meeting_date))}</span><h3>Протокол №${escMeeting(meeting.protocol_number || '—')}</h3><p>${escMeeting(meeting.title || 'Заседание кафедры')}</p></div>

@@ -1,4 +1,3 @@
-const pfBaseFetch = window.fetch.bind(window);
 const pfState = {
   people: [],
   data: { items: [], summary: {} },
@@ -13,33 +12,6 @@ const pfMany = (selector, root = document) => [...root.querySelectorAll(selector
 const pfSafe = (value) => String(value ?? '')
   .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
-
-function requestWithUrl(input, url) {
-  if (input instanceof Request) return new Request(url.toString(), input);
-  return `${url.pathname}${url.search}${url.hash}`;
-}
-
-window.fetch = async function personalFetch(input, init = {}) {
-  const method = String(init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
-  const raw = input instanceof Request ? input.url : String(input);
-  const url = new URL(raw, window.location.origin);
-  const personId = localStorage.getItem('kafedra-current-person-id') || '';
-  if (url.origin === window.location.origin && personId && method === 'GET' && url.pathname === '/api/notifications') {
-    url.pathname = '/api/personal-notifications';
-    url.searchParams.set('personId', personId);
-    return pfBaseFetch(requestWithUrl(input, url), init);
-  }
-  if (url.origin === window.location.origin && personId && method === 'POST' && url.pathname === '/api/notifications/state') {
-    let body = {};
-    try { body = JSON.parse(String(init.body || '{}')); } catch {}
-    url.pathname = '/api/personal-notifications/state';
-    return pfBaseFetch(requestWithUrl(input, url), {
-      ...init,
-      body: JSON.stringify({ ...body, personId })
-    });
-  }
-  return pfBaseFetch(input, init);
-};
 
 async function pfApi(path, options = {}) {
   const response = await window.fetch(path, options);
@@ -221,20 +193,6 @@ async function showPlanFact(id, kind, opening) {
   </section>`);
 }
 
-async function refreshPersonalNotifications() {
-  const personId = localStorage.getItem('kafedra-current-person-id') || '';
-  if (!personId) return;
-  const data = await pfApi(`/api/personal-notifications?personId=${encodeURIComponent(personId)}&limit=100`);
-  const badge = pfOne('#notification-badge');
-  if (badge) {
-    badge.textContent = data.unread;
-    badge.classList.toggle('hidden', data.unread === 0);
-  }
-  const list = pfOne('#notification-list');
-  if (!list) return;
-  list.innerHTML = data.items.length ? data.items.map((item) => `<article class="notification-item ${item.read ? 'read' : ''}"><span class="notification-dot"></span><div><strong>${pfSafe(item.title)}</strong><p>${pfSafe(item.body)}</p><time>${pfSafe(String(item.notifyAt || '').slice(0, 10))}</time></div><div class="notification-actions">${!item.read ? `<button type="button" data-notification-action="read" data-notification-key="${pfSafe(item.key)}" aria-label="Прочитано">✓</button>` : ''}<button type="button" data-notification-action="dismiss" data-notification-key="${pfSafe(item.key)}" aria-label="Скрыть">×</button></div></article>`).join('') : '<div class="empty-state">Новых уведомлений нет.</div>';
-}
-
 async function refreshPeople() {
   const selectedProfile = pfOne('#current-person-select')?.value || pfState.currentPersonId;
   const people = await pfApi('/api/people');
@@ -257,7 +215,6 @@ async function initializePlanFact() {
   if (!session || (session.authEnabled && !session.authenticated)) return;
   ensurePlanFactUi();
   await refreshPeople();
-  await refreshPersonalNotifications().catch(() => {});
 }
 
 document.addEventListener('click', (event) => {
@@ -282,7 +239,7 @@ document.addEventListener('change', (event) => {
     const scope = pfOne('#plan-fact-filters select[name="scope"]');
     if (planPerson) planPerson.value = pfState.currentPersonId;
     if (scope) scope.value = pfState.currentPersonId ? 'owner' : 'department';
-    refreshPersonalNotifications().catch(() => {});
+    window.dispatchEvent(new Event('kafedra:notification-profile-changed'));
     if (pfOne('[data-view-panel="plan-fact"]')?.classList.contains('active')) loadPlanFact().catch(() => {});
   }
   const filters = event.target.closest('#plan-fact-filters');

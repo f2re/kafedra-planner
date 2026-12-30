@@ -1,4 +1,5 @@
 import { uploadSource, readUpload } from './upload-feedback.js';
+import { uploadDocuments } from './upload-feedback-next.js';
 import {
   ACTIONS,
   ACTION_GROUPS,
@@ -109,10 +110,10 @@ function ensureUi() {
         <div id="action-center-recommendations" class="action-center-recommendations"></div>
       </section>
       <label id="action-center-dropzone" class="action-center-dropzone" tabindex="0">
-        <input id="action-center-file" type="file" hidden accept=".pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,.csv,.txt,.md,.json,.xml,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp">
+        <input id="action-center-file" type="file" multiple hidden accept=".pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,.csv,.txt,.md,.json,.xml,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp">
         <span class="action-center-drop-icon" aria-hidden="true">⇧</span>
-        <span><strong>Перетащите любой документ</strong><small>PDF, Word, Excel, ODS или скан. Назначение определится автоматически.</small></span>
-        <span class="secondary-button">Выбрать файл</span>
+        <span><strong>Перетащите документы</strong><small>PDF, Word, Excel, ODS или сканы. Назначение определится автоматически.</small></span>
+        <span class="secondary-button">Выбрать файлы</span>
       </label>
       <div id="action-center-status" class="action-center-status hidden" role="status" aria-live="polite"></div>
       <div id="action-center-groups" class="action-center-groups"></div>
@@ -460,6 +461,7 @@ function documentRoute(document) {
     return { kind: 'academic_performance', id: document.id, name: document.original_name };
   }
   const result = runResult(document) || {};
+  if (document.planId) return { kind: 'plan', id: document.planId };
   if (result.plan?.id) return { kind: 'plan', id: result.plan.id };
   if (result.protocol?.id) return { kind: 'meeting', id: result.protocol.id };
   if (document.meetings?.[0]?.id) return { kind: 'meeting', id: document.meetings[0].id };
@@ -572,10 +574,20 @@ async function openExactRoute(route) {
   return await clickDatasetValue(route.id, 1400) || hasView('documents');
 }
 
-async function routeDocument(document) {
+async function routeDocument(document, { automatic = false, canNavigate = () => true } = {}) {
   const route = documentRoute(document);
+  if (['document', 'review'].includes(route.kind) && ['unknown', 'report'].includes(document.document_type) &&
+      document.lifecycle_status === 'active' && ['processed', 'needs_review'].includes(document.processing_status)) {
+    if (await window.kafedraOpenReportSuggestions?.(document.id, canNavigate)) {
+      closeCenter({ restoreFocus: false });
+      return;
+    }
+    if (!canNavigate()) return;
+  }
+  // Without a specific working object or report suggestion, keep the document list in place.
+  if (automatic && !['plan', 'meeting', 'directive', 'academic_performance'].includes(route.kind)) return;
   const opened = await openExactRoute(route);
-  if (!opened) {
+  if (!opened && !automatic) {
     await openFirstExistingView(document.processing_status === 'needs_review'
       ? ['review', 'documents']
       : ['documents', 'review']);
@@ -583,14 +595,21 @@ async function routeDocument(document) {
   closeCenter({ restoreFocus: false });
 }
 
-async function uploadFile(file) {
-  if (!(file instanceof File) || !file.size) return;
+async function uploadFiles(files, type, actionId) {
+  if (!files.length) return;
+  if (files.length > 1) {
+    if (!openView('documents')) throw new Error('Не удалось открыть раздел документов.');
+    closeCenter({ restoreFocus: false });
+    if (await uploadDocuments(files, type)) await recordAction(actionId);
+    return;
+  }
+  const [file] = files;
   const origin = currentView();
   const token = ++state.uploadToken;
   setStatus(`Сохраняем «${file.name}»…`);
-  const accepted = await uploadSource(file, state.uploadRequestedType || 'auto');
+  const accepted = await uploadSource(file, type);
   if (token !== state.uploadToken || currentView() !== origin) return;
-  await recordAction(state.uploadActionId);
+  await recordAction(actionId);
   setStatus('Документ сохранён. Определяем назначение…');
 
   const deadline = Date.now() + 60_000;
@@ -606,7 +625,8 @@ async function uploadFile(file) {
       } else {
         setStatus('Готово. Открываем созданный объект.', 'success');
       }
-      if (token === state.uploadToken && currentView() === origin) await routeDocument(document);
+      const canNavigate = () => token === state.uploadToken && currentView() === origin;
+      if (canNavigate()) await routeDocument(document, { canNavigate });
       return;
     }
     await delay(350);
@@ -616,8 +636,9 @@ async function uploadFile(file) {
   }
 }
 
-function handleFile(file) {
-  uploadFile(file).catch((error) => setStatus(error?.message || 'Не удалось загрузить документ.', 'error'));
+function handleFiles(files, type = 'auto', actionId = 'document.upload') {
+  uploadFiles([...(files || [])], type, actionId).catch((error) =>
+    setStatus(error?.message || 'Не удалось загрузить документы.', 'error'));
 }
 
 function trapFocus(event) {
@@ -676,9 +697,14 @@ document.addEventListener('input', (event) => {
 
 document.addEventListener('change', (event) => {
   if (event.target.id !== 'action-center-file') return;
-  const file = event.target.files?.[0];
+  handleFiles(event.target.files, state.uploadRequestedType, state.uploadActionId);
   event.target.value = '';
-  if (file) handleFile(file);
+  state.uploadRequestedType = 'auto';
+  state.uploadActionId = 'document.upload';
+});
+$('#action-center-file')?.addEventListener('cancel', () => {
+  state.uploadRequestedType = 'auto';
+  state.uploadActionId = 'document.upload';
 });
 
 document.addEventListener('keydown', (event) => {
@@ -711,8 +737,7 @@ for (const eventName of ['dragleave', 'drop']) {
   });
 }
 dropzone?.addEventListener('drop', (event) => {
-  const file = event.dataTransfer?.files?.[0];
-  if (file) handleFile(file);
+  handleFiles(event.dataTransfer?.files);
 });
 dropzone?.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' || event.key === ' ') {

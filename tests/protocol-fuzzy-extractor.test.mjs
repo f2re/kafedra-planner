@@ -46,3 +46,21 @@ test('план и деловое предложение не превращаю�
   const text=sample.replace('Начальник кафедры | Протокол вел','Начальник кафедры должен обеспечить публикацию.\nНачальник кафедры | Протокол вел');
   assert.match(extractDepartmentProtocol(text).agendaItems[2].decisionText,/должен обеспечить/);
 });
+test('даты документов в решении не становятся сроками и не требуют проверки сами по себе', () => {
+  const parse = text => extractDepartmentProtocol('Протокол № 7 от 05.08.2026\nПовестка дня\n1. О плане\nСлушали: Доклад.\nРешили: ' + text);
+  for (const text of [
+    'Исполнить приказ от 01.09.2026.',
+    'Действовать согласно распоряжению № 8 ОТ 1 сентября 2026 года.',
+    'Учесть протокол от\n05.09.2026 и приказ от 06.09.2026.'
+  ]) {
+    const result = parse(text);
+    assert.equal(result.agendaItems[0].dueDate, null, text);
+    assert.equal(result.agendaItems[0].decisionText, text);
+    assert.deepEqual(result.diagnostics, []);
+  }
+  assert.equal(parse('Провести семинар 20 октября 2026 года.').agendaItems[0].dueDate, '2026-10-20');
+  assert.equal(parse('Выполнить приказ от 15.09.2026 до 15.09.2026.').agendaItems[0].dueDate, '2026-09-15');
+  const mixed = parse('Выполнить приказ от 01.09.2026 до 15.09.2026.');
+  assert.equal(mixed.agendaItems[0].dueDate, null);
+  assert.equal(mixed.diagnostics[0].code, 'question_due_ambiguous');
+});

@@ -23,8 +23,9 @@ UI-d58e011843	public/meeting-template-library.js:216:118	openArchiveDialog	×	C0
 UI-33a88a02a1	public/meeting-template-library.js:224:42	openArchiveDialog	Отмена	C01	запланировано
 UI-52b5cba842	public/meeting-template-library.js:224:161	openArchiveDialog	Переместить в архив	C01	запланировано
 UI-e0d9a0c153	public/meeting-template-library.js:279:18	enhanceSettingsForm	Шаблоны документов	C01	запланировано
-UI-8cf66bb014	public/meetings-hints.js:56:50	load	Вставить	C01	запланировано
-UI-796a4cc229	public/meetings-hints.js:84:67	load	Повторить поиск	C01	запланировано
+UI-9c0a7bedbc	public/meetings-decision-hints.js:41:20	suggest	динамическая подпись	C01	запланировано
+UI-14e7658d80	public/meetings-hints.js:78:50	load	Вставить	C01	запланировано
+UI-a6646ec85e	public/meetings-hints.js:106:67	load	Повторить поиск	C01	запланировано
 UI-cdb11a2e96	public/meetings-modals-flow.js:32:110	openCreateMeetingModal	×	C01	запланировано
 UI-b39b973171	public/meetings-modals-flow.js:39:42	openCreateMeetingModal	Отмена	C01	запланировано
 UI-94cabc2f2d	public/meetings-modals-flow.js:39:129	openCreateMeetingModal	Создать	C01	запланировано
@@ -32,30 +33,30 @@ UI-8a6b9c9afe	public/meetings-modals-flow.js:69:133	openGenerateMeetingModal	×	
 UI-d5e5120d7a	public/meetings-modals-flow.js:78:23	openGenerateMeetingModal	Открыть настройки	C01	запланировано
 UI-e42d04b0ac	public/meetings-modals-flow.js:80:9	openGenerateMeetingModal	Отмена	C01	запланировано
 UI-a7778e8a79	public/meetings-modals-flow.js:81:22	openGenerateMeetingModal	Сформировать {dynamic}	C01	запланировано
-UI-ed858dd591	public/meetings-modals.js:42:137	openSettingsModal	×	C01	запланировано
-UI-d465b38ec8	public/meetings-modals.js:56:70	openSettingsModal	Отмена	C01	запланировано
-UI-3d770d284a	public/meetings-modals.js:56:157	openSettingsModal	Сохранить	C01	запланировано
-UI-c49b50a679	public/meetings-modals.js:69:110	openCreateMeetingModal	×	C01	запланировано
-UI-f43a22e8eb	public/meetings-modals.js:74:42	openCreateMeetingModal	Отмена	C01	запланировано
-UI-6f604b5c9e	public/meetings-modals.js:74:129	openCreateMeetingModal	Создать	C01	запланировано
-UI-a6ee97f091	public/meetings-modals.js:84:140	openEditMeetingModal	×	C01	запланировано
-UI-ebd02ae4e8	public/meetings-modals.js:90:42	openEditMeetingModal	Отмена	C01	запланировано
-UI-80dcd24e08	public/meetings-modals.js:90:129	openEditMeetingModal	Сохранить исправления	C01	запланировано
-UI-05b60858b3	public/meetings-modals.js:106:235	openAgendaModal	×	C01	запланировано
-UI-b60b0c0f73	public/meetings-modals.js:112:9	openAgendaModal	Заполнить пустые поля	C01	запланировано
-UI-28f17a2db7	public/meetings-modals.js:127:52	openAgendaModal	Удалить вопрос	C02	запланировано
-UI-ad84b07447	public/meetings-modals.js:127:178	openAgendaModal	Отмена	C01	запланировано
-UI-ee4b5e9574	public/meetings-modals.js:127:265	openAgendaModal	Сохранить	C01	запланировано
-UI-31dbf7c243	public/meetings-modals.js:147:117	openSourceModal	×	C01	запланировано
-UI-cbd2a05e91	public/meetings-modals.js:150:9	openSourceModal	Все источники	C01	запланировано
-UI-099a02c99f	public/meetings-modals.js:151:9	openSourceModal	📋 Планы кафедры	C01	запланировано
-UI-ee28ecdf64	public/meetings-modals.js:152:9	openSourceModal	🏛️ Из других заседаний	C01	запланировано
-UI-6dced54128	public/meetings-modals.js:153:9	openSourceModal	⭐ Типовые вопросы	C01	запланировано
-UI-df0fd2ade0	public/meetings-modals.js:154:9	openSourceModal	✨ Подобрать через ИИ	C01	запланировано
-UI-ecf8780309	public/meetings-modals.js:198:5	renderSources / callback@197	{dynamic} {dynamic} ＋	C01	запланировано
-UI-6eee11ad94	public/meetings-modals.js:207:112	openAiAgendaModal	×	C01	запланировано
-UI-7f4792a45e	public/meetings-modals.js:252:9	openAiAgendaModal	Закрыть	C01	запланировано
-UI-d79d569479	public/meetings-modals.js:254:9	openAiAgendaModal	Добавить выбранные ({dynamic}) в повестку	C01	запланировано
+UI-f2426eb3da	public/meetings-modals.js:43:137	openSettingsModal	×	C01	запланировано
+UI-069b2e1045	public/meetings-modals.js:57:70	openSettingsModal	Отмена	C01	запланировано
+UI-891161ef00	public/meetings-modals.js:57:157	openSettingsModal	Сохранить	C01	запланировано
+UI-9a80fd21d0	public/meetings-modals.js:70:110	openCreateMeetingModal	×	C01	запланировано
+UI-9f10fa27a4	public/meetings-modals.js:75:42	openCreateMeetingModal	Отмена	C01	запланировано
+UI-e16ba94ccf	public/meetings-modals.js:75:129	openCreateMeetingModal	Создать	C01	запланировано
+UI-799654af41	public/meetings-modals.js:85:140	openEditMeetingModal	×	C01	запланировано
+UI-eaacb5c823	public/meetings-modals.js:91:42	openEditMeetingModal	Отмена	C01	запланировано
+UI-d899ed35d2	public/meetings-modals.js:91:129	openEditMeetingModal	Сохранить исправления	C01	запланировано
+UI-60e8add4c9	public/meetings-modals.js:107:222	openAgendaModal	Закрыть	C01	запланировано
+UI-a0cf2c4af4	public/meetings-modals.js:113:9	openAgendaModal	Заполнить пустые поля	C01	запланировано
+UI-64310c1cf7	public/meetings-modals.js:134:52	openAgendaModal	Удалить вопрос	C02	запланировано
+UI-64c4921e7e	public/meetings-modals.js:134:178	openAgendaModal	Отмена	C01	запланировано
+UI-6a9539a578	public/meetings-modals.js:134:265	openAgendaModal	Сохранить	C01	запланировано
+UI-c017b2f15c	public/meetings-modals.js:158:117	openSourceModal	×	C01	запланировано
+UI-e92602bca3	public/meetings-modals.js:161:9	openSourceModal	Все источники	C01	запланировано
+UI-545028fbf0	public/meetings-modals.js:162:9	openSourceModal	📋 Планы кафедры	C01	запланировано
+UI-dac0ee1477	public/meetings-modals.js:163:9	openSourceModal	🏛️ Из других заседаний	C01	запланировано
+UI-2551568e28	public/meetings-modals.js:164:9	openSourceModal	⭐ Типовые вопросы	C01	запланировано
+UI-afe79122ce	public/meetings-modals.js:165:9	openSourceModal	✨ Подобрать через ИИ	C01	запланировано
+UI-744fcfcb25	public/meetings-modals.js:209:5	renderSources / callback@208	{dynamic} {dynamic} ＋	C01	запланировано
+UI-d087a5d13d	public/meetings-modals.js:218:112	openAiAgendaModal	×	C01	запланировано
+UI-d7059e69f9	public/meetings-modals.js:263:9	openAiAgendaModal	Закрыть	C01	запланировано
+UI-3636415996	public/meetings-modals.js:265:9	openAiAgendaModal	Добавить выбранные ({dynamic}) в повестку	C01	запланировано
 UI-9a3227851b	public/meetings-plan-links.js:33:10	decoratePlanMeetingLinks / callback@32	{dynamic}	C01	запланировано
 UI-e8a386db46	public/meetings-questions.js:171:7	renderCalendarSideDetail	Открыть заседание	C01	запланировано
 UI-9d0cb05537	public/meetings-questions.js:172:7	renderCalendarSideDetail	Выгрузить вопросы	C01	запланировано
@@ -80,22 +81,22 @@ UI-acbfa19d09	public/meetings-questions.js:562:9	openQuestionsExportDialog	Та�
 UI-d218b5deb0	public/meetings-questions.js:563:9	openQuestionsExportDialog	Документ Word (.docx)	C01	запланировано
 UI-0064534e3f	public/meetings-questions.js:564:9	openQuestionsExportDialog	Таблица CSV	C01	запланировано
 UI-e46cf2467f	public/meetings-questions.js:589:9	openQuestionsExportDialog	Закрыть	C01	запланировано
-UI-bb4e0461e4	public/meetings-render.js:18:7	renderSettingsSummary	Настроить	C01	запланировано
-UI-e8dc7180ee	public/meetings-render.js:31:5	renderSettingsSummary	Параметры	C01	запланировано
-UI-7e3e875223	public/meetings-render.js:42:11	meetingCard	{dynamic} Протокол №{dynamic} {dynamic} {dynamic} вопрос(а/ов) · {dynamic} сформировано {dynamic}	C01	запланировано
-UI-ed02deb240	public/meetings-render.js:62:7	renderMeetingList	Сбросить фильтры	C01	запланировано
-UI-b05a5f8349	public/meetings-render.js:103:7	agendaItemHtml	Поднять вопрос	C01	запланировано
-UI-ef2b103ef8	public/meetings-render.js:104:7	agendaItemHtml	Опустить вопрос	C01	запланировано
-UI-59496f1578	public/meetings-render.js:105:30	agendaItemHtml	Фрагмент в документе	C01	запланировано
-UI-2b9c5351b8	public/meetings-render.js:106:7	agendaItemHtml	Перенести	C01	запланировано
-UI-b6cd55b032	public/meetings-render.js:107:7	agendaItemHtml	{dynamic}	C01	запланировано
-UI-d1a7498bab	public/meetings-render.js:129:31	reviewSummary / callback@128	{dynamic}	C01	запланировано
-UI-95a2f50271	public/meetings-render.js:150:7	renderMeetingDetail	{dynamic}	C01	запланировано
-UI-a4eccfeac9	public/meetings-render.js:162:9	renderMeetingDetail	＋ Вручную	C01	запланировано
-UI-9718e16c5f	public/meetings-render.js:163:9	renderMeetingDetail	📋 Из задач и планов	C01	запланировано
-UI-953cbff999	public/meetings-render.js:164:9	renderMeetingDetail	Предложить новые темы	C01	запланировано
-UI-165587735e	public/meetings-render.js:170:12	renderMeetingDetail	Сформировать протокол	C01	запланировано
-UI-945523cfbf	public/meetings-render.js:170:147	renderMeetingDetail	Выписка · {dynamic}	C01	запланировано
+UI-906eeadc39	public/meetings-render.js:18:7	renderSettingsSummary	Настроить	C01	запланировано
+UI-f467e38cb4	public/meetings-render.js:31:5	renderSettingsSummary	Параметры	C01	запланировано
+UI-19fb17b6a0	public/meetings-render.js:42:11	meetingCard	{dynamic} Протокол №{dynamic} {dynamic} {dynamic} вопрос(а/ов) · {dynamic} сформировано {dynamic}	C01	запланировано
+UI-a042887739	public/meetings-render.js:62:7	renderMeetingList	Сбросить фильтры	C01	запланировано
+UI-204ce5ca1a	public/meetings-render.js:103:7	agendaItemHtml	Поднять вопрос	C01	запланировано
+UI-5ab1b3ea6a	public/meetings-render.js:104:7	agendaItemHtml	Опустить вопрос	C01	запланировано
+UI-bf034f3513	public/meetings-render.js:105:30	agendaItemHtml	Фрагмент в документе	C01	запланировано
+UI-13d351f0f9	public/meetings-render.js:106:7	agendaItemHtml	Перенести	C01	запланировано
+UI-9a1b4ad4ad	public/meetings-render.js:107:7	agendaItemHtml	{dynamic}	C01	запланировано
+UI-d6c6f6751d	public/meetings-render.js:129:19	row	{dynamic}	C01	запланировано
+UI-2dff89b288	public/meetings-render.js:154:7	renderMeetingDetail	{dynamic}	C01	запланировано
+UI-5f7862fd77	public/meetings-render.js:166:9	renderMeetingDetail	＋ Вручную	C01	запланировано
+UI-de71ee3bb2	public/meetings-render.js:167:9	renderMeetingDetail	📋 Из задач и планов	C01	запланировано
+UI-ee709bedf8	public/meetings-render.js:168:9	renderMeetingDetail	Предложить новые темы	C01	запланировано
+UI-95865cfc10	public/meetings-render.js:174:12	renderMeetingDetail	Сформировать протокол	C01	запланировано
+UI-78e9a9d15c	public/meetings-render.js:174:147	renderMeetingDetail	Выписка · {dynamic}	C01	запланировано
 UI-7b96ff2bef	public/meetings-state.js:157:20	ensureMeetingsUi	динамическая подпись	C01	запланировано
 UI-8463506298	public/meetings-state.js:165:20	ensureMeetingsUi	динамическая подпись	C01	запланировано
 UI-718542e32b	public/meetings-state.js:182:13	ensureMeetingsUi	Все годы	C01	запланировано

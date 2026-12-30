@@ -1,35 +1,44 @@
 import { batchUploadMessage, readUpload, uploadSource } from './upload-feedback.js';
 
 let uploadSequence = 0;
+let interaction = 0;
 let pendingDocument = null;
 let progressTimer;
 
 function cancelAutomaticOpen() {
   pendingDocument = null;
+  interaction += 1;
 }
 
 window.addEventListener('kafedra:view-changed', cancelAutomaticOpen);
 window.addEventListener('kafedra-auth-changed', cancelAutomaticOpen);
 document.addEventListener('pointerdown', cancelAutomaticOpen, true);
 document.addEventListener('keydown', cancelAutomaticOpen, true);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) cancelAutomaticOpen();
+});
 
 // Follow the existing document list refresh, including its background processing poll.
 window.addEventListener('kafedra:documents-loaded', async event => {
   const pending = pendingDocument;
-  if (!pending?.id) return;
+  if (!pending?.id || pending.reading) return;
   const item = event.detail.items.find(row => row.id === pending.id);
   if (!item || Date.now() > pending.until) return cancelAutomaticOpen();
   if (['queued', 'extracting'].includes(item.processing_status)) return;
-  if (item.document_type !== 'academic_performance' || item.lifecycle_status !== 'active' ||
+  if (item.lifecycle_status !== 'active' || item.version_id !== pending.versionId ||
       !['processed', 'needs_review'].includes(item.processing_status)) return cancelAutomaticOpen();
+  pending.reading = true;
+  const canNavigate = () => pending === pendingDocument && !document.hidden && Date.now() <= pending.until &&
+    Boolean(document.querySelector('[data-view-panel="documents"].active'));
   try {
-    if (!window.kafedraAcademicPerformance) await import('./academic-performance-next.js');
-    if (pending !== pendingDocument || !document.querySelector('[data-view-panel="documents"].active')) return;
-    cancelAutomaticOpen();
-    await window.kafedraAcademicPerformance.openDocument(item.id, item.original_name);
+    const detail = await readUpload(pending.id);
+    if (!canNavigate() || detail.current_version_id !== pending.versionId ||
+        detail.lifecycle_status !== 'active' || !['processed', 'needs_review'].includes(detail.processing_status)) return;
+    await window.kafedraOpenUploadResult(detail, { automatic: true, canNavigate });
   } catch (error) {
+    if (canNavigate()) showUploadToast(error.message);
+  } finally {
     if (pending === pendingDocument) cancelAutomaticOpen();
-    showUploadToast(error.message);
   }
 });
 
@@ -91,6 +100,14 @@ function resultButton(title, action) {
   return button;
 }
 
+async function openResult(row) {
+  const sequence = ++interaction;
+  const canNavigate = () => sequence === interaction && results.includes(row) &&
+    Boolean(document.querySelector('[data-view-panel="documents"].active'));
+  const item = await readUpload(row.id);
+  if (canNavigate()) await window.kafedraOpenUploadResult(item, { canNavigate });
+}
+
 function renderResults() {
   let panel = document.querySelector('[data-upload-results]');
   const rows = results.filter(row => row.name);
@@ -108,6 +125,18 @@ function renderResults() {
   const heading = document.createElement('strong');
   heading.textContent = 'Результаты загрузки · ' + rows.length;
   panel.replaceChildren(heading);
+  if (rows.length > 1) {
+    const ready = rows.filter(row => !row.busy && !row.error && row.status === 'processed').length;
+    const questions = rows.filter(row => !row.busy && !row.error && row.status === 'needs_review');
+    const errors = rows.filter(row => !row.busy && (row.error || row.status === 'failed')).length;
+    const pending = rows.length - ready - questions.length - errors;
+    const summary = [
+      ready && 'Готово ' + ready, questions.length && 'Нужна проверка ' + questions.length,
+      errors && 'Ошибок ' + errors, pending && 'В работе ' + pending
+    ].filter(Boolean);
+    panel.append(' · ' + summary.join(' · '));
+    if (questions.length) panel.append(' ', resultButton('К первому вопросу', () => openResult(questions[0])));
+  }
   if (!rows.some(row => row.busy)) panel.append(' ', resultButton('Скрыть', () => {
     results = [];
     rememberResults();
@@ -119,12 +148,7 @@ function renderResults() {
     const state = row.busy ? 'Отправляем…' : row.error || statusLabels[row.status] || 'Сохранён';
     line.textContent = row.name + ' — ' + state + ' ';
     if (!row.busy && row.id) {
-      line.append(resultButton(row.status === 'needs_review' ? 'Проверить' : 'Открыть', async () => {
-        const item = await readUpload(row.id);
-        if (results.includes(row) && document.querySelector('[data-view-panel="documents"].active')) {
-          await window.kafedraOpenUploadResult(item);
-        }
-      }));
+      line.append(resultButton(row.status === 'needs_review' ? 'Проверить' : 'Открыть', () => openResult(row)));
     }
     if (!row.busy && (row.file || row.status === 'failed')) {
       line.append(' ', resultButton('Повторить', async () => {
@@ -147,8 +171,9 @@ async function sendRow(row) {
       const response = await fetch('/api/documents/' + encodeURIComponent(row.id) + '/reprocess', { method: 'POST' });
       if (!response.ok) throw new Error((await response.json()).error?.message || 'Не удалось повторить обработку.');
     } else {
-      const accepted = await uploadSource(row.file);
+      const accepted = await uploadSource(row.file, row.type);
       row.id = accepted.documentId;
+      row.versionId = accepted.versionId;
       row.file = null;
     }
     row.status = 'queued';
@@ -174,22 +199,25 @@ window.addEventListener('kafedra:documents-loaded', event => {
     row.status = item.processing_status;
   }
   if (changed) renderResults();
+  if (results.length && results.every(row => !row.busy &&
+      (row.error || ['processed', 'needs_review', 'failed'].includes(row.status)))) {
+    clearTimeout(progressTimer);
+    document.querySelector('#upload-progress')?.classList.add('hidden');
+  }
 });
 
-async function uploadDocuments(input) {
-  const files = [...(input.files || [])];
-  input.value = '';
+export async function uploadDocuments(files, type = 'auto') {
   if (!files.length) return;
   const progress = document.querySelector('#upload-progress');
   if (!progress) return;
+  window.kafedraLifecycle?.beginDocumentUpload();
   await window.kafedraAuthReady;
   restoreResults();
-  const batch = files.map(file => ({ file, name: file.name, busy: true }));
+  const batch = files.map(file => ({ file, name: file.name, type, busy: true }));
   results.push(...batch);
   const sequence = ++uploadSequence;
   clearTimeout(progressTimer);
   pendingDocument = files.length === 1 ? { id: null } : null;
-  let documentId;
   progress.classList.remove('hidden');
   let saved = 0;
   let errors = 0;
@@ -200,10 +228,8 @@ async function uploadDocuments(input) {
     if (!results.includes(row)) return;
     await sendRow(row);
     if (!results.includes(row)) return;
-    if (row.id) {
-      saved += 1;
-      documentId = row.id;
-    } else errors += 1;
+    if (row.id) saved += 1;
+    else errors += 1;
   }
   if (sequence !== uploadSequence) return;
   progress.textContent = batchUploadMessage({ saved, errors });
@@ -211,13 +237,16 @@ async function uploadDocuments(input) {
   if (saved > 0 && document.querySelector('[data-view-panel="documents"].active')) {
     const mayOpen = Boolean(pendingDocument);
     window.kafedraSetView?.('documents');
-    if (mayOpen && documentId) pendingDocument = { id: documentId, until: Date.now() + 60_000 };
+    if (mayOpen) pendingDocument = { id: batch[0].id, versionId: batch[0].versionId, until: Date.now() + 60_000 };
   }
+  return saved;
 }
 
 document.addEventListener('change', (event) => {
   const input = event.target.closest?.('#file-input');
   if (!input) return;
   event.stopImmediatePropagation();
-  uploadDocuments(input).catch((error) => showUploadToast(error.message || 'Не удалось загрузить документы.'));
+  const files = [...(input.files || [])];
+  input.value = '';
+  uploadDocuments(files).catch((error) => showUploadToast(error.message || 'Не удалось загрузить документы.'));
 }, { capture: true });

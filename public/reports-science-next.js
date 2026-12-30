@@ -1,4 +1,6 @@
-const rs = { science: [], matches: [], documents: [], opening: 0 };
+import { installReportMatches } from './report-match-refresh.js';
+
+const rs = { science: [], opening: 0 };
 const one = (selector, root = document) => root.querySelector(selector);
 const many = (selector, root = document) => [...root.querySelectorAll(selector)];
 const safe = (value) => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;');
@@ -30,15 +32,7 @@ function ensureReportsScienceUi() {
       <div id="science-results" class="science-list"></div>
     </section>`);
   }
-  const workPanel = one('[data-view-panel="work"]');
-  if (workPanel && !one('#report-match-panel')) {
-    const heading = workPanel.querySelector('.section-heading');
-    heading?.insertAdjacentHTML('afterend', `<section id="report-match-panel" class="report-match-panel hidden">
-      <div class="rail-head"><strong>Возможные подтверждающие материалы</strong><span id="report-match-count" class="count-pill">0</span></div>
-      <p>Система предложила связь загруженного документа с задачей. Связь необязательна и не меняет состояние задачи.</p>
-      <div id="report-match-list"></div>
-    </section>`);
-  }
+  installReportMatches(one('#work-catalog .section-heading'));
   if (!one('#reports-science-styles')) {
     const link = document.createElement('link');
     link.id = 'reports-science-styles'; link.rel = 'stylesheet'; link.href = '/reports-science-next.css';
@@ -106,39 +100,12 @@ async function showScience(id) {
   }
 }
 
-function renderReportMatches(items) {
-  const panel = one('#report-match-panel');
-  if (!panel) return;
-  panel.classList.toggle('hidden', !items.length);
-  one('#report-match-count').textContent = items.length;
-  one('#report-match-list').innerHTML = items.map((match) => `<article class="report-match-card" data-report-match="${safe(match.id)}">
-    <div><strong>${safe(match.document_title)}</strong><p>Возможная задача: ${safe(match.assignment_title)}</p><small>Совпадение ${Math.round(Number(match.score) * 100)}%${match.document_number ? ` · основание № ${safe(match.document_number)}` : ''}</small></div>
-    <div class="report-match-actions"><button class="primary-button" type="button" data-match-action="accept">Приложить</button><button class="quiet-button" type="button" data-match-action="reject">Не относится</button></div>
-  </article>`).join('');
-}
-
-async function loadReportMatches() {
-  const data = await rsApi('/api/report-matches?status=suggested&limit=50');
-  rs.matches = data.items || [];
-  renderReportMatches(rs.matches);
-}
-
 document.addEventListener('click', async (event) => {
   if (event.target.closest('#ux-inspector-close, #sheet-backdrop, [data-view]')) rs.opening++;
   const scienceButton = event.target.closest('[data-view="science"]');
   if (scienceButton) { event.preventDefault(); event.stopPropagation(); openScienceView(); }
   const scienceCard = event.target.closest('[data-science-id]');
   if (scienceCard) showScience(scienceCard.dataset.scienceId).catch(() => {});
-  const actionButton = event.target.closest('[data-match-action]');
-  if (actionButton) {
-    const card = actionButton.closest('[data-report-match]');
-    const action = actionButton.dataset.matchAction;
-    await rsApi(`/api/report-matches/${encodeURIComponent(card.dataset.reportMatch)}/${action}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}'
-    });
-    await loadReportMatches();
-    if (typeof window.loadWork === 'function') window.loadWork();
-  }
 }, true);
 
 document.addEventListener('submit', async (event) => {
@@ -155,8 +122,3 @@ document.addEventListener('input', (event) => {
 });
 
 ensureReportsScienceUi();
-window.kafedraAuthReady?.then(session => {
-  if (!session || (session.authEnabled && !session.authenticated)) return;
-  loadReportMatches().catch(() => {});
-  setInterval(() => loadReportMatches().catch(() => {}), 30_000);
-});
